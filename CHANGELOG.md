@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.32] - 2026-11-28
+
 ### Changed
 - **Pre-Submit Auditor Registration & Canonical Trunk `ROADMAP.md` SOP (`skills/garden/SKILL.md`, `SKILL.md`, `skills/orchestrate-swarm/SKILL.md`)**:
   - Documented the **Pre-Submit Auditor Registration Invariant** and **Zero-`--force` Late-Auditor Recovery** across Phase 2 bootstrap and SOP 1/SOP 3: `@auditor` must register via `rhizo open <auditor_id> --tags "<project>,auditor"` before workers run `vine submit` so per-auditor `audit_ticket_hash:<agent_id>` tickets mint on `STRAND_SUBMITTED` delivery (manual `rhizo send` does not mint tickets; late registration recovers by re-running `vine submit` or dispatching an updated post-registration `STRAND_SUBMITTED` ticket, never `--force`).
