@@ -71,6 +71,10 @@ Options:
 - `--json`: Structured machine-parseable JSON output.
 - `--list`: Displays all sown seeds and their dynamic lifecycle status.
 
+> [!IMPORTANT]
+> **Canonical Trunk `ROADMAP.md` Handling Rule**:
+> Both `garden plant` and `rhizo task create` (`autoSowGardenTask`) automatically mutate `ROADMAP.md` (and write `.garden/seeds/<id>.toml`) in the canonical trunk working directory. The Lead Orchestrator MUST commit updated `ROADMAP.md` (and any tracked `.garden/seeds/` files) on canonical trunk `main` **before** running `vine new` or `vine weave` so trunk stays clean and strands do not hit merge conflicts during `vine weave`. Never delegate `ROADMAP.md` updates to `@auditor`.
+
 ### B. Deterministic Germination (`garden germinate <subcommand> <seed>`)
 To prevent LLM tool-calling omissions, germination uses dedicated positional subcommands:
 1. **`garden germinate dispatch <seed>`**: Enqueues the seed directly to Rhizo cluster work queues (`queue:<project>:tasks`) with dialectical pump specifications.
@@ -227,6 +231,12 @@ Upon receiving the operator's response:
    - **If `tmux`**: `garden launch --tmux` opens one `tmux` window per worker pointing at `/tmp/garden-<project>/<worker>.md`, and the orchestrator arms `rhizo listen <orchestrator>`.
    - **If `prompts`**: Present concise setup instructions with clickable `/tmp/garden-<project>/<worker>.md` paths (NEVER paste full prompt cards inline in chat), register the orchestrator (`rhizo open`), and arm the listener if in a CLI subprocess harness.
 5. Verify cluster readiness (`rhizo who --json`) before proceeding to Phase 3.
+
+> [!CRITICAL]
+> **Pre-Submit Auditor Registration Invariant & Zero-`--force` Recovery**:
+> `vine submit` mints per-auditor cryptographic `audit_ticket`s (`audit_ticket_hash:<agent_id>`) via `STRAND_SUBMITTED` delivery only for agents already registered on the project in Rhizo at the moment `vine submit` runs (a manual `rhizo send` from an orchestrator does **not** mint a `vine` `audit_ticket`).
+> - **Register `@auditor` During Bootstrap**: The designated `@auditor` MUST register via `rhizo open <auditor_id> --tags "<project>,auditor"` **before** any worker executes `vine submit` (ideally during Phase 2 swarm bootstrap alongside the workers).
+> - **Zero-`--force` Late-Auditor Recovery**: If an auditor registers after `vine submit` already ran, never bypass with `--force` (`--force` is banned on `vine audit approve`). Once `<auditor_id>` is online in `rhizo who`, have the worker re-run `vine submit --author <author_id> ...` (or have the orchestrator dispatch an updated `STRAND_SUBMITTED` ticket generated after registration) so an authentic `audit_ticket_hash:<auditor_id>` is minted.
 
 
 ---
