@@ -38,7 +38,7 @@ graph TD
 <CRITICAL>
 Mandatory Independent Auditor Role (Key 3 Invariant):
 Swarm rosters MUST ALWAYS include a dedicated, independent Adversarial Auditor (routable via `@auditor` capability tag, with unique listener codename allocated via `rhizo name <project>`).
-Workers who write code are strictly prohibited from auditing or ratifying their own deliverables. Vine's Key 3 gate mechanically rejects self-auditing (ExitGateAuditViolation = 6). The Adversarial Auditor must run in a dedicated, independent session to inspect submitted strands, enforce the Five Pillars, and execute 'vine audit approve --auditor <name>'.
+Workers who write code are strictly prohibited from auditing or ratifying their own deliverables. Vine's Key 3 gate mechanically rejects self-auditing (ExitGateAuditViolation = 6). The Adversarial Auditor must run in a dedicated, independent session to inspect submitted strands, enforce the Six Pillars (including Pillar 6: Anti-Heuristic & Non-Arbitrary Decision Logic), and execute 'vine audit approve --auditor <name>'.
 </CRITICAL>
 
 ---
