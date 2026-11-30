@@ -20,7 +20,7 @@ The main chat session assumes the role of **Lead Orchestrator**:
 <CRITICAL>
 The Worker is NOT the Auditor Invariant:
 Workers are autonomous implementers, NEVER their own auditors. When a worker completes their tasks and passes Keys 1 & 2, they MUST run 'vine submit' to mark the strand READY_FOR_AUDIT. The worker is strictly forbidden from executing 'vine audit approve' on their own work.
-The Lead Orchestrator provisions an independent Adversarial Auditor persona to inspect the strand, verify the Five Pillars, and run 'vine audit approve --auditor <name>'. Self-auditing is mechanically rejected by Vine (ExitGateAuditViolation = 6).
+The Lead Orchestrator provisions an independent Adversarial Auditor persona to inspect the strand, verify the Six Pillars (including Pillar 6 Anti-Heuristic overriding Literal Fidelity), and run 'vine audit approve --auditor <name>'. Self-auditing is mechanically rejected by Vine (ExitGateAuditViolation = 6).
 </CRITICAL>
 
 <CRITICAL>
@@ -56,10 +56,12 @@ The orchestrator inspects the cluster state via `rhizo who --all --json`:
 </CRITICAL>
 
 <CRITICAL>
-Pre-Weave Adversarial Audit, Contract Immutability & Auditor Merge-Clerk Decoupling:
-The Lead Orchestrator is the final gatekeeper against hermetic shelfware, hollow mocks, superficial heuristics, benchmark defeat devices, and green mirages.
-Intensive Five-Pillar adversarial audits are Standard Operating Procedure (SOP). They are pre-authorized, mandatory, and autonomous across the Triad; the Orchestrator executes them automatically without prompting for human operator input.
+Pre-Weave Adversarial Audit, 3-Checkpoint Anti-Heuristic Quality Gate, Contract Immutability & Auditor Merge-Clerk Decoupling:
+The Lead Orchestrator is the final gatekeeper against hermetic shelfware, hollow mocks, arbitrary heuristic hand-waves, and green mirages.
+Intensive Six-Pillar adversarial audits are Standard Operating Procedure (SOP). They are pre-authorized, mandatory, and autonomous across the Triad; the Orchestrator executes them automatically without prompting for human operator input.
 
+0. **Gate A (Orchestrator Task-Dispatch & Addendum Anti-Heuristic Gate — `CRIT-HEURISTIC-SPEC`)**:
+   Before dispatching any task spec or ratifying any `[DESIGN ADDENDUM]`, verify that the specification relies on structural AST/type/schema/state-machine/model invariants rather than arbitrary "sufficiency" cutoffs, magic count/score/hop thresholds, word/substring/prefix matching for control flow, hardcoded canned templates, or static word-blacklist pseudo-gates.
 1. Pre-Plan Contract Skeleton Ceremony (Option B):
    Before authoring `implementation_plan.md` and dispatching parallel workers, the Triad commits idiomatic public types, callable stubs (`UNIMPLEMENTED_CONTRACT`), and red contract test suites onto the feature integration branch `epic/<slug>` via `vine new task-<slug>-skeleton --parent epic/<slug>`, `vine submit --skeleton`, and Key 3 audit. Parallel implementation strands branch off `--parent epic/<slug>`.
 2. Contract Immutability:
@@ -70,14 +72,15 @@ Intensive Five-Pillar adversarial audits are Standard Operating Procedure (SOP).
    - **Auditor Merge-Clerk Decoupling**: The Adversarial Auditor ONLY inspects and ratifies/rejects Key 3 (`vine audit inspect` + `vine audit approve/reject`). The Lead Orchestrator is solely responsible for running `vine weave` after Key 3 ratification. The Orchestrator is strictly forbidden from delegating weaving (`--weave`), merge conflict resolution, `ROADMAP.md` updates, or release chores to the Adversarial Auditor. Turning the Auditor into a merge clerk biases the LLM toward rubber-stamping audits just to finish its administrative checklist.
    - **Single-Strand Audit Isolation (Anti-Batching Invariant)**: Orchestrators MUST dispatch at most ONE strand per Key 3 audit request. Batching multiple strands into a single audit message ("Audit tasks 3.1, 3.2, 3.3, 3.5") collapses LLM attention, blinds the auditor to edge cases, and causes rubber-stamping. Every strand must be audited independently in its own focused turn.
    - **Inverted Effort Gradient & Evidence Mandate**: Rejection is the fast path whenever ANY doubt or defect exists (`vine audit reject <task_id> --ticket <hex> --reason "..."`). Approval is evidence-bound and strictly requires `--evidence "..."` citing specific changed file basenames, provider->consumer call-sites, and negative control assertions from the diff (`vine audit approve <task_id> --ticket <hex> --evidence "..."`).
-   - The independent Adversarial Auditor MUST run `vine audit inspect <task_id>` before approving. Using `--force` on audit approvals is strictly prohibited. Auditors are adversarial verifiers, NOT release or merge clerks (auditors never edit `ROADMAP.md` or resolve `CHANGELOG.md` merge conflicts on behalf of workers).
+   - The independent Adversarial Auditor MUST run `vine audit inspect <task_id>` before approving (which outputs the Six-Pillar rubric). Using `--force` on audit approvals is strictly prohibited. Auditors are adversarial verifiers, NOT release or merge clerks (auditors never edit `ROADMAP.md` or resolve `CHANGELOG.md` merge conflicts on behalf of workers).
 
-Before executing `vine weave` on any worker strand, the Orchestrator MUST enforce the Five-Pillar Pre-Weave Adversarial Audit (Key 3 of the Three-Key Gate):
+Before executing `vine weave` on any worker strand, the Orchestrator MUST enforce the **Six-Pillar Pre-Weave Adversarial Audit** (Key 3 of the Three-Key Gate) plus Gate B Worker Decision-Mechanism Disclosure:
 1. Two-Point Diff: The branch modifies both a Provider and an active Consumer call-site (live router, CLI command dispatcher, UI, or event loop). Unwired modules tested solely by their own test suites are strictly rejected back to the worker as incomplete shelfware.
-2. Holistic Integration & Anti-Defeat-Device: Real system behavior, state, and errors must be handled; no placeholder toys, stubs, mocks, naive string splits, or prompt keyword interceptors (e.g. 'if flight game in q'). Any prompt-matching defeat device that bypasses genuine pipelines to fake benchmark compliance is mechanically rejected at Key 2 (`ExitGateDefeatDeviceViolation` = 7) and Key 3.
-3. Literal Fidelity & Reference Parity Mandate (Anti-Approximation): If the task ports, reverse-engineers, duplicates functionality from a reference, or executes a specific operator directive, it must exhibit literal, true fidelity. Approximations ("looks right", "good enough for happy paths") are strictly rejected. All edge cases, flags, type boundaries, and error flows must match the specification precisely.
+2. Holistic Integration & Zero Silent Mock Fallbacks: Real system behavior, state, and errors must be handled; no placeholder toys, stubs, mocks, naive string splits, or silent mock fallbacks (`BLOCKER: MISSING_DEPENDENCY` required instead).
+3. Literal Fidelity & Reference Parity Mandate (Subordinate to Pillar 6): If the task ports, reverse-engineers, duplicates functionality from a reference, or executes a specific operator directive, it must exhibit literal, true fidelity—EXCEPT where the prompt/spec/addendum itself prescribed a heuristic hand-wave, in which case Pillar 6 overrides Literal Fidelity (`CRIT-HEURISTIC-SPEC`).
 4. Replacement Purge: All legacy or obsolete code targeted for replacement is completely deleted in the strand diff. Preserving dead code as "fallbacks" or leaving commented-out blocks is prohibited.
 5. Structural Assertion Rigor (Anti-Green-Mirage): Reject tests relying on partial/loose assertions (`assert "foo" in bar` or `assert len(x) > 0`). Require full structural equality (`assert actual == expected`) and mandatory negative controls.
+6. Anti-Heuristic & Non-Arbitrary Decision Logic (Gate C — Overrides Pillar 3 Literal Fidelity): Reject (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`) arbitrary "sufficiency" cutoffs or magic count/score/hop thresholds, word/substring/prefix matching to classify intent or decide control flow where structural/model evaluation belongs, hardcoded canned templates, and static word-blacklist pseudo-gates. Static word-matching pseudo-gates in `vine gate` are removed; heuristic prevention operates across Gates A, B, and C.
 Contract Exception: Only foundational tasks explicitly contracted as `[STAGED - NOT WIRED]` in `implementation_plan.md` may defer consumer wiring to a scheduled follow-up wiring task in the subsequent wave.
 </CRITICAL>
 
@@ -369,14 +372,15 @@ When a worker finishes implementation in their strand, they run `vine submit --a
 
 The independent Auditor initiates **Key 3: The Pre-Weave Adversarial Code Audit Pump** under the **Presumption of Guilt**:
 
-1. **Thesis Intake**: Demand the worker's **Deliverable Claim Bundle** (task contract, Two-Point Diff mapping, test evidence, negative controls, delivery ticket).
-2. **Five-Pillar Presumption-of-Guilt Audit**:
+1. **Thesis Intake**: Demand the worker's **Deliverable Claim Bundle** (task contract, Two-Point Diff mapping, **Gate B Decision & Transition Mechanisms disclosure**, test evidence, negative controls, delivery ticket).
+2. **Six-Pillar Presumption-of-Guilt Audit (Gate C)**:
    - **Changelog Gate (Key 2 Interlock)**: If the repository contains a changelog (`CHANGELOG.md`, `changelog.md`, etc.), verify that changes are documented under `## [Unreleased]`. Confirm `vine gate` passed without changelog violations (or verify worker ran `vine changelog "..."`). Reject if an existing changelog is untouched unless `--allow-no-changelog` was explicitly approved.
    - **Pillar 1 (Closed-Circuit Two-Point Diff)**: Inspect strand diff against `origin/main` (`git -C "$strand_path" diff --name-only origin/main...HEAD`). Confirm both Provider and live Consumer call-sites are modified. Reject hermetic shelfware lacking a live consumer.
-   - **Pillar 2 (Holistic Integration)**: Verify real production integration (no hollow mocks, stubs, naive string splits, or swallowed exceptions).
-   - **Pillar 3 (Literal Fidelity & Reference Parity)**: When duplicating functionality, porting, or executing specific operator directives, demand literal true fidelity. Reject approximations ("looks right", "good enough for happy paths") and verify edge case parity against reference specifications.
+   - **Pillar 2 (Holistic Integration & Zero Silent Mock Fallbacks)**: Verify real production integration (no hollow mocks, stubs, naive string splits, swallowed exceptions, or silent mock fallbacks).
+   - **Pillar 3 (Literal Fidelity & Reference Parity — Subordinate to Pillar 6)**: When duplicating functionality, porting, or executing specific operator directives, demand literal true fidelity—EXCEPT where the task prompt/spec/addendum itself prescribed a heuristic hand-wave, in which case Pillar 6 overrides Literal Fidelity (`CRIT-HEURISTIC-SPEC`).
    - **Pillar 4 (Aggressive Replacement Purge)**: Ensure all superseded legacy code, fallbacks, and commented-out blocks are deleted in the strand.
    - **Pillar 5 (Structural Assertion Rigor)**: Reject partial/loose assertions (`assert "foo" in bar`). Mandate complete structural equality (`assert actual == expected`) and negative controls.
+   - **Pillar 6 (Anti-Heuristic & Non-Arbitrary Decision Logic — Overrides Pillar 3 Literal Fidelity)**: Reject (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`) any diff relying on arbitrary "sufficiency" cutoffs or magic count/score/hop thresholds, word/substring/prefix matching to classify intent or decide control flow where structural/model evaluation belongs, hardcoded canned templates, or static word-blacklist pseudo-gates.
 3. **Audit Ratification or Delta Re-Pump Loop**:
    - **Step 3.0: Mandatory Inspection & Merge-Clerk Decoupling**: The Auditor MUST run `vine audit inspect <task_id>` to review the Deliverable Claim Bundle, test results, and git diff. Blind approvals are forbidden, and `--force` is strictly prohibited. The Auditor is strictly decoupled from merge/release duties: auditors NEVER run `--weave`, NEVER edit `ROADMAP.md`, and NEVER resolve merge conflicts. Any conflict or missing changelog must be rejected back to the worker.
    - **If findings exist**: Auditor executes rejection against the delivery ticket:
@@ -415,7 +419,7 @@ Immediately after weaving:
 ### SOP 5: Handling Emergent Design Addenda
 If an incoming message contains `[DESIGN ADDENDUM]`:
 1. Read the drafted addendum: `view_file(AbsolutePath="docs/addenda/addendum_<topic>.md")`.
-2. Evaluate trade-offs (performance, API impact, scope).
+2. Evaluate trade-offs (performance, API impact, scope) AND enforce **Gate A (Anti-Heuristic Addendum Gate)** (`CRIT-HEURISTIC-SPEC` if the addendum proposes arbitrary "sufficiency" cutoffs, magic thresholds, word/substring control-flow matching, canned templates, or static word-blacklist pseudo-gates).
 3. If approved:
    - Append addendum section to `design.md`.
    - Adjust downstream tasks in `implementation_plan.md`.

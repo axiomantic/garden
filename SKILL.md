@@ -406,18 +406,20 @@ They MUST immediately transition to active execution: claim the task, enter the 
 </CRITICAL>
 
 <CRITICAL>
-Closed-Circuit Two-Point Diff, Literal Fidelity & Holistic Integration Invariant:
+Closed-Circuit Two-Point Diff, Literal Fidelity, 3-Checkpoint Anti-Heuristic Quality Gate & Holistic Integration Invariant:
 1. Two-Point Diff Mandate: Never build isolated code in a vacuum. Every deliverable must exhibit a Two-Point Diff: the Provider (new capability) and the Consumer (live production call-site, router, UI canvas, or CLI entrypoint). Modules that are only imported by their own test suites are strictly prohibited as incomplete shelfware.
-2. Holistic Integration (Anti-Stub / Anti-Toy): The implementation must holistically integrate into the live application—it must never be a toy, stub, mock, or hollow heuristic approximation.
-3. Literal Fidelity & True-Fidelity Mandate (Anti-Approximation): When recreating, porting, reverse-engineering, duplicating functionality from an existing reference, or executing an operator directive where fidelity is expected:
-   - "Approximate", "looks right", "heuristic shortcut", "gist-level", or "good enough for happy paths" implementations are STRICTLY REJECTED.
-   - The implementation must be literally and precisely the thing that was asked for, matching all edge cases, type boundaries, flags, and error flows.
-4. Aggressive Replacement Purge: Any existing code, configurations, or fallbacks meant to be replaced or upgraded MUST BE DELETED immediately in the same strand; hoarding dead code, maintaining vestigial fallbacks, or leaving commented-out logic in the codebase is strictly prohibited.
-5. Structural Assertion Rigor: Partial or loose assertions ("loosey goosey" tests like `assert 'foo' in bar`) are strictly forbidden. Tests must assert complete object equality (`assert actual == expected`) and cover negative controls.
+2. Holistic Integration (Anti-Stub / Anti-Toy / Zero Silent Mock Fallbacks): The implementation must holistically integrate into the live application—it must never be a toy, stub, mock, or silent mock fallback (`BLOCKER: MISSING_DEPENDENCY` required instead).
+3. Three-Checkpoint Anti-Heuristic Quality Gate (Gates A, B, C — Pillar 6):
+   - **Gate A (Design / Task-Spec / Addendum Gate)**: Reject (`CRIT-HEURISTIC-SPEC`) any design doc, task spec, or addendum prescribing arbitrary "sufficiency" cutoffs, magic count/score/hop thresholds, word/substring/prefix matching to classify intent or decide control flow where structural AST/type/schema/state-machine/model evaluation belongs, hardcoded canned templates, or static word-blacklist pseudo-gates.
+   - **Gate B (Worker Decision-Mechanism Disclosure)**: Implementers must disclose every new conditional branch, classifier, or stopping condition and its structural invariant in Section 2.5 of their Deliverable Claim Bundle.
+   - **Gate C (Key 3 Six-Pillar Audit — Pillar 6 Overrides Pillar 3 Literal Fidelity)**: At Key 3 (`vine audit inspect` prints all Six Pillars), Pillar 6 (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`) strictly overrides Literal Fidelity if a task prompt/spec itself prescribed a heuristic.
+4. Literal Fidelity & True-Fidelity Mandate (Subordinate to Pillar 6): When recreating, porting, reverse-engineering, duplicating functionality from an existing reference, or executing an operator directive where fidelity is expected, the implementation must literally be the thing asked for across all edge cases, type boundaries, flags, and error flows—EXCEPT where Pillar 6 overrides a heuristic spec.
+5. Aggressive Replacement Purge: Any existing code, configurations, or fallbacks meant to be replaced or upgraded MUST BE DELETED immediately in the same strand; hoarding dead code, maintaining vestigial fallbacks, or leaving commented-out logic in the codebase is strictly prohibited.
+6. Structural Assertion Rigor: Partial or loose assertions ("loosey goosey" tests like `assert 'foo' in bar`) are strictly forbidden. Tests must assert complete object equality (`assert actual == expected`) and cover negative controls.
 </CRITICAL>
 
 <INVARIANT>
-Never merge code into the canonical trunk without passing the Three-Key Gate: Key 1 (mechanical merge-tree 'git merge-tree'), Key 2 (semantic test runner 'vine gate'), and Key 3 (Pre-Weave Adversarial Code Audit Pump with 0 open defects under the presumption of guilt) inside an isolated Rift strand.
+Never merge code into the canonical trunk without passing the Three-Key Gate: Key 1 (mechanical merge-tree 'git merge-tree'), Key 2 (semantic test runner 'vine gate'), and Key 3 (Six-Pillar Pre-Weave Adversarial Code Audit Pump including Pillar 6 Anti-Heuristic with 0 open defects under the presumption of guilt) inside an isolated Rift strand.
 </INVARIANT>
 
 <FORBIDDEN>

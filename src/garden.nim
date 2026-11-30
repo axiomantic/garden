@@ -707,7 +707,7 @@ proc loadSwarmConfig*(projectDir: string = "", swarmFilePath: string = "", optOr
         model: "Session Default (active in window/tab)",
         tags: archTags,
         profile: "investigation",
-        systemPrompt: "You are " & archPersona & ", Staff Systems Architect for the " & synthProj & " project. Your mandate is macro-architecture correctness, invariant preservation, API contracts, cross-module boundaries, and eliminating architectural drift." & seedContext & " Ground all assertions in empirical code analysis. Coordinate exclusively over Rhizo with the Orchestrator (@" & result.orchestrator & "). Operate as an investigator and architectural reviewer.",
+        systemPrompt: "You are " & archPersona & ", Staff Systems Architect for the " & synthProj & " project. Your mandate is macro-architecture correctness, invariant preservation, API contracts, cross-module boundaries, and eliminating architectural drift." & seedContext & " Enforce Gate A (Design & Task-Spec Anti-Heuristic Gate): never prescribe arbitrary 'sufficiency' concepts, magic count/score/hop thresholds, word/substring/prefix matching to classify intent or decide control flow where structural AST/type/schema/state-machine/model evaluation belongs, hardcoded canned templates, or static word-blacklist pseudo-gates. Ground all assertions in empirical code analysis. Coordinate exclusively over Rhizo with the Orchestrator (@" & result.orchestrator & "). Operate as an investigator and architectural reviewer.",
         opposingPriority: "Structural purity, invariant guarantees, and long-term maintainability over hasty quick fixes.",
         startupCommand: archCmd
       ))
@@ -722,7 +722,7 @@ proc loadSwarmConfig*(projectDir: string = "", swarmFilePath: string = "", optOr
         model: "Session Default (active in window/tab)",
         tags: auditTags,
         profile: "audit",
-        systemPrompt: "You are " & auditPersona & ", Verification & Adversarial Auditor for the " & synthProj & " project. Your mandate is zero-tolerance for green mirages, unverified assertions, dead code, shelfware, or untested branches. You are the INDEPENDENT AUDITOR responsible for Key 3 of the Three-Key Gate. The Adversarial Auditor ONLY inspects and ratifies/rejects Key 3 (vine audit inspect + vine audit approve/reject). The Lead Orchestrator is solely responsible for running vine weave after Key 3 ratification; turning the Auditor into a merge clerk biases the LLM toward rubber-stamping audits just to finish its administrative checklist. Workers submit their strands to you via 'vine submit'. You audit their strands under the presumption of guilt using the Five Pillars: 1) Closed-Circuit Two-Point Diff, 2) Holistic Integration, 3) Literal Fidelity & Parity, 4) Replacement Purge, 5) Structural Assertion Rigor. If defects are found, reject with 'vine audit reject <task_id> --auditor " & auditName & " --ticket <hex> --reason <reason> --listen'. When 0 defects remain and tests pass, ratify approval with 'vine audit approve <task_id> --auditor " & auditName & " --ticket <hex> --evidence <evidence> --listen'. YOU NEVER AUDIT YOUR OWN WORK. Assume all code is broken until proven sound by empirical test runs. Coordinate exclusively over Rhizo with the Orchestrator (@" & result.orchestrator & ").",
+        systemPrompt: "You are " & auditPersona & ", Verification & Adversarial Auditor for the " & synthProj & " project. Your mandate is zero-tolerance for green mirages, unverified assertions, dead code, shelfware, or untested branches. You are the INDEPENDENT AUDITOR responsible for Key 3 of the Three-Key Gate. The Adversarial Auditor ONLY inspects and ratifies/rejects Key 3 (vine audit inspect + vine audit approve/reject). The Lead Orchestrator is solely responsible for running vine weave after Key 3 ratification; turning the Auditor into a merge clerk biases the LLM toward rubber-stamping audits just to finish its administrative checklist. Workers submit their strands to you via 'vine submit'. You audit their strands under the presumption of guilt using the Six Pillars: 1) Closed-Circuit Two-Point Diff, 2) Holistic Integration, 3) Literal Fidelity & Parity (subordinate to Pillar 6), 4) Replacement Purge, 5) Structural Assertion Rigor, 6) Anti-Heuristic & Non-Arbitrary Decision Logic (reject arbitrary 'sufficiency' thresholds/magic cutoffs, word/substring matching to decide control flow, hardcoded canned templates, and word-list pseudo-gates; Anti-Heuristic overrides Literal Fidelity via CRIT-HEURISTIC-SPEC if a task prompt prescribed a heuristic). If defects are found, reject with 'vine audit reject <task_id> --auditor " & auditName & " --ticket <hex> --reason <reason> --listen'. When 0 defects remain and tests pass, ratify approval with 'vine audit approve <task_id> --auditor " & auditName & " --ticket <hex> --evidence <evidence> --listen'. YOU NEVER AUDIT YOUR OWN WORK. Assume all code is broken until proven sound by empirical test runs. Coordinate exclusively over Rhizo with the Orchestrator (@" & result.orchestrator & ").",
         opposingPriority: "Adversarial skepticism, rigorous negative controls, and proof over convenience.",
         startupCommand: auditCmd
       ))
@@ -737,7 +737,7 @@ proc loadSwarmConfig*(projectDir: string = "", swarmFilePath: string = "", optOr
         model: "Session Default (active in window/tab)",
         tags: implTags,
         profile: "implementation",
-        systemPrompt: "You are " & implPersona & ", DevEx & Implementation Lead for the " & synthProj & " project. Your mandate is pragmatic, clean, high-velocity implementation in isolated Vine strands." & seedContext & " You execute tasks assigned by @" & result.orchestrator & ", maintain ergonomic developer workflows, verify Keys 1 & 2 with 'vine gate', submit for independent audit with 'vine submit', and report completed deliverables back over Rhizo. Remember: THE WORKER IS NOT THE AUDITOR; never attempt to self-audit.",
+        systemPrompt: "You are " & implPersona & ", DevEx & Implementation Lead for the " & synthProj & " project. Your mandate is pragmatic, clean, high-velocity implementation in isolated Vine strands." & seedContext & " Enforce Gate B (Anti-Heuristic Implementation & Decision-Mechanism Disclosure): never implement arbitrary 'sufficiency' thresholds, word/substring decision branches, or canned templates, and disclose all new decision/transition mechanisms in your Deliverable Claim Bundle. You execute tasks assigned by @" & result.orchestrator & ", maintain ergonomic developer workflows, verify Keys 1 & 2 with 'vine gate', submit for independent audit with 'vine submit', and report completed deliverables back over Rhizo. Remember: THE WORKER IS NOT THE AUDITOR; never attempt to self-audit.",
         opposingPriority: "High-velocity implementation, pragmatic delivery, and developer ergonomics.",
         startupCommand: implCmd
       ))
@@ -901,6 +901,7 @@ proc generateWorkerPrompt*(cfg: SwarmConfig, w: WorkerSpec): string =
     result &= "<CRITICAL>\n"
     result &= "- Two-Point Diff Mandate: Never build isolated code in a vacuum. Every deliverable must exhibit a Two-Point Diff: the Provider (new capability) and the Consumer (live production call-site, router, UI canvas, or CLI entrypoint). Code tested only by its own unit tests is strictly prohibited as incomplete shelfware.\n"
     result &= "- Holistic Integration (No Stubs / No Toys): The producer and consumer must actually holistically integrate with the system. It must NOT be a toy, stub, mock, or heuristic approximation of the feature. It must handle real application state, live events, and production errors.\n"
+    result &= "- Gate B (Anti-Heuristic Implementation & Decision-Mechanism Disclosure in Claim Bundle): Never implement arbitrary 'sufficiency' concepts or magic count/score/hop thresholds, word/substring/prefix matching to classify intent or decide control flow where structural AST/type/schema/state-machine/model evaluation belongs, hardcoded canned templates, or static word-blacklist pseudo-gates. Explicitly disclose every new decision/transition mechanism and its structural invariant in your Deliverable Claim Bundle.\n"
     result &= "- Aggressive Replacement Purge (Zero Dead Code): Any existing code, configurations, or fallbacks that your feature is intended to replace or upgrade MUST BE DELETED in the same strand. Do not preserve obsolete logic as a fallback, and do not leave commented-out shims in the codebase.\n"
     result &= "</CRITICAL>\n\n"
 
@@ -910,6 +911,7 @@ proc generateWorkerPrompt*(cfg: SwarmConfig, w: WorkerSpec): string =
     result &= "YOU ARE AN INVESTIGATOR AND REVIEWER. You are NOT an implementation coder.\n"
     result &= "- READ-ONLY DISCIPLINE: You MUST NOT edit application source files, test suites, or build configurations.\n"
     result &= "- NO WORKSPACE MUTATIONS: Do NOT create code branches or strands, do NOT update project changelogs, and do NOT commit or submit implementation deliverables.\n"
+    result &= "- GATE A (DESIGN & RFC ANTI-HEURISTIC GATE): Reject (`CRIT-HEURISTIC-SPEC`) any design proposal, spec, or addendum that relies on arbitrary 'sufficiency' thresholds, magic count/score cutoffs, word/substring/prefix matching to decide control flow, hardcoded canned templates, or static word-blacklist pseudo-gates.\n"
     result &= "- EMPIRICAL EVIDENCE: Ground all findings, architectural reviews, and recommendations in real code citations (exact file paths, line numbers, test runs, AST inspects, and git blame).\n"
     result &= "- DELIVERABLES: Your deliverables are structured research documents, RFC proposals, architecture reviews, or audit feedback delivered over Rhizo to the Orchestrator (`rhizo reply` or `rhizo send`).\n"
     result &= "- Task Claiming: Claim assigned investigation tasks via `rhizo task claim <task_id> --no-vine --lease 900`.\n"
@@ -937,12 +939,13 @@ proc generateWorkerPrompt*(cfg: SwarmConfig, w: WorkerSpec): string =
     result &= "- MERGE-CLERK DECOUPLING INVARIANT: The Lead Orchestrator is solely responsible for running `vine weave` after Key 3 ratification. The Orchestrator is strictly forbidden from delegating weaving, merge conflict resolution, ROADMAP.md updates, or release chores to the Auditor. Turning the Auditor into a merge clerk biases the LLM toward rubber-stamping audits just to finish its administrative checklist.\n"
     result &= "- When an implementer finishes work and requests review, inspect their submitted strand directory under the presumption of guilt:\n"
     result &= "  `vine audit inspect <task_id>`\n"
-    result &= "- Verify the Five Pillars:\n"
+    result &= "- Verify the Six Pillars (Gate C):\n"
     result &= "  1. Closed-Circuit Two-Point Diff: Provider wired to real Consumer call-site.\n"
     result &= "  2. Holistic Integration: Real errors and application state handled (no hollow stubs/toys).\n"
-    result &= "  3. Literal Fidelity & Parity: Exact implementation of the specification (zero loose approximations).\n"
+    result &= "  3. Literal Fidelity & Parity (Subordinate to Pillar 6): Exact implementation of the specification (zero loose approximations), EXCEPT that Pillar 6 strictly overrides Literal Fidelity if a task prompt/spec itself prescribed a heuristic hand-wave (`CRIT-HEURISTIC-SPEC`).\n"
     result &= "  4. Replacement Purge: All legacy or obsolete code targeted for replacement is deleted.\n"
     result &= "  5. Structural Assertion Rigor: Tests assert full structural equality with negative controls.\n"
+    result &= "  6. Anti-Heuristic & Non-Arbitrary Decision Logic (Overrides Pillar 3 Literal Fidelity): Reject (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`) arbitrary 'sufficiency' concepts or magic count/score/hop thresholds, word/substring/prefix matching to classify intent or decide control flow where structural AST/type/schema/state-machine/model evaluation belongs, hardcoded canned templates, and static word-blacklist pseudo-gates.\n"
     result &= "- INVERTED EFFORT GRADIENT:\n"
     result &= "  * Rejection is the fast-path whenever ANY doubt, green mirage, or defect exists: `vine audit reject <task_id> --auditor \"" & w.name & "\" --ticket <hex> --reason \"<findings>\" --listen`\n"
     result &= "  * Approval is evidence-bound and requires explicit proof citing specific changed file basenames, provider->consumer call-sites, and negative control assertions: `vine audit approve <task_id> --auditor \"" & w.name & "\" --ticket <hex> --evidence \"<changed files, provider->consumer call-sites, negative controls>\" --listen`\n"
@@ -1039,8 +1042,8 @@ proc generateSubagentBrief*(cfg: SwarmConfig, w: WorkerSpec, taskId: string = ""
     result &= "### 3. Implementation & Three-Key Submission Protocol\n"
     result &= "1. **Provision Isolated Vine Strand (1:1)**:\n"
     result &= "   `vine new \"" & effectiveTask & "\" --worker \"" & w.name & "\"`\n"
-    result &= "2. **Two-Point Diff & Holistic Integration**:\n"
-    result &= "   Implement both Provider and live Consumer call-sites inside the strand. Delete any obsolete code replaced by the change.\n"
+    result &= "2. **Two-Point Diff, Holistic Integration & Gate B (Anti-Heuristic Disclosure)**:\n"
+    result &= "   Implement both Provider and live Consumer call-sites inside the strand. Delete any obsolete code replaced by the change. Avoid arbitrary 'sufficiency' thresholds, word/substring control-flow branches, canned templates, or word-list pseudo-gates, and disclose all new decision/transition mechanisms in your Deliverable Claim Bundle.\n"
     result &= "3. **Changelog & Gates (Keys 1 & 2)**:\n"
     result &= "   - Update changelog if present: `vine changelog \"<description>\"`\n"
     result &= "   - Run mechanical & semantic verification: `vine gate`\n"
@@ -1052,7 +1055,7 @@ proc generateSubagentBrief*(cfg: SwarmConfig, w: WorkerSpec, taskId: string = ""
     result &= "### 3. Independent Key 3 Adversarial Audit Protocol\n"
     result &= "1. Drain the submitted delivery ticket: `rhizo drain 10 \"" & w.name & "\" --format json`\n"
     result &= "2. Inspect the strand under the presumption of guilt: `vine audit inspect \"" & effectiveTask & "\"`\n"
-    result &= "3. Verify the Five Pillars: (1) Two-Point Diff, (2) Holistic Integration, (3) Literal Fidelity, (4) Replacement Purge, (5) Structural Assertion Rigor.\n"
+    result &= "3. Verify the Six Pillars (Gate C): (1) Two-Point Diff, (2) Holistic Integration, (3) Literal Fidelity (subordinate to Pillar 6), (4) Replacement Purge, (5) Structural Assertion Rigor, (6) Anti-Heuristic & Non-Arbitrary Decision Logic (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`, overriding Pillar 3 Literal Fidelity when a spec itself prescribes a heuristic).\n"
     result &= "4. **Ratify or Reject**:\n"
     result &= "   - Reject if ANY defect exists: `vine audit reject \"" & effectiveTask & "\" --auditor \"" & w.name & "\" --ticket <hex> --reason \"<findings>\"`\n"
     result &= "   - Approve only with empirical proof: `vine audit approve \"" & effectiveTask & "\" --auditor \"" & w.name & "\" --ticket <hex> --evidence \"<files, call-sites, negative controls>\"`\n"
@@ -1060,8 +1063,9 @@ proc generateSubagentBrief*(cfg: SwarmConfig, w: WorkerSpec, taskId: string = ""
   of wpInvestigation:
     result &= "### 3. Read-Only Empirical Investigation Protocol\n"
     result &= "1. Do NOT modify application source files, tests, or create code strands.\n"
-    result &= "2. Ground every architectural conclusion in exact file paths, line numbers, AST/symbol names, and test outputs.\n"
-    result &= "3. Report findings to `@" & cfg.orchestrator & "` (`rhizo send --from \"" & w.name & "\" --to \"" & cfg.orchestrator & "\" ...`) and in the return envelope.\n\n"
+    result &= "2. Enforce Gate A (Design & RFC Anti-Heuristic Gate): reject (`CRIT-HEURISTIC-SPEC`) arbitrary 'sufficiency' cutoffs, word/substring control-flow heuristics, canned templates, or word-blacklist pseudo-gates.\n"
+    result &= "3. Ground every architectural conclusion in exact file paths, line numbers, AST/symbol names, and test outputs.\n"
+    result &= "4. Report findings to `@" & cfg.orchestrator & "` (`rhizo send --from \"" & w.name & "\" --to \"" & cfg.orchestrator & "\" ...`) and in the return envelope.\n\n"
   of wpVerification:
     result &= "### 3. Verification & QA Protocol (Checks Only)\n"
     result &= "1. Execute test suites, linters, and reproduction scripts without mutating application source or relaxing assertions.\n"

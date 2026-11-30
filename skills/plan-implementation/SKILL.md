@@ -23,6 +23,7 @@ The Orchestrator authors `implementation_plan.md` adhering to four core invarian
 5. **Auditor Merge-Clerk Decoupling & Inverted Effort Gradient**: The independent Adversarial Auditor ONLY inspects and ratifies Key 3 (`vine audit inspect` + `vine audit approve/reject`). Rejection is the fast path for any defect (`vine audit reject`); approval requires `--evidence "..."` citing changed files, call-sites, and negative controls. Using `--force` on audit approvals is strictly prohibited. The Auditor NEVER runs `vine weave`, NEVER edits `ROADMAP.md`, and NEVER resolves `CHANGELOG.md` merge conflicts on behalf of workers. Weaving is strictly the Lead Orchestrator's role.
 6. **Zero Silent Architectural Drift**: If an implementer encounters an unforeseen constraint during coding, it cannot unilaterally alter the architecture. It must submit a formal design addendum.
 7. **Closed-Circuit Two-Point Diff & Holistic Integration**: Every task specification must declare both the **Provider** (new capability) and the active **Consumer Call-Site** (runtime entrypoint, router, UI canvas, or CLI loop). Modules tested only by isolated unit tests are strictly prohibited as incomplete shelfware. The implementation must holistically integrate with real application state and live events (no toys, stubs, mocks, or hollow approximations). Any code intended to be replaced must be explicitly scheduled for **immediate deletion** in the same strand—never kept as a vestigial fallback or commented-out logic.
+8. **Gate A: Anti-Heuristic Task-Spec & Addendum Gate (`CRIT-HEURISTIC-SPEC`)**: Every task specification and emergent design addendum in `implementation_plan.md` must specify structural AST/type/schema/state-machine/model invariants rather than arbitrary "sufficiency" concepts, magic count/score/hop thresholds, word/substring/prefix matching to decide control flow, hardcoded canned templates, or static word-blacklist pseudo-gates. Workers must disclose every new decision/transition mechanism in their Claim Bundle (Gate B), and Pillar 6 overrides Literal Fidelity at Key 3 if any spec prescribes a heuristic (Gate C).
 
 ---
 
@@ -68,7 +69,7 @@ For all parallel development tracks:
    - Run local unit tests and formatters.
 3. **Three-Key Gate Verification**:
    - **Worker**: Runs `vine submit --author <worker>` (evaluates Key 1 mechanical merge-tree + Key 2 live compiler/test suite + changelog, and stamps cryptographic delivery ticket / `gate_token`).
-   - **Independent Auditor**: Inspects Five Pillars and runs:
+   - **Independent Auditor**: Inspects Six Pillars (including Pillar 6 Anti-Heuristic overriding Literal Fidelity) via `vine audit inspect <task_id>` and runs:
      ```bash
      # Step 1: Mandatory forensic inspection
      vine audit inspect <task_id>
@@ -105,6 +106,7 @@ For all parallel development tracks:
   - *Provider*: `src/types.nim` (AST node kinds and serializers)
   - *Consumer / Call-Site*: Wire into `src/parser.nim` parse loop and `src/eval.nim`
   - *Replacement Deletion*: Delete deprecated ad-hoc string tuples in `src/legacy_types.nim`
+  - *Decision / Transition Invariant*: Structural AST/state-machine transitions only (no arbitrary count cutoffs or word/substring matching; disclose in Claim Bundle Section 2.5)
   - *Holistic Verification*: Real AST nodes evaluate in full parser pipeline (no dummy mocks)
   - *Weave*: `vine submit && vine audit inspect task-core-ds && vine audit approve && vine weave && rhizo unlock file:src/types.nim`
 
@@ -145,7 +147,7 @@ If a worker discovers that an assumption in `design.md` is flawed or impossible 
    - *Proposed Deviation*: Exact technical changes.
    - *Tradeoff Analysis*: Performance, ergonomics, backwards compatibility.
 3. Submit notification to Orchestrator via `rhizo send --to orchestrator --subject "Design Addendum: <topic>"`.
-4. Orchestrator reviews and ratifies the addendum, updates `design.md`, updates `implementation_plan.md`, and replies with approval before implementation resumes.
+4. Orchestrator reviews the addendum against **Gate A (Anti-Heuristic Spec Gate)** (`CRIT-HEURISTIC-SPEC`), ratifies if clean, updates `design.md`, updates `implementation_plan.md`, and replies with approval before implementation resumes.
 ```
 
 ---

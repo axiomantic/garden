@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **3-Checkpoint Anti-Heuristic Quality Gate & Six-Pillar Audit (`src/garden.nim`, `src/germinate.nim`, `src/guide.nim`, `skills/*/SKILL.md`, `SKILL.md`, `AGENTS.md`, `tests/test_garden.nim`)**:
+  - Replaced static word-matching defeat-device rules with the **3-Checkpoint Anti-Heuristic Quality Gate**: **Gate A** (Design/Task-Spec/Addendum Anti-Heuristic Gate, `CRIT-HEURISTIC-SPEC`), **Gate B** (Worker Decision-Mechanism Disclosure in Claim Bundle Section 2.5), and **Gate C** (Key 3 **Pillar 6: Anti-Heuristic & Non-Arbitrary Decision Logic**, strictly overriding Pillar 3 Literal Fidelity via `CRIT-HEURISTIC-SPEC` / `CRIT-HEURISTIC-HANDWAVE`).
+  - Updated `synthesizeSwarmConfig`, `generateWorkerPrompt`, `generateSubagentBrief` (`src/garden.nim`), `generateGerminatePrompt` (`src/germinate.nim`), `CanonicalGuideContent` (`src/guide.nim`), `AGENTS.md`, `skills/garden/SKILL.md`, `SKILL.md`, `skills/dialectical-pump/SKILL.md`, `skills/plan-implementation/SKILL.md`, `skills/orchestrate-swarm/SKILL.md`, `skills/launch-workers/SKILL.md`, and `tests/test_garden.nim`.
+
 ## [0.2.32] - 2026-11-28
 
 ### Changed

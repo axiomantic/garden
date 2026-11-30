@@ -48,9 +48,9 @@ description: "Generates and formats X distinct copy-pasteable bootstrap prompts 
    - **Top-Level / `tmux` Interactive Sessions (Codex Desktop, Codex CLI, Claude Code CLI)**: Bootstrapped via `/tmp/garden-<project>/<worker>.md` (manually pasted or spawned via `garden launch --tmux`).
    - **Opaque Ephemeral Subagents Prohibited**: Non-interactive CLI subagents (such as headless `Task` jobs that the user cannot click into and chat with) are STRICTLY FORBIDDEN from acting as swarm workers.
    </CRITICAL>
-7. **Closed-Circuit & Holistic Integration Invariant**:
+7. **Closed-Circuit, Holistic Integration & Anti-Heuristic Gate Invariant**:
    <CRITICAL>
-   Swarm workers must never produce isolated shelfware or mock toys. Every task must implement both the Provider and an active Consumer call-site in live entrypoints, must holistically integrate with real application state and events, and must aggressively delete any legacy code it replaces in the same strand.
+   Swarm workers must never produce isolated shelfware, mock toys, or arbitrary heuristic hand-waves. Every task must implement both the Provider and an active Consumer call-site in live entrypoints, holistically integrate with real application state and events, aggressively delete any legacy code it replaces in the same strand, and pass the **3-Checkpoint Anti-Heuristic Quality Gate** (Gate A Design/Spec check, Gate B Worker Claim Bundle Decision-Mechanism Disclosure, and Gate C Key 3 Six-Pillar / Pillar 6 audit where Anti-Heuristic overrides Literal Fidelity).
    </CRITICAL>
 
 8. **Mutual Arrival Handshake Invariant**:

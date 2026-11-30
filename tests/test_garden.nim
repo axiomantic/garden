@@ -4,6 +4,7 @@
 import std/[os, osproc, strutils, json, unittest]
 import ../src/guide
 import ../src/seed
+import ../src/germinate
 import ../src/garden
 import ../src/update
 import ./test_helpers
@@ -92,6 +93,15 @@ suite "Garden Guide Management & Marker Suite":
     check CanonicalGuideContent.contains("Drillable Persistent Subagents (`subagents`")
     check CanonicalGuideContent.contains("Automated `tmux` Pane Factory (`tmux`")
     check not CanonicalGuideContent.contains("Sovereign Sessions & Subagent Prohibition")
+    check CanonicalGuideContent.contains("Three-Checkpoint Anti-Heuristic Quality Gate & Pillar 6 Mandate")
+    check CanonicalGuideContent.contains("Gate A")
+    check CanonicalGuideContent.contains("Gate B")
+    check CanonicalGuideContent.contains("Gate C")
+    check CanonicalGuideContent.contains("CRIT-HEURISTIC-SPEC")
+    check CanonicalGuideContent.contains("CRIT-HEURISTIC-HANDWAVE")
+    check CanonicalGuideContent.contains("Six-pillar adversarial audit")
+    check not CanonicalGuideContent.contains("flight game")
+    check not CanonicalGuideContent.contains("ExitGateDefeatDeviceViolation")
     check readFile(getCurrentDir() / "AGENTS.md").replace("\r\n", "\n").contains(CanonicalGuideContent.strip().replace("\r\n", "\n"))
 
 suite "Garden CLI Compilation & Telemetry Suite":
@@ -646,6 +656,8 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     check prompt.contains("Profile / Capability**: Investigation & Review (Non-Modifying / Read-Only)")
     check prompt.contains("NON-IMPLEMENTING / READ-ONLY")
     check prompt.contains("You MUST NOT edit application source files")
+    check prompt.contains("GATE A (DESIGN & RFC ANTI-HEURISTIC GATE)")
+    check prompt.contains("CRIT-HEURISTIC-SPEC")
     check not prompt.contains("vine new")
     check not prompt.contains("vine submit")
     check not prompt.contains("CHANGELOG.md")
@@ -671,7 +683,7 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     check not prompt.contains("vine new")
     check not prompt.contains("vine changelog")
 
-  test "generateWorkerPrompt for auditor contains Key 3 Five-Pillar audit and prohibits self-audit":
+  test "generateWorkerPrompt for auditor contains Key 3 Six-Pillar Anti-Heuristic audit and prohibits self-audit":
     let cfg = SwarmConfig(project: "testproj", targetRepo: "/tmp/testrepo", orchestrator: "orch")
     let w = WorkerSpec(
       name: "sentinel", # Notice: NO 'audit' in name!
@@ -685,6 +697,10 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     let prompt = generateWorkerPrompt(cfg, w)
     check prompt.contains("Profile / Capability**: Adversarial Audit (Key 3 Gate)")
     check prompt.contains("Key 3 Adversarial Auditor Protocol")
+    check prompt.contains("Verify the Six Pillars (Gate C)")
+    check prompt.contains("Anti-Heuristic & Non-Arbitrary Decision Logic")
+    check prompt.contains("CRIT-HEURISTIC-HANDWAVE")
+    check prompt.contains("CRIT-HEURISTIC-SPEC")
     check prompt.contains("vine audit reject")
     check prompt.contains("vine audit approve")
     check prompt.contains("--ticket <hex>")
@@ -717,6 +733,7 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     check prompt.contains("vine gate")
     check prompt.contains("vine submit")
     check prompt.contains("Two-Point Diff Mandate")
+    check prompt.contains("Gate B (Anti-Heuristic Implementation & Decision-Mechanism Disclosure in Claim Bundle)")
     check prompt.contains("YOU ARE NOT THE AUDITOR")
 
   test "generateWorkerPrompt for Codex uses RHIZO_WAKE, distinguishes payload from wake, and forbids scheduled polling":
@@ -1134,18 +1151,39 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
       if roleSlug == "architect":
         foundArch = true
         check brief.contains("rhizo task claim \"task-123\" --no-vine")
+        check brief.contains("Gate A (Design & RFC Anti-Heuristic Gate)")
+        check brief.contains("CRIT-HEURISTIC-SPEC")
       elif roleSlug == "implementer":
         foundImpl = true
         check brief.contains("vine new \"task-123\"")
+        check brief.contains("Gate B (Anti-Heuristic Disclosure)")
+        check brief.contains("Deliverable Claim Bundle")
         check brief.contains("vine submit")
         check brief.contains("YOU ARE NOT THE AUDITOR")
       elif roleSlug == "auditor":
         foundAudit = true
         check brief.contains("vine audit inspect \"task-123\"")
+        check brief.contains("Verify the Six Pillars (Gate C)")
+        check brief.contains("Anti-Heuristic & Non-Arbitrary Decision Logic")
+        check brief.contains("CRIT-HEURISTIC-SPEC")
         check brief.contains("vine audit approve \"task-123\"")
     check foundArch
     check foundImpl
     check foundAudit
+
+    # Verify generateGerminatePrompt emits Gate A / B / C and Six-Pillar Anti-Heuristic mandates
+    let s = Seed(id: "seed-ah-1", title: "Structural Router", season: "v0.3.0", sunlight: "high", tags: @["routing"], status: "SOWN")
+    let archGerm = generateGerminatePrompt(s, "garden-arch", "Staff Systems Architect", "architect", "garden")
+    check archGerm.contains("Gate A (Design & Task-Spec Anti-Heuristic Gate)")
+    check archGerm.contains("CRIT-HEURISTIC-SPEC")
+    let implGerm = generateGerminatePrompt(s, "garden-impl", "Implementation Lead", "implementer", "garden")
+    check implGerm.contains("Germination Mandate (Gate B)")
+    check implGerm.contains("Deliverable Claim Bundle")
+    let auditGerm = generateGerminatePrompt(s, "garden-audit", "Adversarial Auditor", "auditor", "garden")
+    check auditGerm.contains("Six Pillars")
+    check auditGerm.contains("Anti-Heuristic & Non-Arbitrary Decision Logic")
+    check auditGerm.contains("CRIT-HEURISTIC-HANDWAVE")
+    check auditGerm.contains("CRIT-HEURISTIC-SPEC")
 
     # Negative control: --force-prompts overrides --subagent back to prompts even on Antigravity IDE
     let (fpOut, fpCode) = runGardenInProcess(@["prompts", "--project", tmpProj, "--harness", "Antigravity IDE", "--subagent", "--force-prompts", "--json"])

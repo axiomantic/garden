@@ -1,6 +1,6 @@
 ---
 name: dialectical-pump
-description: "Drives empirical multi-perspective deliberation and synthesis across agent personas. Enforces the strict invariant that dialectical exchanges are NOT theatrical dialogue: every turn must be grounded in tool calls (reading file lines, executing tests, running benchmarks, checking git history). Operates across four sequential stages: (1) Research & Understanding Doc with Codebase Idioms and Fact-Check Gate, (2) Product & System Architecture Design Doc, (3) Adversarial Design Review, (3.5) Pre-Plan Contract Skeleton Strand on epic/<slug>, and (4) Pre-Weave Adversarial Code Audit Pump with Contract Immutability (The Third Key Gate: Shelfware, Heuristic Hand-Waves, Literal Fidelity & Parity, Carcass Purge, Green Mirage elimination, and Delta Re-Pump). Triggers: 'dialectical pump', 'run dialectical pump', 'pump perspectives', 'triadic deliberation', 'adversarial code audit', 'code audit pump', 'pre-weave audit', 'literal fidelity audit', 'contract skeleton'."
+description: "Drives empirical multi-perspective deliberation and synthesis across agent personas. Enforces the strict invariant that dialectical exchanges are NOT theatrical dialogue: every turn must be grounded in tool calls (reading file lines, executing tests, running benchmarks, checking git history). Operates across four sequential stages: (1) Research & Understanding Doc with Codebase Idioms and Fact-Check Gate, (2) Product & System Architecture Design Doc (Gate A Anti-Heuristic Design Gate), (3) Adversarial Design Review, (3.5) Pre-Plan Contract Skeleton Strand on epic/<slug>, and (4) Pre-Weave Six-Pillar Adversarial Code Audit Pump with Contract Immutability (The Third Key Gate: Shelfware, Gate B Decision-Mechanism Disclosure, Gate C Pillar 6 Anti-Heuristic overriding Literal Fidelity, Carcass Purge, Green Mirage elimination, and Delta Re-Pump). Triggers: 'dialectical pump', 'run dialectical pump', 'pump perspectives', 'triadic deliberation', 'adversarial code audit', 'code audit pump', 'pre-weave audit', 'literal fidelity audit', 'contract skeleton'."
 ---
 
 # `dialectical-pump`: Grounded Multi-Persona Deliberation Engine
@@ -109,6 +109,7 @@ The Purist Auditor stress-tests the proposal against concrete failure modes:
 The DevEx Lead resolves the dialectic:
 - Eliminates unnecessary abstractions that create ergonomics drag.
 - Hardens the API contracts: specifies exact public types, headers/interfaces, exported procedure/function signatures, and contract test cases adhering to discovered idioms.
+- Enforces **Gate A (Design & Spec Anti-Heuristic Gate)**: ensures `design.md` never prescribes arbitrary "sufficiency" thresholds, magic count/score/hop cutoffs, word/substring/prefix matching to classify intent or decide control flow where structural AST/type/schema/state-machine/model evaluation belongs, hardcoded canned templates, or static word-blacklist pseudo-gates.
 - Produces the ratified **`design.md`**.
 
 ---
@@ -116,8 +117,9 @@ The DevEx Lead resolves the dialectic:
 ## 5. Stage 3: Adversarial Review & Audit Report
 
 ### Step 3.1: Forensic Audit Inspection
-An Auditor persona performs a line-by-line inspection of `design.md` against single-source truth and ISO standards, generating **`audit_report.md`**:
-- Defect codes: `CRIT-01`, `WARN-02`, `DOC-03`.
+An Auditor persona performs a line-by-line inspection of `design.md` against single-source truth, ISO standards, and **Gate A (Anti-Heuristic Design & Spec Gate)**, generating **`audit_report.md`**:
+- Defect codes: `CRIT-01`, `CRIT-HEURISTIC-SPEC`, `WARN-02`, `DOC-03`.
+- Any design section, contract, or task spec that prescribes heuristic hand-waves (`CRIT-HEURISTIC-SPEC`) is rejected back to Stage 2 before entering Stage 3.5 or Stage 4.
 - Root cause analysis.
 - Specific non-prescriptive recommendation options.
 
@@ -206,6 +208,10 @@ The Thesis in a code review is neither a raw dump of files nor vague conversatio
 - Consumer Call-Sites: Live production callers (CLI parser, HTTP router, UI canvas, event loop)
 - Replacement Purge: Explicit list of obsolete files, functions, or fallbacks deleted in this diff
 
+## 2.5. Decision & Transition Mechanisms (Anti-Heuristic Disclosure — Gate B)
+- Conditional Branches / Classifiers / Stopping Conditions: Every new branch, classifier, state transition, or loop exit added in this strand
+- Structural / Invariant Mechanism: Exact AST/type/schema/state-machine/model evaluation backing each decision (confirming zero arbitrary "sufficiency" cutoffs, magic count thresholds, word/substring control-flow matching, canned templates, or static word-blacklist pseudo-gates)
+
 ## 3. Test Evidence & Assertion Rigor
 - Test Suite Executed: Exact command and execution time
 - Assertion Style: Complete structural equality (`assert actual == expected`) or tripwire snapshots
@@ -216,9 +222,9 @@ The Thesis in a code review is neither a raw dump of files nor vague conversatio
 - Unreleased Entry: Exact entry recorded under `## [Unreleased]` via `vine changelog`
 ```
 
-### Step 4.2: The Five-Pillar Forensic Code Audit (Antithesis)
+### Step 4.2: The Six-Pillar Forensic Code Audit (Antithesis)
 
-The Auditor executes the following checks against the Claim Bundle and the strand diff (`git diff origin/main...HEAD`):
+The Auditor executes the following checks against the Claim Bundle and the strand diff (`git diff origin/main...HEAD`, inspected via `vine audit inspect` which emits the Six-Pillar rubric):
 
 #### Pillar 0: Changelog Gate & Release Discipline
 - [ ] **Changelog Updated**: If the project contains a changelog (`CHANGELOG.md`, `changelog.md`, etc.), verify that the strand diff modifies it under `## [Unreleased]`.
@@ -230,21 +236,20 @@ The Auditor executes the following checks against the Claim Bundle and the stran
 - [ ] **Import Audit**: Is the provider module imported and exercised outside of its own unit test files?
 - [ ] **Hermetic Shelfware Rejection**: Code tested only by its own unit tests is rejected back to the worker as incomplete shelfware (unless explicitly contracted as `[STAGED - NOT WIRED]` in `implementation_plan.md`).
 
-#### Pillar 2: Holistic Integration vs. Heuristic Hand-Waves & Hollow Stubs
+#### Pillar 2: Holistic Integration & Zero Silent Mock Fallbacks
 - [ ] **Anti-Stub & Anti-Toy Check**: Does the implementation handle real application state, real network/file I/O, and real concurrent events?
 - [ ] **No Hollow Mocks in Production**: Reject artificial `sleep()` calls, hardcoded success responses, or fake test doubles in production paths.
 - [ ] **Absolute Ban on Silent Mock Fallbacks (`BLOCKER: MISSING_DEPENDENCY`)**: Strictly prohibit inventing silent mock fallbacks (e.g. `lesMockFallback`, synthetic mock questionnaires, or dummy stub responses) when an external dependency, hardware target, API key, or neural model is unavailable. If a dependency cannot be satisfied, the worker MUST immediately halt execution and emit a formal blocker (`BLOCKER: MISSING_DEPENDENCY`). Sweeping missing dependencies under the rug with silent fake mocks is grounds for immediate audit rejection (`CRIT-MOCK-FALLBACK`).
-- [ ] **Anti-Defeat-Device & Anti-Theatrical Interceptor Mandate**: Strictly reject prompt keyword interceptors (e.g. `if 'flight game' in q or 'webworker' in q`) and theatrical mock questionnaires in generic runtimes that bypass genuine neural/radar/algorithmic pipelines to fake benchmark compliance. This is a critical `CRIT-DEFEAT-DEVICE` defect requiring complete elimination.
-- [ ] **Autonomous Intensive Audit Mandate**: Intensive audits are Standard Operating Procedure (SOP) and pre-authorized. Auditors must execute without requesting operator confirmation or input.
+- [ ] **Autonomous Intensive Audit Mandate**: Intensive Six-Pillar audits are Standard Operating Procedure (SOP) and pre-authorized. Auditors must execute without requesting operator confirmation or input.
 - [ ] **Brittle String-Split Hacks**: Reject naive string splits (`str.split(" ")[0]`) pretending to parse structured protocols or payloads; compliant lexers/parsers must be used.
 - [ ] **Swallowed Exceptions**: Reject empty `except: pass` or `catch: discard` blocks that sweep real error conditions under the rug.
 
-#### Pillar 3: Literal Fidelity & Reference Parity Mandate (Anti-Approximation)
+#### Pillar 3: Literal Fidelity & Reference Parity Mandate (Subordinate to Pillar 6)
 <CRITICAL>
-Literal Fidelity & True-Fidelity Mandate:
+Literal Fidelity & True-Fidelity Mandate (Subordinate to Pillar 6):
 When a deliverable is recreating, porting, reverse-engineering, duplicating functionality from an existing reference, or executing an operator directive where fidelity is expected:
 1. Anti-Approximation Rule: "Approximate", "looks right", "heuristic shortcut", "gist-level", or "good enough for happy paths" implementations are STRICTLY REJECTED.
-2. Literal Specification Adherence: The implementation must be literally and precisely the thing that was asked for. The auditor must verify compliance against every specified edge case, type boundary, flag interaction, return semantic, and error flow of the original reference or operator prompt.
+2. Literal Specification Adherence: The implementation must be literally and precisely the thing that was asked for—EXCEPT where the task prompt, spec, or addendum itself prescribed a heuristic hand-wave, in which case Pillar 6 (Anti-Heuristic) strictly overrides Literal Fidelity (`CRIT-HEURISTIC-SPEC`).
 3. Zero Corner-Cutting: Tedious, difficult, or complex cases cannot be hand-waved away or substituted with shallow shortcuts.
 4. Empirical Parity Testing: Wherever a reference implementation or specification exists, the audit requires characterization tests, golden file outputs, or structural round-trip comparisons proving exact functional parity.
 </CRITICAL>
@@ -264,6 +269,17 @@ Assertion Rigor & Anti-Green-Mirage Mandate:
 2. Structural Snapshotting: Prefer Nim's `tripwire` library or Python's `pytest-tripwire` to assert complete structural integrity without brittle manual mocks.
 3. Mandatory Negative Controls: Tests must explicitly assert that invalid inputs, expired leases, missing files, or corrupted data fail deterministically with expected error codes.
 4. Zero Happy-Path-Only Testing: Boundary values (empty, 0, 1, max, unicode, timeout, disconnection) must be explicitly exercised.
+</CRITICAL>
+
+#### Pillar 6: Anti-Heuristic & Non-Arbitrary Decision Logic (Gate C — Overrides Pillar 3 Literal Fidelity)
+<CRITICAL>
+Anti-Heuristic Quality Gate (Pillar 6 Overrides Pillar 3 Literal Fidelity):
+Reject (`CRIT-HEURISTIC-HANDWAVE` for unrequested heuristics; `CRIT-HEURISTIC-SPEC` when a task prompt, design spec, or addendum itself prescribed a heuristic) any strand diff that relies on:
+1. **Arbitrary "Sufficiency" Concepts & Magic Thresholds**: Magic count, score, or hop cutoffs (`count >= N`, `score > X`, `hasSufficient...`) used as a proxy for structural or semantic completeness.
+2. **Word / Substring / Prefix Matching as Control-Flow Decision Logic**: Using `contains`, `startsWith`, regex keyword bags, or static keyword lists to classify intent, infer state, or route execution where structural AST/type/schema/state-machine/model evaluation belongs.
+3. **Hardcoded Canned Templates or Domain/Benchmark Spoofing**: Emitting static canned templates or domain-specific bypass branches instead of genuine data-driven synthesis.
+4. **Static Word-Blacklist Pseudo-Gates**: Hardcoded keyword blacklists masquerading as semantic quality verification.
+Workers who discover a spec violates Gate A / Pillar 6 MUST halt or escalate via `[DESIGN ADDENDUM]` rather than implementing the heuristic verbatim.
 </CRITICAL>
 
 #### Contract Immutability & Anti-Drift Invariant
@@ -289,7 +305,7 @@ sequenceDiagram
     Note over W: Worker finishes and runs 'vine submit'
     W->>A: Submit Deliverable Claim Bundle ('vine submit')
     Note over A: Step 4.3.0: Mandatory Inspection ('vine audit inspect <task_id>')
-    A->>A: Five-Pillar Presumption-of-Guilt Audit (Antithesis)
+    A->>A: Six-Pillar Presumption-of-Guilt Audit (Antithesis + Gate C)
     
     alt Findings > 0 (CRIT / HIGH / MED)
         A->>G: 'vine audit reject --ticket <hex> --reason <text>'
@@ -371,6 +387,6 @@ At the conclusion of the Dialectical Pump:
 2. `design.md` (Stage 2: Debated, hardened, and synthesized with idiomatic types & interfaces).
 3. `design_audit_report.md` (Stage 3: Design findings addressed and closed).
 4. **Committed Contract Skeleton & Red Tests on `epic/<slug>`** (Stage 3.5: Public types, callable stubs with `UNIMPLEMENTED_CONTRACT`, and red contract test suites).
-5. `code_audit_report.md` (Stage 4: Pre-weave Five-Pillar audit cleared with 0 open defects under Contract Immutability).
+5. `code_audit_report.md` (Stage 4: Pre-weave Six-Pillar audit cleared with 0 open defects under Contract Immutability and Gate C Anti-Heuristic).
 
 Proceed to [`orchestrate-swarm`](../orchestrate-swarm/SKILL.md) for trunk weaving.
