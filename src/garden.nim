@@ -1280,8 +1280,8 @@ proc doPrompts*(
         inc matchedCount
     allTargetWorkersListening = (matchedCount >= selectedWorkers.len)
 
-  # Fast-Path Check: Skip card generation if all target standing workers are active and listening (never skip when --subagent or --task requests fresh task-scoped subagent briefs)
-  if not forcePrompts and not optSubagent and optTaskId.len == 0 and allTargetWorkersListening and selectedWorkers.len > 0:
+  # Fast-Path Check: Skip card generation ONLY for standing top-level/tmux workers (never skip in subagents mode or when --subagent/--task requests fresh task-scoped subagent briefs)
+  if not forcePrompts and resolvedMode != "subagents" and not optSubagent and optTaskId.len == 0 and allTargetWorkersListening and selectedWorkers.len > 0:
     if jsonOutput:
       var jObj = newJObject()
       jObj["fast_path"] = %true
@@ -1468,7 +1468,7 @@ proc doPrompts*(
     echo "Copy and paste each prompt block below into a separate session"
     echo "(Claude Code CLI, OpenCode, Antigravity, Pi, etc.)."
     echo ""
-    if projectActive.len > 0:
+    if resolvedMode != "subagents" and projectActive.len > 0:
       echo "  ACTIVE & LISTENING WORKERS IN THIS PROJECT (No Prompt Paste Needed!):"
       for pa in projectActive:
         echo "    - @" & pa.agent & " is ALREADY active and listening"
@@ -1503,7 +1503,7 @@ proc doPrompts*(
       echo card.subheader
       echo "--------------------------------------------------------------------------------"
       echo card.promptBlock
-      if optSubagent:
+      if optSubagent or resolvedMode == "subagents":
         echo "--- SUBAGENT BRIEF: @" & card.worker.name & " ---"
         echo PromptFence10 & "markdown\n" & card.subagentBrief & "\n" & PromptFence10 & "\n"
       echo "================================================================================\n"
@@ -1555,7 +1555,7 @@ proc doPrompts*(
     echo "  All Cards Combined:"
     echo "     File: " & allWorkersFilePath
     echo ""
-    if projectActive.len > 0:
+    if resolvedMode != "subagents" and projectActive.len > 0:
       echo "  Active & Listening in Project (No Prompt Paste Needed!):"
       for pa in projectActive:
         echo "    - @" & pa.agent & " (ALREADY LISTENING)"

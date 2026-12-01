@@ -106,7 +106,9 @@ suite "Garden Guide Management & Marker Suite":
     check CanonicalGuideContent.contains("Dumping numbered multiple-choice lists (1, 2, 3) or raw option text directly into the chat stream is STRICTLY PROHIBITED")
     check CanonicalGuideContent.contains("Cross-project worker poaching is strictly prohibited")
     check CanonicalGuideContent.contains("* **Capability-Aware Harness Execution & Worker Modes**:")
-    check CanonicalGuideContent.contains("Drillable Persistent Subagents (`subagents`")
+    check CanonicalGuideContent.contains("Task-Scoped Drillable Subagents (`subagents`")
+    check CanonicalGuideContent.contains("fresh unique Rhizo identity")
+    check not CanonicalGuideContent.contains("Drillable Persistent Subagents")
     check CanonicalGuideContent.contains("Automated `tmux` Pane Factory (`tmux`")
     check not CanonicalGuideContent.contains("Sovereign Sessions & Subagent Prohibition")
     check CanonicalGuideContent.contains("Three-Checkpoint Anti-Heuristic Quality Gate & Pillar 6 Mandate")
@@ -535,21 +537,23 @@ suite "Garden CLI Compilation & Telemetry Suite":
     createDir(tmpDir)
     defer: removeDir(tmpDir)
     
-    # Create single-worker swarm matching current active worker (garden-botanist)
+    # Create single-worker standing swarm (prompts / Codex CLI) matching current active worker (garden-botanist)
     let swarmFile = tmpDir / "test-fast-swarm.json"
     writeFile(swarmFile, $(%*{
       "project": "garden",
       "target_repo": tmpDir,
       "orchestrator": "test-orch",
+      "execution_mode": "prompts",
       "workers": [
         {
           "name": "garden-botanist",
-          "role": "Ceremony & Swarm On-Ramp Lead"
+          "role": "Ceremony & Swarm On-Ramp Lead",
+          "harness": "Codex CLI"
         }
       ]
     }))
 
-    # 1. Fast-Path Activated (without --force-prompts) if active garden workers exist on cluster
+    # 1. Fast-Path Activated (without --force-prompts) if active garden standing workers exist on cluster
     var hasActiveGardenWorker = false
     try:
       let (whoOut, whoCode) = execShellCmdEx("rhizo who --project garden --json")
@@ -579,6 +583,71 @@ suite "Garden CLI Compilation & Telemetry Suite":
     check forceJson["fast_path"].getBool() == false
     check forceJson["count"].getInt() == 1
     check forceJson["workers"].len == 1
+
+    # 3. Deterministic Fast-Path vs Subagent Mode negative controls (without --subagent / --task)
+    let mockProj = "test-fp-mode-" & $getCurrentProcessId()
+    defer: (try: removeDir(getGardenTempDir(mockProj)) except CatchableError: discard)
+    let mockWorker = mockProj & "-standing"
+    let standingSwarmFile = tmpDir / "standing-swarm.json"
+    writeFile(standingSwarmFile, $(%*{
+      "project": mockProj,
+      "target_repo": tmpDir,
+      "orchestrator": "test-orch",
+      "workers": [
+        {
+          "name": mockWorker,
+          "role": "Ceremony & Swarm On-Ramp Lead",
+          "role_slug": "implementer"
+        }
+      ]
+    }))
+    let mockWho = $(%*[ %*{
+      "agent": mockWorker,
+      "project": mockProj,
+      "status": "ACTIVE",
+      "listener": "LISTENING",
+      "state": "IDLE",
+      "tags": [mockProj, "implementer"]
+    } ])
+    let mockDir = setupMockRhizo("fastpath_mode", mockWho)
+    let origPath = getEnv("PATH", "")
+    putEnv("PATH", mockDir & $PathSep & origPath)
+    defer:
+      putEnv("PATH", origPath)
+      removeDir(mockDir)
+
+    # 3a. Standing mode (--mode prompts --harness "Codex CLI") activates fast-path
+    let (pFpOut, pFpCode) = runGardenInProcess(@["prompts", "-f", standingSwarmFile, "--mode", "prompts", "--harness", "Codex CLI", "--json"])
+    check pFpCode == 0
+    let pFpJson = parseJson(pFpOut.strip())
+    check pFpJson["fast_path"].getBool() == true
+    check pFpJson["execution_mode"].getStr() == "prompts"
+    check pFpJson["active_workers_count"].getInt() == 1
+
+    # 3b. --mode subagents (without --subagent or --task) must NEVER fast-path
+    let (subModeOut, subModeCode) = runGardenInProcess(@["prompts", "-f", standingSwarmFile, "--mode", "subagents", "--json"])
+    check subModeCode == 0
+    let subModeJson = parseJson(subModeOut.strip())
+    check subModeJson["fast_path"].getBool() == false
+    check subModeJson["execution_mode"].getStr() == "subagents"
+    check subModeJson["workers"].len == 1
+    check subModeJson["workers"][0]["subagent_brief"].getStr().contains("Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)")
+
+    # 3c. --harness "Antigravity IDE" (auto -> subagents, without --subagent or --task) must NEVER fast-path
+    let (agyOut, agyCode) = runGardenInProcess(@["prompts", "-f", standingSwarmFile, "--harness", "Antigravity IDE", "--json"])
+    check agyCode == 0
+    let agyJson = parseJson(agyOut.strip())
+    check agyJson["fast_path"].getBool() == false
+    check agyJson["execution_mode"].getStr() == "subagents"
+    check agyJson["workers"].len == 1
+    check agyJson["workers"][0]["subagent_brief"].getStr().contains("Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)")
+
+    # 3d. --mode subagents --inline (without --subagent) emits --- SUBAGENT BRIEF blocks and omits standing fast-path banner
+    let (inlOut, inlCode) = runGardenInProcess(@["prompts", "-f", standingSwarmFile, "--mode", "subagents", "--inline"])
+    check inlCode == 0
+    check inlOut.contains("--- SUBAGENT BRIEF: @" & mockWorker & " ---")
+    check inlOut.contains("Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)")
+    check not inlOut.contains("ACTIVE & LISTENING WORKERS IN THIS PROJECT")
 
   test "Negative control: Zero on-disk JSON verification across init, prompts, status, roadmap":
     let tmpDir = getTempDir() / ("garden_zero_json_" & $getCurrentProcessId())

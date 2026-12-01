@@ -143,7 +143,7 @@ The cold-start intake and `garden.toml` `[swarm].execution_mode` support `"auto"
 | Harness | Can Drill Into & Chat? | Default (`execution_mode = "auto"`) | Secondary / Opt-In |
 | :--- | :---: | :--- | :--- |
 | **Antigravity IDE** | **Yes** (`conversation://<id>` & Swarm UI) | `subagents` (`invoke_subagent` + `send_message` + clickable `conversation://` pills) | `prompts` (top-level Rhizo windows) |
-| **OpenCode Desktop** | **Yes** (Sidebar child session tree) | `subagents` (persistent child sessions) | `prompts` (top-level Rhizo windows) |
+| **OpenCode Desktop** | **Yes** (Sidebar child session tree) | `subagents` (task-scoped child sessions) | `prompts` (top-level Rhizo windows) |
 | **OpenCode CLI (TUI)** | **Partial** (Keybind session cycling) | `subagents` | `tmux` / `prompts` |
 | **Codex Desktop** | **No** (Top-level threads) | `prompts` (10-backtick Prompt Cards + existing Rhizo pool) | — |
 | **Codex CLI (Text)** | **No** | `tmux` (when `tmux` is available) -> else `prompts` | `prompts` |
@@ -178,9 +178,9 @@ Key 3 stays independent:
 
 Vine rejects an audit when the auditor name equals the author name. The orchestrator must never start one subagent for both roles.
 
-### 4.4 Reuse
+### 4.4 Reuse — Fresh Subagent Per Task (Zero Cross-Task Reuse)
 
-The default is a new subagent for each task. The orchestrator can continue an existing subagent when the next task uses the same strand or the same files, for example a fix after an audit rejection. A continued subagent keeps its Rhizo name.
+In `subagents` mode, NEVER reuse or recycle a subagent across different tasks or across different Key 3 strand audits (even when tasks touch the same strand or files). Always spawn a fresh subagent (`invoke_subagent`) with a fresh `rhizo name` for each individual task and each Key 3 audit to keep context windows small and unpolluted. Restrict continuation (`send_message`) strictly to same-task / same-strand Delta Re-Pump follow-ups (such as mid-task clarification or remediating a Key 3 rejection on that exact same rejected strand), and deregister completed subagent handles via `rhizo close <name>`.
 
 ### 4.5 Limits
 

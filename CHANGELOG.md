@@ -8,10 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
-- **Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene) (`src/garden.nim`, `src/guide.nim`, `AGENTS.md`, `skills/*/SKILL.md`, `SKILL.md`, `README.md`, `docs/ceremony_lifecycle.md`, `tests/test_garden.nim`)**:
+- **Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene) (`src/garden.nim`, `src/guide.nim`, `AGENTS.md`, `skills/*/SKILL.md`, `SKILL.md`, `README.md`, `docs/ceremony_lifecycle.md`, `docs/rfc_orchestrator_handoff_and_subagent_workers.md`, `tests/test_garden.nim`)**:
   - Enforced the **Fresh Subagent Per Task** policy in `subagents` orchestration mode: never reuse a subagent across different tasks or different Key 3 strand audits; always spawn a fresh drillable subagent (`invoke_subagent`) with a fresh `rhizo name` per task and per Key 3 audit to keep context small and unpolluted.
   - Restricted `send_message` strictly to same-task follow-ups (e.g., mid-task clarification or Key 3 Delta Re-Pump on that exact rejected strand) and required closing completed subagent handles via `rhizo close <name>`.
-  - Clarified across `CanonicalGuideContent`, `AGENTS.md`, skills, `README.md`, and `docs/ceremony_lifecycle.md` that `rhizo who --all --json` active-fleet reuse / fast-path applies only to standing top-level/`tmux` sessions (`prompts`/`tmux` mode), and updated `doPrompts` so `--subagent`/`--task` always emits fresh task-scoped subagent briefs rather than triggering fast-path.
+  - Clarified across `CanonicalGuideContent` (`Task-Scoped Drillable Subagents`), `AGENTS.md`, skills, `README.md`, `docs/ceremony_lifecycle.md`, and `docs/rfc_orchestrator_handoff_and_subagent_workers.md` that `rhizo who --all --json` active-fleet reuse / fast-path applies only to standing top-level/`tmux` sessions (`prompts`/`tmux` mode), and updated `doPrompts` so `resolvedMode == "subagents"` (as well as `--subagent`/`--task`) never triggers fast-path and always emits `--- SUBAGENT BRIEF` blocks in `--inline` mode.
 
 ## [0.2.33] - 2026-11-30
 
