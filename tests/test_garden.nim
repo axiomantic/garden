@@ -9,6 +9,22 @@ import ../src/garden
 import ../src/update
 import ./test_helpers
 
+proc setupMockRhizo(name, whoJsonStr: string): string =
+  let mockDir = getTempDir() / ("garden_mock_rhizo_" & name & "_" & $getCurrentProcessId())
+  removeDir(mockDir)
+  createDir(mockDir)
+  writeFile(mockDir / "who.json", whoJsonStr)
+  when defined(windows):
+    let script = "@echo off\r\nif \"%~1\"==\"who\" (\r\n  type \"%~dp0who.json\"\r\n  exit /b 0\r\n)\r\nexit /b 0\r\n"
+    writeFile(mockDir / "rhizo.cmd", script)
+    writeFile(mockDir / "rhizo.bat", script)
+  else:
+    let script = "#!/bin/sh\nif [ \"$1\" = \"who\" ]; then\n  cat \"$(dirname \"$0\")/who.json\"\n  exit 0\nfi\nexit 0\n"
+    let exe = mockDir / "rhizo"
+    writeFile(exe, script)
+    setFilePermissions(exe, {fpUserRead, fpUserWrite, fpUserExec})
+  result = mockDir
+
 suite "Garden Guide Management & Marker Suite":
 
   test "Guide install creates AGENTS.md if missing":
@@ -102,7 +118,13 @@ suite "Garden Guide Management & Marker Suite":
     check CanonicalGuideContent.contains("Six-pillar adversarial audit")
     check not CanonicalGuideContent.contains("flight game")
     check not CanonicalGuideContent.contains("ExitGateDefeatDeviceViolation")
+    check CanonicalGuideContent.contains("Fresh Subagent Per Task Invariant (Zero Cross-Task Reuse — Context Hygiene)")
+    check CanonicalGuideContent.contains("NEVER reuse a subagent across different tasks or across different Key 3 strand audits")
+    check CanonicalGuideContent.contains("Use `send_message` ONLY for same-task follow-ups")
+    check CanonicalGuideContent.contains("rhizo close <name>")
+    check CanonicalGuideContent.contains("prior-task subagents must NEVER be recycled")
     check readFile(getCurrentDir() / "AGENTS.md").replace("\r\n", "\n").contains(CanonicalGuideContent.strip().replace("\r\n", "\n"))
+    check readFile(getCurrentDir() / "AGENTS.md").contains("Fresh Subagent Per Task Invariant (Zero Cross-Task Reuse — Context Hygiene)")
 
 suite "Garden CLI Compilation & Telemetry Suite":
 
@@ -441,22 +463,6 @@ suite "Garden CLI Compilation & Telemetry Suite":
     check sJson["status"].getStr() == "ok"
     check sJson["action"].getStr() == "repurpose"
     check sJson["repurposed_workers"][0]["mode"].getStr() == "self_tag"
-
-  proc setupMockRhizo(name, whoJsonStr: string): string =
-    let mockDir = getTempDir() / ("garden_mock_rhizo_" & name & "_" & $getCurrentProcessId())
-    removeDir(mockDir)
-    createDir(mockDir)
-    writeFile(mockDir / "who.json", whoJsonStr)
-    when defined(windows):
-      let script = "@echo off\r\nif \"%~1\"==\"who\" (\r\n  type \"%~dp0who.json\"\r\n  exit /b 0\r\n)\r\nexit /b 0\r\n"
-      writeFile(mockDir / "rhizo.cmd", script)
-      writeFile(mockDir / "rhizo.bat", script)
-    else:
-      let script = "#!/bin/sh\nif [ \"$1\" = \"who\" ]; then\n  cat \"$(dirname \"$0\")/who.json\"\n  exit 0\nfi\nexit 0\n"
-      let exe = mockDir / "rhizo"
-      writeFile(exe, script)
-      setFilePermissions(exe, {fpUserRead, fpUserWrite, fpUserExec})
-    result = mockDir
 
   test "Garden repurpose negative control: busy worker rejected without --force, overrides with --force":
     let pidStr = $getCurrentProcessId()
@@ -1148,6 +1154,12 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
       check readFile(subPath) == brief
       check w["execution_mode"].getStr() == "subagents"
       check brief.contains("--agent \"" & w["name"].getStr() & "\"")
+      check brief.contains("task-scoped, drillable subagent worker (1:1 Fresh Subagent Per Task)")
+      check not brief.contains("persistent, drillable subagent worker")
+      check brief.contains("Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)")
+      check brief.contains("Never reuse or recycle a subagent across different tasks or strands")
+      check brief.contains("`send_message` is used ONLY for same-task follow-ups")
+      check brief.contains("rhizo close " & w["name"].getStr())
       if roleSlug == "architect":
         foundArch = true
         check brief.contains("rhizo task claim \"task-123\" --no-vine")
@@ -1170,6 +1182,72 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
     check foundArch
     check foundImpl
     check foundAudit
+
+    # Direct generateSubagentBrief unit verification
+    let directCfg = SwarmConfig(
+      project: tmpProj,
+      targetRepo: getCurrentDir(),
+      orchestrator: "test-orch",
+      workers: @[WorkerSpec(
+        name: "garden-test-fresh",
+        roleSlug: "implementer",
+        persona: "Moss-Loom",
+        role: "Implementation Lead",
+        harness: "Antigravity IDE",
+        tags: @[tmpProj, "implementer"]
+      )]
+    )
+    let directBrief = generateSubagentBrief(directCfg, directCfg.workers[0], "task-direct-456")
+    check directBrief.contains("task-scoped, drillable subagent worker (1:1 Fresh Subagent Per Task)")
+    check not directBrief.contains("persistent, drillable subagent worker")
+    check directBrief.contains("Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)")
+    check directBrief.contains("THIS single task (`task-direct-456`) only")
+    check directBrief.contains("rhizo close garden-test-fresh")
+
+    # Verify garden prompts --subagent CLI text output enforces Fresh Subagent Per Task
+    let (txtOut, txtCode) = runGardenInProcess(@["prompts", "--project", tmpProj, "--harness", "Antigravity IDE", "--subagent", "--task", "task-123", "--force"])
+    check txtCode == 0
+    check txtOut.contains("Instructions for operator / orchestrator (Drillable Subagent Mode — Fresh Subagent Per Task):")
+    check txtOut.contains("Spawn a FRESH drillable subagent session")
+    check txtOut.contains("NEVER reuse a subagent across different tasks or strands")
+    check txtOut.contains("Use send_message ONLY for same-task follow-ups")
+    check txtOut.contains("rhizo close <name>")
+
+    # Negative control: --subagent --task must NOT fast-path even when an active project worker exists
+    let fpSwarmDir = getTempDir() / ("garden_subagent_nofp_" & $getCurrentProcessId())
+    createDir(fpSwarmDir)
+    defer: (try: removeDir(fpSwarmDir) except CatchableError: discard)
+    let activeAgent = tmpProj & "-standing"
+    let fpSwarmFile = fpSwarmDir / "swarm.json"
+    writeFile(fpSwarmFile, $(%*{
+      "project": tmpProj,
+      "target_repo": fpSwarmDir,
+      "orchestrator": "test-orch",
+      "workers": [
+        { "name": activeAgent, "role": "Implementation Lead", "role_slug": "implementer" }
+      ]
+    }))
+    let mockWho = $(%*[ %*{
+      "agent": activeAgent,
+      "project": tmpProj,
+      "status": "ACTIVE",
+      "listener": "LISTENING",
+      "state": "IDLE",
+      "tags": [tmpProj, "implementer"]
+    } ])
+    let mockDir = setupMockRhizo("subagent_nofp", mockWho)
+    let origPath = getEnv("PATH", "")
+    putEnv("PATH", mockDir & $PathSep & origPath)
+    defer:
+      putEnv("PATH", origPath)
+      removeDir(mockDir)
+    let (noFpOut, noFpCode) = runGardenInProcess(@["prompts", "-f", fpSwarmFile, "--subagent", "--task", "task-fresh-999", "--json"])
+    check noFpCode == 0
+    let noFpJson = parseJson(noFpOut.strip())
+    check noFpJson["fast_path"].getBool() == false
+    check noFpJson["execution_mode"].getStr() == "subagents"
+    check noFpJson["workers"].len == 1
+    check noFpJson["workers"][0]["subagent_brief"].getStr().contains("Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)")
 
     # Verify generateGerminatePrompt emits Gate A / B / C and Six-Pillar Anti-Heuristic mandates
     let s = Seed(id: "seed-ah-1", title: "Structural Router", season: "v0.3.0", sunlight: "high", tags: @["routing"], status: "SOWN")

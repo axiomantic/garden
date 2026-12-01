@@ -993,7 +993,7 @@ proc generateWorkerPrompt*(cfg: SwarmConfig, w: WorkerSpec): string =
   result &= "<!-- END_SWARM_RUNTIME_STATE -->\n"
 
 proc generateSubagentBrief*(cfg: SwarmConfig, w: WorkerSpec, taskId: string = ""): string =
-  ## Generates a persistent, drillable subagent brief that follows the full worker procedure
+  ## Generates a task-scoped, drillable subagent worker (1:1 Fresh Subagent Per Task) brief that follows the full worker procedure
   ## (unique Rhizo identity, explicit --agent usage, isolated 1:1 Vine strand, and independent Key 3 audit).
   let tagsStr = w.tags.join(",")
   let profile = resolveWorkerProfile(w)
@@ -1005,7 +1005,7 @@ proc generateSubagentBrief*(cfg: SwarmConfig, w: WorkerSpec, taskId: string = ""
     of wpAudit: "Adversarial Audit (Key 3 Gate)"
 
   result = "# Subagent Worker Brief: " & w.persona & " (@" & w.name & " - " & w.role & ")\n\n"
-  result &= "You are **" & w.persona & "**, operating as a persistent, drillable subagent worker (**" & w.role & "**) for project **" & cfg.project & "**.\n"
+  result &= "You are **" & w.persona & "**, operating as a task-scoped, drillable subagent worker (1:1 Fresh Subagent Per Task) (**" & w.role & "**) for project **" & cfg.project & "**.\n"
   result &= "The operator can click directly into this session to inspect progress or steer you interactively.\n\n"
 
   result &= "### 1. Identity & Registration (Explicit `--agent` Mandate)\n"
@@ -1018,6 +1018,7 @@ proc generateSubagentBrief*(cfg: SwarmConfig, w: WorkerSpec, taskId: string = ""
     result &= "- **Opposing Priority**: " & w.opposingPriority & "\n"
   result &= "- **Orchestrator**: `@" & cfg.orchestrator & "`\n"
   result &= "- **Target Repo**: `" & cfg.targetRepo & "`\n"
+  result &= "- **Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)**: This subagent session is spawned fresh for THIS single task (`" & effectiveTask & "`) only. Never reuse or recycle a subagent across different tasks or strands (saves context and prevents attention degradation). `send_message` is used ONLY for same-task follow-ups (such as in-flight clarification or a Key 3 Delta Re-Pump on this exact strand). Once this task is woven (or once an audit verdict is ratified), this subagent's mission is complete (`rhizo close " & w.name & "`).\n"
   if w.systemPrompt.len > 0:
     result &= "\n<MANDATE>\n" & w.systemPrompt & "\n</MANDATE>\n"
 
@@ -1072,7 +1073,7 @@ proc generateSubagentBrief*(cfg: SwarmConfig, w: WorkerSpec, taskId: string = ""
     result &= "2. Report pass/fail matrices and negative controls to `@" & cfg.orchestrator & "` and in the return envelope.\n\n"
 
   result &= "### 4. Return Envelope\n"
-  result &= "End your response with this structured summary (no blocking `rhizo listen` loop needed; parent resumes via `send_message`):\n"
+  result &= "End your response with this structured summary (no blocking `rhizo listen` loop needed; parent uses `send_message` for same-task follow-ups only):\n"
   result &= "```text\n"
   result &= "STATUS: <READY_FOR_AUDIT | AUDIT_RATIFIED | AUDIT_REJECTED | COMPLETED | BLOCKED>\n"
   result &= "AGENT: " & w.name & "\n"
@@ -1279,7 +1280,8 @@ proc doPrompts*(
         inc matchedCount
     allTargetWorkersListening = (matchedCount >= selectedWorkers.len)
 
-  if not forcePrompts and allTargetWorkersListening and selectedWorkers.len > 0:
+  # Fast-Path Check: Skip card generation if all target standing workers are active and listening (never skip when --subagent or --task requests fresh task-scoped subagent briefs)
+  if not forcePrompts and not optSubagent and optTaskId.len == 0 and allTargetWorkersListening and selectedWorkers.len > 0:
     if jsonOutput:
       var jObj = newJObject()
       jObj["fast_path"] = %true
@@ -1575,11 +1577,14 @@ proc doPrompts*(
           echo "  " & card.tmuxCommand
         echo ""
     elif resolvedMode == "subagents":
-      echo "Instructions for operator / orchestrator (Drillable Subagent Mode):"
-      echo "  1. Spawn persistent drillable subagent sessions (Antigravity invoke_subagent / OpenCode child sessions)"
-      echo "     using each worker's Subagent Brief above."
-      echo "  2. Surface clickable session links (e.g. [Worker](conversation://<id>)) in chat for live inspection."
-      echo "  3. Enforce 1:1 Vine strand isolation (vine new) and independent Key 3 audit before vine weave."
+      echo "Instructions for operator / orchestrator (Drillable Subagent Mode — Fresh Subagent Per Task):"
+      echo "  1. Spawn a FRESH drillable subagent session (Antigravity invoke_subagent / OpenCode child session)"
+      echo "     for EACH individual task and EACH Key 3 audit using the Subagent Brief above."
+      echo "  2. NEVER reuse a subagent across different tasks or strands (fresh subagent saves context)."
+      echo "     Use send_message ONLY for same-task follow-ups (e.g. Delta Re-Pump on the same rejected strand),"
+      echo "     and close completed subagent handles via 'rhizo close <name>'."
+      echo "  3. Surface clickable session links (e.g. [Worker](conversation://<id>)) in chat for live inspection."
+      echo "  4. Enforce 1:1 Vine strand isolation (vine new) and independent Key 3 audit before vine weave."
       echo ""
     else:
       echo "Instructions for operator:"

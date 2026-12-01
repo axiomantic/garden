@@ -45,19 +45,20 @@ Workers who write code are strictly prohibited from auditing or ratifying their 
 
 ## 2. Harness & Model Alignment
 
-Every recommended worker represents either a **persistent drillable subagent** (default on Antigravity IDE and OpenCode Desktop, where you can click into the child session and chat directly), an **automated `tmux` pane** (default on Codex CLI in `tmux`, opt-in on OpenCode CLI / Claude Code CLI), or a **top-level interactive session** bootstrapped via Garden 10-backtick prompt cards (default on Codex Desktop and non-`tmux` terminals).
+Every recommended worker represents either a **task-scoped drillable subagent** (default on Antigravity IDE and OpenCode Desktop, spawned fresh per task / per Key 3 audit so context stays unpolluted, where you can click into the child session and chat directly), an **automated `tmux` pane** (default on Codex CLI in `tmux`, opt-in on OpenCode CLI / Claude Code CLI), or a **top-level interactive session** bootstrapped via Garden 10-backtick prompt cards (default on Codex Desktop and non-`tmux` terminals).
 
 Workers inherit whatever foundation model is native or configured in that session:
-- In **Antigravity IDE**: Workers run as persistent subagents (`invoke_subagent` + `send_message` with clickable `conversation://<id>` links) or dedicated windows on Antigravity's active session models.
+- In **Antigravity IDE**: Workers run as **fresh, task-scoped subagents** (`invoke_subagent` with a fresh `rhizo name` per task / per Key 3 audit and clickable `conversation://<id>` links; `send_message` only for same-task follow-ups) or dedicated windows on Antigravity's active session models.
 - In **Claude Code CLI**: Workers run in dedicated tabs or `tmux` panes on Claude CLI's active models.
-- In **OpenCode Desktop**: Workers run as drillable child sessions (sidebar tree) or dedicated sessions on models configured in `opencode.json`.
+- In **OpenCode Desktop**: Workers run as fresh, task-scoped drillable child sessions (sidebar tree) or dedicated sessions on models configured in `opencode.json`.
 - In **Codex Desktop / Codex CLI**: Codex Desktop threads use top-level Prompt Cards; Codex CLI defaults to `garden launch --tmux` (when `tmux` is available) or Prompt Cards.
 - In **Headless Terminal / Pi**: Workers run on provider CLI configuration.
 
 <CRITICAL>
 Capability-Aware Worker Execution & Opaque Subagent Prohibition:
 Match worker execution to what the harness makes inspectable and interactively steerable:
-- **Antigravity IDE & OpenCode Desktop**: Default to persistent drillable subagents (`subagents`) obeying the full worker procedure (unique Rhizo ID, explicit `--agent <name>`, 1:1 Vine strand, `vine submit`, independent Key 3 audit).
+- **Antigravity IDE & OpenCode Desktop**: Default to **task-scoped drillable subagents** (`subagents`) obeying the full worker procedure (fresh unique `rhizo name` + `rhizo open <name>`, explicit `--agent <name>`, 1:1 Vine strand, `vine submit`, independent Key 3 audit by a separate fresh `@auditor` subagent).
+- **Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)**: In `subagents` mode, NEVER reuse a subagent across different tasks or across different Key 3 audits — always spawn a fresh `invoke_subagent` with a fresh `rhizo name` to save context. Use `send_message` ONLY for same-task follow-ups (e.g., mid-task clarification or Key 3 Delta Re-Pump on that exact rejected strand), and deregister finished handles via `rhizo close <name>`.
 - **Codex CLI (`tmux`) / OpenCode CLI (`--tmux`)**: Automated `tmux` windows/panes via `garden launch --tmux`.
 - **Codex Desktop & Non-`tmux` CLI**: Top-level sessions via 10-backtick prompt cards.
 - **Opaque CLI Subagents Prohibited**: Non-interactive, headless subagent tools (where the operator cannot drill in and chat mid-flight) are STRICTLY FORBIDDEN as swarm workers.
@@ -76,9 +77,9 @@ Whimsical Non-Human Personas & Dynamic Invention Invariant (GVR-017):
 
 | Role Mandate | Recommended Mode / Harness | Model Alignment | Rationale |
 | :--- | :--- | :--- | :--- |
-| **Architectural Design & Systems Modeling** | **Antigravity (`subagents` default / Window)** or **OpenCode Desktop (`subagents`)** | Session Default (Native in window) | Zero-setup drillable child sessions (`conversation://<id>`) or top-level sessions with fast architectural comprehension. |
-| **Adversarial Audit & Code Quality Purism** | **Separate `@auditor` Subagent (`subagents`)** or **Codex / Claude Code (`tmux` / Tab)** | Session Default (Native in tab/window) | Strict separation (`auditor != author`), uncompromising negative controls, zero tolerance for superficial green tests. |
-| **DevEx, Rapid Prototyping & Implementation** | **Antigravity (`subagents` default / Window)**, **OpenCode Desktop**, or **Codex CLI (`tmux`)** | Session Default (Native in window) | Isolated 1:1 Vine strand execution, rapid file modification, direct verification (`vine gate` / `vine submit`). |
+| **Architectural Design & Systems Modeling** | **Antigravity (fresh `subagents` per task / Window)** or **OpenCode Desktop (`subagents`)** | Session Default (Native in window) | Zero-setup drillable child sessions (`conversation://<id>`) spawned fresh per task, or top-level sessions with fast architectural comprehension. |
+| **Adversarial Audit & Code Quality Purism** | **Fresh Separate `@auditor` Subagent per Audit (`subagents`)** or **Codex / Claude Code (`tmux` / Tab)** | Session Default (Native in tab/window) | Strict separation (`auditor != author`), zero cross-audit reuse, uncompromising negative controls, zero tolerance for superficial green tests. |
+| **DevEx, Rapid Prototyping & Implementation** | **Antigravity (fresh `subagents` per task / Window)**, **OpenCode Desktop**, or **Codex CLI (`tmux`)** | Session Default (Native in window) | Isolated 1:1 Vine strand execution, fresh context per task, rapid file modification, direct verification (`vine gate` / `vine submit`). |
 | **Hermetic / Local Security Analysis** | **Headless Terminal Worker (Dedicated Tab / `tmux`)** | Ollama / Local DeepSeek-R1 | Air-gapped execution for proprietary credentials, licensing checks, or sensitive security audits. |
 
 ---
@@ -107,9 +108,9 @@ sequenceDiagram
 ```
 
 ### Step 0: Pre-Flight Cluster Check & Adaptive Swarm On-Ramp
-Run `rhizo who --all --json` to triage cluster listener state:
-1. **Target Project Active**: If active, healthy workers already exist registered under the target project, skip persona selection and reuse the existing workers (Fast-Path).
-2. **Available Idle Peers**: If active listeners exist under other projects or unassigned, note their presence. Once personas are ratified, these peers can be dynamically repurposed into the project via `garden repurpose` without requiring manual prompt copying into new windows.
+Run `rhizo who --all --json` to triage cluster listener state (for standing top-level/`tmux` sessions — in `subagents` mode, NEVER recycle completed task subagents across different tasks or audits; always spawn fresh per task):
+1. **Target Project Active**: If active, healthy standing workers (`prompts` / `tmux` mode) already exist registered under the target project, skip persona selection and reuse the existing standing workers (Fast-Path).
+2. **Available Idle Peers**: If active standing listeners exist under other projects or unassigned, note their presence. Once personas are ratified, these peers can be dynamically repurposed into the project via `garden repurpose` without requiring manual prompt copying into new windows.
 
 ### Step 1: Codebase & Task Analysis (Cold Starts Only)
 1. Inspect repository stack (e.g., Nim, Rust, Python, TypeScript, C).

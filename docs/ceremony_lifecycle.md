@@ -28,12 +28,13 @@ flowchart TD
 ### Fast-Path Check (First-Look Invariant)
 Before presenting any configuration questions or prompting the operator, the Lead Orchestrator MUST execute:
 ```bash
-rhizo who --json
+rhizo who --all --json
 ```
-- **If active, healthy workers exist on the cluster**:
+- **If active, healthy standing top-level/`tmux` workers exist on the cluster (`prompts` / `tmux` mode)**:
   1. Skip swarm setup and persona quizzes entirely.
-  2. Latch directly onto the existing online workers (`@worker-1`, `@worker-2`, ...).
+  2. Latch directly onto the existing online standing workers (`@worker-1`, `@worker-2`, ...).
   3. Proceed immediately to Phase 3 (Dialectical Pump / Task Breakdown) or Phase 5 (Task Dispatch).
+  *(Note: In `subagents` mode, active-fleet reuse applies only to standing top-level/`tmux` sessions — never recycle prior-task subagents across new tasks or new Key 3 audits.)*
 
 ### Cold-Start Intake Protocol (Zero Active Workers Only)
 If and only if no active cluster workers exist, the session conducts a streamlined **Single-Question Intake Interview**:
@@ -47,7 +48,8 @@ If and only if no active cluster workers exist, the session conducts a streamlin
 > [!CRITICAL]
 > **Capability-Aware Worker Modes & Opaque Subagent Prohibition**:
 > On cold starts (`execution_mode = "auto"`), Garden matches worker execution to harness visibility and chat steerability:
-> - **Antigravity IDE & OpenCode Desktop (`subagents` default)**: Persistent drillable child sessions (`invoke_subagent` + `send_message` with clickable `conversation://<id>` links, or OpenCode sidebar child sessions) following the full worker procedure (unique `rhizo name` + `rhizo open`, 1:1 Vine strand `vine new`, `vine submit`, independent Key 3 audit).
+> - **Antigravity IDE & OpenCode Desktop (`subagents` default)**: Fresh, task-scoped drillable child sessions (`invoke_subagent` with clickable `conversation://<id>` links, or OpenCode sidebar child sessions) following the full worker procedure (fresh `rhizo name` + `rhizo open`, explicit `--agent <name>`, 1:1 Vine strand `vine new`, `vine submit`, independent Key 3 audit by a separate fresh `@auditor` subagent).
+> - **Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)**: In `subagents` mode, NEVER reuse a subagent across different tasks or across different Key 3 audits — always spawn a fresh `invoke_subagent` with a fresh `rhizo name` per task and per Key 3 audit to keep context small and unpolluted. Restrict `send_message` strictly to same-task follow-ups (e.g., mid-task clarification or Key 3 Delta Re-Pump on that exact rejected strand), and deregister completed handles via `rhizo close <name>`.
 > - **Codex CLI in `tmux` (`tmux` default) & opt-in CLI**: `garden launch --tmux` spawns one `tmux` window per worker pointing at `/tmp/garden-<project>/<worker>.md`.
 > - **Codex Desktop & non-`tmux` CLI (`prompts` default)**: Top-level interactive sessions bootstrapped via 10-backtick prompt cards.
 > Opaque, non-interactive CLI subagents (such as headless `Task` calls where the user cannot drill in and chat) remain STRICTLY PROHIBITED as cluster swarm workers.
