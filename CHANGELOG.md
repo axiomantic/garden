@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.36] - 2026-12-03
+
+### Fixed
+- **Windows `garden review` Git Process Invocation, Path Normalization & Test Initialization (`src/review.nim`, `tests/test_garden.nim`, `tests/test_review.nim`)**:
+  - Replaced `execShellCmdEx(cmd)` with `execCmdEx(cmd)` in `runGit*` (`src/review.nim`) so Windows invokes `git` directly via `CreateProcessW` instead of `cmd.exe /c`, preventing `cmd.exe` from stripping `^` from `HEAD^{commit}` or expanding `%` tokens.
+  - Applied `normalizedPath` to `outPath` in `buildReviewPlan*` (`src/review.nim`) so `--write` relative paths (e.g., `reports/review-out.md`) canonicalize directory separators cleanly without mixed `/` and `\` on Windows.
+  - Replaced the `&&`-chained `execCmdEx(...)` call in `tests/test_garden.nim` with a sequential loop over discrete `git -C` commands (plus `core.autocrlf false`), added `core.autocrlf false` to `initTestGitRepo` (`tests/test_review.nim`), and added a `normalizedPath(writtenPath)` invariant check in `--write` tests (`tests/test_review.nim`).
+
+### Changed
+- **Release Bump to `0.2.36` (`src/garden.nim`, `garden.nimble`, `package.json`, `package-lock.json`, `tests/test_garden.nim`)**:
+  - Updated `GardenVersion` and package manifests to `0.2.36`.
+
 ## [0.2.35] - 2026-12-03
 
 ### Added

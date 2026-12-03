@@ -9,6 +9,7 @@ proc initTestGitRepo(dir: string) =
   createDir(dir)
   let cmds = [
     "git -C " & quoteShell(dir) & " init -q -b main",
+    "git -C " & quoteShell(dir) & " config core.autocrlf false",
     "git -C " & quoteShell(dir) & " config user.email reviewer@example.com",
     "git -C " & quoteShell(dir) & " config user.name ReviewTester"
   ]
@@ -426,6 +427,7 @@ suite "Garden Two-Wave Review Ceremony Suite":
     let tmplPath = j["report_template_path"].getStr()
     check writtenPath == canonicalizePath(tmpDir) / "reports" / "review-out.md"
     check writtenPath == j["target_repo"].getStr() / "reports" / "review-out.md"
+    check writtenPath == normalizedPath(writtenPath)
     check fileExists(writtenPath)
     check fileExists(tmplPath)
     check readFile(writtenPath) == readFile(tmplPath)

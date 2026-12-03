@@ -141,7 +141,7 @@ suite "Garden CLI Compilation & Telemetry Suite":
     let (vOut, vCode) = runGardenInProcess(@["--version"])
     check vCode == 0
     check vOut.contains("garden v")
-    check vOut.contains("0.2.35")
+    check vOut.contains("0.2.36")
 
   test "Garden init generates garden.toml and installs guide":
     let tmpDir = getTempDir() / ("garden_test_init_" & $getCurrentProcessId())
@@ -683,8 +683,17 @@ suite "Garden CLI Compilation & Telemetry Suite":
     let revProj = "zero-json-rev-" & $getCurrentProcessId()
     createDir(gitRepo / "src")
     writeFile(gitRepo / "src" / "sample.nim", "proc hello*(): string = \"hi\"\n")
-    let (_, gInit) = execCmdEx("git -C " & quoteShell(gitRepo) & " init -q && git -C " & quoteShell(gitRepo) & " config user.email test@example.com && git -C " & quoteShell(gitRepo) & " config user.name Test && git -C " & quoteShell(gitRepo) & " add src/sample.nim && git -C " & quoteShell(gitRepo) & " commit -q -m init")
-    check gInit == 0
+    for gitCmd in [
+      "git -C " & quoteShell(gitRepo) & " init -q",
+      "git -C " & quoteShell(gitRepo) & " config core.autocrlf false",
+      "git -C " & quoteShell(gitRepo) & " config user.email test@example.com",
+      "git -C " & quoteShell(gitRepo) & " config user.name Test",
+      "git -C " & quoteShell(gitRepo) & " add src/sample.nim",
+      "git -C " & quoteShell(gitRepo) & " commit -q -m init"
+    ]:
+      let (gOut, gInit) = execCmdEx(gitCmd)
+      discard gOut
+      check gInit == 0
     defer: (try: removeDir(getGardenTempDir(revProj)) except CatchableError: discard)
     let (revOut, revCode) = runGardenInProcess(@["review", "--audit", "--paths", "src", "--project", revProj, "--project-dir", gitRepo, "--json"])
     check revCode == 0

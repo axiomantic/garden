@@ -4,7 +4,6 @@
 import std/[os, osproc, strutils, json, times, algorithm, tables]
 import seed
 import roadmap
-import update
 
 const
   ReviewPromptFence10* = "``````````"
@@ -103,7 +102,7 @@ proc runGit*(repoDir: string, args: seq[string]): tuple[output: string, exitCode
   var cmd = "git -c core.quotepath=false -C " & quoteShell(repoDir)
   for a in args:
     cmd &= " " & quoteShell(a)
-  execShellCmdEx(cmd)
+  execCmdEx(cmd)
 
 proc verifyGitCommit*(repoDir, refStr: string): string =
   if refStr.strip().len == 0:
@@ -1237,7 +1236,7 @@ proc buildReviewPlan*(
 
   if writePath.strip().len > 0:
     let rawOut = writePath.strip()
-    let outPath = if isAbsolute(rawOut): rawOut else: normRoot / rawOut
+    let outPath = normalizedPath(if isAbsolute(rawOut): rawOut else: normRoot / rawOut)
     let outDir = outPath.parentDir()
     if outDir.len > 0:
       createDir(outDir)
