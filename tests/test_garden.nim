@@ -649,7 +649,7 @@ suite "Garden CLI Compilation & Telemetry Suite":
     check inlOut.contains("Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)")
     check not inlOut.contains("ACTIVE & LISTENING WORKERS IN THIS PROJECT")
 
-  test "Negative control: Zero on-disk JSON verification across init, prompts, status, roadmap":
+  test "Negative control: Zero on-disk JSON verification across init, prompts, status, roadmap, review":
     let tmpDir = getTempDir() / ("garden_zero_json_" & $getCurrentProcessId())
     createDir(tmpDir)
     defer: removeDir(tmpDir)
@@ -677,6 +677,24 @@ suite "Garden CLI Compilation & Telemetry Suite":
     check not fileExists(tmpDir / "garden-swarm.json")
     check not fileExists(tmpDir / ".garden" / "roadmap.json")
     check not fileExists(tmpDir / ".garden" / "session.json")
+
+    # 4. Review generation (audit mode in isolated git repo)
+    let gitRepo = tmpDir / "review-repo"
+    let revProj = "zero-json-rev-" & $getCurrentProcessId()
+    createDir(gitRepo / "src")
+    writeFile(gitRepo / "src" / "sample.nim", "proc hello*(): string = \"hi\"\n")
+    let (_, gInit) = execCmdEx("git -C " & quoteShell(gitRepo) & " init -q && git -C " & quoteShell(gitRepo) & " config user.email test@example.com && git -C " & quoteShell(gitRepo) & " config user.name Test && git -C " & quoteShell(gitRepo) & " add src/sample.nim && git -C " & quoteShell(gitRepo) & " commit -q -m init")
+    check gInit == 0
+    defer: (try: removeDir(getGardenTempDir(revProj)) except CatchableError: discard)
+    let (revOut, revCode) = runGardenInProcess(@["review", "--audit", "--paths", "src", "--project", revProj, "--project-dir", gitRepo, "--json"])
+    check revCode == 0
+    let revJson = parseJson(revOut.strip())
+    let revTmpDir = revJson["temp_dir"].getStr()
+    check dirExists(revTmpDir)
+    for path in walkDirRec(gitRepo):
+      check not path.endsWith(".json")
+    for path in walkDirRec(revTmpDir):
+      check not path.endsWith(".json")
 
 suite "Role-Aware Bootstrap & Harness Wakeup Suite":
 
@@ -935,7 +953,7 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     check not hasHelpFlag(@["some", "--other"])
 
   test "garden binary handles --help on subcommands without executing them":
-    let subcmds = @["init", "plant", "roadmap", "germinate", "repurpose", "prompts", "launch", "status", "guide", "update"]
+    let subcmds = @["init", "plant", "roadmap", "germinate", "repurpose", "prompts", "launch", "review", "status", "guide", "update"]
     for s in subcmds:
       let (outp, code) = runGardenInProcess(@[s, "--help"])
       check code == 0
@@ -1037,7 +1055,7 @@ suite "Strict Unknown Flag Rejection & Intuitive Synonyms Suite":
   test "Strict Unknown Flag Rejection (exit code 2) across all subcommands":
     let subcmds = @[
       "plant", "roadmap", "germinate", "repurpose", "prompts",
-      "launch", "init", "status", "teardown", "roster-guard",
+      "launch", "review", "init", "status", "teardown", "roster-guard",
       "session", "guide", "update"
     ]
     for subcmd in subcmds:
@@ -1403,7 +1421,7 @@ suite "Garden Bin Riders Verification Suite":
       check content.contains(pkgName)
       check content.startsWith("#!/usr/bin/env node")
 
-    for staleFile in ["test_garden", "test_seed", "test_germinate", "test_roadmap", "test_update", "test_riders.js"]:
+    for staleFile in ["test_garden", "test_seed", "test_germinate", "test_roadmap", "test_update", "test_review", "test_riders.js"]:
       check not fileExists(getCurrentDir() / "tests" / staleFile)
 
 

@@ -447,6 +447,22 @@ When cluster capacity needs adjustment, or idle listeners from other projects ar
 4. **Negative Controls & Safety**:
    `garden repurpose` automatically halts if a worker is currently executing an in-flight task (`BUSY`), returning exit code 1. Repurposing a busy worker requires explicit `--force` override.
 
+### SOP 7: Two-Wave Adversarial Code Review & Meta-Triage (`garden review`)
+When orchestrating a branch/diff review or a deep codebase audit:
+1. **Generate Two-Wave Review Plan**:
+   Run `garden review [--diff|--audit] [--paths <csv>] [--subagent|--tmux|--force-prompts] [--json]` (never write `.json` state to disk; artifacts live in `/tmp/garden-<project>/review/`).
+   - Diff mode defaults to `multi-lens` (100% hunk coverage across Systems/Anti-Heuristic, Runtime/Failure-Mode, and Green-Mirage Verification).
+   - Audit mode defaults to `sharded` (disjoint structural `moduleGroup` shards + repo-wide Green-Mirage Verifier; zero magic line/file count thresholds).
+2. **Execute Wave 1 (Discovery)**:
+   In `subagents` mode, spawn a fresh 1:1 drillable subagent per Wave 1 reviewer brief, collect empirical findings (`file:line`, symbol, command output, call-path reachability), and close each handle with `rhizo close <name>`.
+3. **Execute Wave 2 (5-Gate Adversarial Meta-Reviewer)**:
+   Spawn a fresh 1:1 `@meta-reviewer` subagent (or bootstrap card) with all Wave 1 findings, enforcing `Gate 1` (Ground-Truth), `Gate 2` (Live Call-Graph Reachability), `Gate 3` (Realistic Scale), `Gate 4` (Minimal-Fix / Zero-API-Creep), and `Gate 5` (First-Do-No-Harm & Pillar 6 Anti-Heuristic) to triage every item into `KEEP_HIGH_VALUE`, `REWRITE_FIX`, `DROP_FALSE_POSITIVE`, or `DROP_BLOAT`, then run `rhizo close <meta_reviewer>`.
+4. **Sow Ratified Fixes**:
+   Sow `KEEP_HIGH_VALUE` and `REWRITE_FIX` items directly into `.garden/seeds/*.toml` via:
+   ```bash
+   garden review --sow "<finding_title>" --season <season> --sunlight <level>
+   ```
+
 ---
 
 ## 4. Swarm Conclusion & Teardown

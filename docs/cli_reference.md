@@ -68,6 +68,17 @@ garden launch
 - Verifies that 100% of defined swarm workers are online and listening.
 - Registers orchestrator presence on Rhizo bus.
 
+### `garden review`
+Orchestrates a deterministic two-wave adversarial code review & 5-gate meta-triage ceremony.
+```bash
+garden review [target] [--diff|--audit|--full] [--base <ref>] [--head <ref>] [--uncommitted] [--paths <csv>] [--strategy <auto|multi-lens|sharded>] [-n <count>] [--mode <mode>] [--subagent] [--tmux] [--force-prompts] [--write [file]] [--inline] [--sow <title>] [--season <name>] [--sunlight <level>] [--project <proj>] [--project-dir <dir>] [--harness <h>] [--orchestrator <name>] [--json]
+```
+- `--diff` (default): Resolves diff base deterministically (`range-target` -> `--base` -> `@{upstream}` -> `refs/remotes/origin/HEAD` -> `origin/main`/`origin/master`/`main`/`master` -> `HEAD~1`), extracts 100% of unified diff hunks, and defaults to `multi-lens` Wave 1 discovery (`Systems/Anti-Heuristic`, `Runtime/Failure-Mode`, `Green-Mirage Verifier`).
+- `--audit` / `--full`: Enumerates tracked files via `git ls-files`, groups by structural `moduleGroup` (`src/<stem>.nim` paired with `tests/test_<stem>*.nim`), and defaults to `sharded` Wave 1 discovery with a dedicated repo-wide Green-Mirage Verifier.
+- Wave 2 synthesizes a fresh `@meta-reviewer` enforcing Gates 1–5 (`Ground-Truth`, `Live Call-Graph Reachability`, `Realistic Scale`, `Minimal-Fix/Zero-API-Creep`, `First-Do-No-Harm & Pillar 6 Anti-Heuristic`) and 4-bucket triage (`KEEP_HIGH_VALUE`, `REWRITE_FIX`, `DROP_FALSE_POSITIVE`, `DROP_BLOAT`).
+- `--sow <title>` (repeatable): Sows ratified findings as `.garden/seeds/*.toml` tagged `<project>,review,fix` and syncs `ROADMAP.md` if present.
+- Writes ephemeral Markdown cards/briefs/templates strictly under `/tmp/garden-<project>/review/` (zero on-disk JSON).
+
 ### `garden status`
 Displays the real-time status of the swarm, active personas, task queues, and Two-Key gates.
 ```bash

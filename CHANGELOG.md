@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Two-Wave Adversarial Review & 5-Gate Meta-Triage Ceremony (`garden review`, `src/review.nim`, `src/garden.nim`, `src/guide.nim`, `AGENTS.md`, `skills/garden/SKILL.md`, `SKILL.md`, `skills/orchestrate-swarm/SKILL.md`, `docs/cli_reference.md`, `garden.nimble`, `tests/test_garden.nim`, `tests/test_review.nim`)**:
+  - Added `src/review.nim` (`ReviewMode`, `ReviewStrategy`, `CoverageUnit`, `ReviewerAssignment`, `ReviewPlan`, `resolveDiffBase`, `collectDiffCoverage`, `collectAuditCoverage`, `resolveReviewStrategy`, `buildReviewPlan`, `doReview`) and wired `garden review` into `src/garden.nim` with full `--help`, `--json`, `--subagent`, `--tmux`, `--force-prompts`, `--inline`, `--write`, and `--sow` support.
+  - Implemented deterministic base resolution (`range-target` -> `--base` -> `@{upstream}` -> `refs/remotes/origin/HEAD` -> `origin/main` / `origin/master` / `main` / `master` -> `HEAD~1`), unified diff hunk extraction (with non-double-counting `--uncommitted` merging), and `git ls-files` audit coverage paired with `tests/test_<stem>*.nim`.
+  - Enforced Pillar 6 Anti-Heuristic structural strategy dispatch (`rmDiff` defaults to `rsMultiLens` across 100% of hunks; `rmAudit` defaults to `rsSharded` across disjoint `moduleGroup`s + repo-wide Green-Mirage verifier) with zero magic line/file count thresholds.
+  - Synthesized Wave 2 `@meta-reviewer` enforcing all 5 Empirical Triage Gates (`Gate 1` Ground-Truth, `Gate 2` Live Call-Graph Reachability, `Gate 3` Realistic Scale, `Gate 4` Minimal-Fix/Zero-API-Creep, `Gate 5` First-Do-No-Harm & Pillar 6 Anti-Heuristic) and 4-bucket disposition scorecard (`KEEP_HIGH_VALUE`, `REWRITE_FIX`, `DROP_FALSE_POSITIVE`, `DROP_BLOAT`), writing Markdown-only artifacts under `/tmp/garden-<project>/review/` (zero on-disk JSON).
+
+### Changed
+- **Test Script Alignment (`package.json`, `garden.nimble`)**:
+  - Updated `package.json` `"test"` script to `"nimble test"` (removing the obsolete `tests/test_riders.js` invocation) and added `tests/test_review.nim` to `garden.nimble`.
+
 ## [0.2.34] - 2026-11-30
 
 ### Changed

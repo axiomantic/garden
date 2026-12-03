@@ -82,6 +82,22 @@ To prevent LLM tool-calling omissions, germination uses dedicated positional sub
 3. **`garden germinate inline <seed>`**: Runs the 3-stage dialectical pump (Research ➔ Design ➔ Audit) within the active chat session.
 4. **`garden germinate status <seed>`**: Inspects dynamic lifecycle progress (`SOWN` ➔ `DISPATCHED` ➔ `GERMINATED` ➔ `WOVEN`).
 
+### C. Two-Wave Adversarial Review & Meta-Triage (`garden review`)
+Orchestrates two-wave empirical code reviews for branch diffs or full repository audits without on-disk JSON:
+```bash
+# Branch / PR diff review (default: multi-lens Wave 1 across 100% of hunks + Wave 2 5-Gate Meta-Reviewer):
+garden review [--diff] [--base <ref>] [--uncommitted] [--subagent|--tmux|--force-prompts] [--json]
+
+# Deep repository or scoped audit (default: sharded Wave 1 by structural moduleGroup + Green-Mirage verifier):
+garden review --audit [--paths src,tests] [-n 4] [--write review-report.md] [--json]
+
+# Sow ratified findings (KEEP_HIGH_VALUE / REWRITE_FIX) directly as botanical seeds:
+garden review --sow "Fix race condition in lease renewal" --season v0.3.0 --sunlight high
+```
+- **Wave 1 (Discovery)**: `rmDiff` defaults to `multi-lens` (Systems/Anti-Heuristic, Runtime/Failure-Mode, Green-Mirage Verifier across 100% of diff hunks); `rmAudit` defaults to `sharded` (disjoint structural `moduleGroup` shards + repo-wide Green-Mirage Verifier; zero magic line/file count thresholds).
+- **Wave 2 (Adversarial Meta-Reviewer)**: Fresh 1:1 `@meta-reviewer` enforcing all 5 Empirical Triage Gates (`Gate 1` Ground-Truth, `Gate 2` Live Call-Graph Reachability, `Gate 3` Realistic Scale, `Gate 4` Minimal-Fix / Zero-API-Creep, `Gate 5` First-Do-No-Harm & Pillar 6 Anti-Heuristic) and classifying findings into `KEEP_HIGH_VALUE`, `REWRITE_FIX`, `DROP_FALSE_POSITIVE`, and `DROP_BLOAT`.
+- Ephemeral prompt cards, subagent briefs, and report templates are written strictly as Markdown under `/tmp/garden-<project>/review/`.
+
 ---
 
 ## 3. The End-to-End Ceremony Workflow

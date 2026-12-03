@@ -7,6 +7,7 @@ import seed
 import germinate
 import update
 import roadmap
+import review
 
 when defined(inProcessTest):
   template quit(code: int = 0) = testQuit(code)
@@ -63,6 +64,7 @@ Subcommands:
   repurpose [workers...]   Repurpose existing cluster listeners into target project
   prompts [options]        Generate copy-pasteable bootstrap prompts for worker sessions
   launch [options]         Bootstrap swarm worker sessions (generates prompts by default)
+  review [target] [opts]   Two-wave adversarial code review & 5-gate meta-triage ceremony
   status [options]         Unified cluster telemetry (Rhizo heartbeats, Vine strands)
   guide <action> [path]    Manage Garden Coordination Guide (install, check, uninstall)
   roster-guard <sender>    Validate inbound message sender against swarm roster
@@ -137,6 +139,31 @@ Options for 'prompts' and 'launch':
   --force-prompts, --cards Force prompt card generation (skips fast-path and subagent/tmux defaults)
   --json                   Output prompts as JSON
   --project-dir, -p <dir>  Target project directory (default: current root)
+
+Options for 'review':
+  [target]                 Commit, range (base..head / base...head), or path filter
+  --diff                   Diff review mode (default: multi-lens across 100% of hunks)
+  --audit, --full          Full repository/scope audit mode (default: sharded by module group)
+  --base, -b <ref>         Explicit base git ref for diff mode
+  --head <ref>             Explicit head git ref for diff mode (default: HEAD)
+  --uncommitted, --dirty   Include uncommitted working-tree changes in diff coverage
+  --paths, --scope <csv>   Restrict coverage to path prefixes/files (repeatable or CSV)
+  --strategy <name>        Wave 1 strategy override (auto, multi-lens, sharded)
+  --reviewers, -n, --count <n> Number of Wave 1 reviewers (default: 3)
+  --mode <mode>            Execution mode override (auto, subagents, tmux, prompts)
+  --subagent, --subagents  Emit drillable subagent briefs (sets execution_mode=subagents)
+  --tmux                   Prepare tmux worker windows (sets execution_mode=tmux)
+  --force-prompts, --cards Force 10-backtick prompt cards mode
+  --write, -o [file]       Write Markdown review report template to file
+  --inline, -i             Print raw 10-backtick prompt cards / briefs directly to stdout
+  --sow <title>            Sow ratified review finding as a botanical seed (repeatable)
+  --season <name>          Season for sown review seeds (default: spring)
+  --sunlight <level>       Sunlight priority for sown review seeds (low, medium, high, blazing)
+  --project, -p <proj>     Target project codename or directory
+  --project-dir <dir>      Target git repository / project directory
+  --harness <h>            Harness override
+  --orchestrator, -a <name> Explicit orchestrator agent name
+  --json, -j               Output structured review plan JSON
 
 Options for 'roster-guard':
   --json                   Output verification result as JSON
@@ -1098,6 +1125,71 @@ proc getGardenTempDir*(projectName: string): string =
   let base = if dirExists("/tmp"): "/tmp" else: getTempDir()
   result = base / ("garden-" & projectName)
   createDir(result)
+
+proc hookIsTier1Harness(h: string): bool =
+  normalizeHarness(h) in [htAntigravity, htOpenCode, htPi]
+
+proc hookResolveExecutionMode(h, cfgMode: string, forceP, optSub, optTmux: bool): string =
+  resolveExecutionMode(h, cfgMode, forceP, optSub, optTmux)
+
+proc hookBuildTmuxCommand(targetRepo, workerName, promptFilePath, harness: string): string =
+  buildTmuxSpawnCommand(
+    SwarmConfig(targetRepo: targetRepo),
+    WorkerSpec(name: workerName, harness: harness),
+    promptFilePath
+  )
+
+proc hookLoadProjectDefaults(projectDir, optOrchAgent, optProject: string): tuple[project, targetRepo, orchestrator, executionMode: string] =
+  let root = if projectDir.len > 0: projectDir else: findProjectRoot()
+  let envProj = getEnv("RHIZO_PROJECT", getEnv("GARDEN_PROJECT", "")).strip()
+  var projName = if optProject.len > 0: optProject.toLowerAscii().replace(" ", "-")
+                 elif envProj.len > 0: envProj.toLowerAscii().replace(" ", "-")
+                 elif root.len > 0 and root != "/": root.lastPathPart.toLowerAscii().replace(" ", "-")
+                 else: "default"
+  var targetRepo = root
+  var execMode = "auto"
+  var orch = ""
+
+  if fileExists(root / DefaultConfigFileName):
+    try:
+      let sJson = parseTomlSwarmConfig(readFile(root / DefaultConfigFileName))
+      if optProject.len == 0 and sJson.hasKey("project") and sJson["project"].getStr().strip().len > 0:
+        projName = sJson["project"].getStr().strip()
+      if sJson.hasKey("target_repo") and sJson["target_repo"].getStr().strip().len > 0:
+        targetRepo = sJson["target_repo"].getStr().strip()
+      if sJson.hasKey("execution_mode") and sJson["execution_mode"].getStr().strip().len > 0:
+        execMode = sJson["execution_mode"].getStr().strip()
+      if sJson.hasKey("orchestrator"):
+        if sJson["orchestrator"].kind == JObject and sJson["orchestrator"].hasKey("name"):
+          orch = sJson["orchestrator"]["name"].getStr().strip()
+        elif sJson["orchestrator"].kind == JString:
+          orch = sJson["orchestrator"].getStr().strip()
+      if sJson.hasKey("orchestrator_agent") and sJson["orchestrator_agent"].getStr().strip().len > 0:
+        orch = sJson["orchestrator_agent"].getStr().strip()
+    except CatchableError:
+      discard
+
+  if optOrchAgent.strip().len > 0:
+    orch = optOrchAgent.strip()
+  elif orch.len == 0 or orch.endsWith("-orchestrator"):
+    let disc = discoverOrchestrator(projName, optOrchAgent)
+    orch = if disc.len > 0: disc else: "orchestrator"
+
+  result = (project: projName, targetRepo: targetRepo, orchestrator: orch, executionMode: execMode)
+
+proc gardenReviewHooks*(): ReviewHooks =
+  ReviewHooks(
+    detectCurrentHarness: detectCurrentHarness,
+    supportsDrillableSubagents: supportsDrillableSubagents,
+    supportsTmuxFactory: supportsTmuxFactory,
+    isTier1Harness: hookIsTier1Harness,
+    resolveExecutionMode: hookResolveExecutionMode,
+    pickWhimsicalPersona: pickWhimsicalPersona,
+    discoverOrchestrator: discoverOrchestrator,
+    getGardenTempDir: getGardenTempDir,
+    buildTmuxCommand: hookBuildTmuxCommand,
+    loadProjectDefaults: hookLoadProjectDefaults
+  )
 
 type
   ClusterWorkerInfo* = object
@@ -2446,6 +2538,34 @@ proc printSubcommandHelp*(subcmd: string, args: seq[string] = @[]): bool =
   of "teardown":
     echo "Usage: garden teardown [--project <name>]"
     return true
+  of "review":
+    echo "Usage: garden review [target] [--diff|--audit|--full] [--base <ref>] [--head <ref>] [--uncommitted] [--paths <csv>] [--strategy <auto|multi-lens|sharded>] [-n <count>] [--mode <mode>] [--subagent] [--tmux] [--force-prompts] [--write [file]] [--inline] [--sow <title>] [--season <name>] [--sunlight <level>] [--project <proj>] [--project-dir <dir>] [--harness <h>] [--orchestrator <name>] [--json]"
+    echo ""
+    echo "Options:"
+    echo "  [target]                 Commit, range (base..head / base...head), or path filter"
+    echo "  --diff                   Diff review mode (default: multi-lens across 100% of hunks)"
+    echo "  --audit, --full          Full repository/scope audit mode (default: sharded by module group)"
+    echo "  --base, -b <ref>         Explicit base git ref"
+    echo "  --head <ref>             Explicit head git ref (default: HEAD)"
+    echo "  --uncommitted, --dirty   Include uncommitted working-tree changes"
+    echo "  --paths, --scope <csv>   Restrict coverage to path prefixes/files (repeatable)"
+    echo "  --strategy <name>        Wave 1 strategy (auto, multi-lens, sharded)"
+    echo "  --reviewers, -n, --count <n> Number of Wave 1 reviewers (default: 3)"
+    echo "  --mode <mode>            Execution mode override (auto, subagents, tmux, prompts)"
+    echo "  --subagent, --subagents  Emit drillable subagent briefs (execution_mode=subagents)"
+    echo "  --tmux                   Prepare tmux worker windows (execution_mode=tmux)"
+    echo "  --force-prompts, --cards Force 10-backtick prompt cards mode"
+    echo "  --write, -o [file]       Write Markdown review report template to file"
+    echo "  --inline, -i             Print raw 10-backtick prompt cards / briefs directly to stdout"
+    echo "  --sow <title>            Sow ratified review finding as a botanical seed (repeatable)"
+    echo "  --season <name>          Season for sown seeds (default: spring)"
+    echo "  --sunlight <level>       Sunlight priority for sown seeds (low, medium, high, blazing)"
+    echo "  --project, -p <proj>     Target project codename or directory"
+    echo "  --project-dir <dir>      Target git repository / project directory"
+    echo "  --harness <h>            Harness override"
+    echo "  --orchestrator, -a <name> Explicit orchestrator agent name"
+    echo "  --json, -j               Output structured review plan JSON"
+    return true
   else:
     return false
 
@@ -3067,6 +3187,211 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
     else:
       stderr.writeLine("Unknown guide action: " & action)
       quit(1)
+  of "review":
+    var explicitDiff = false
+    var explicitAudit = false
+    var explicitBase = ""
+    var explicitHead = "HEAD"
+    var includeUncommitted = false
+    var filterPaths: seq[string] = @[]
+    var requestedStrategy = "auto"
+    var reviewerCount = 3
+    var optMode = ""
+    var optSubagent = false
+    var optTmux = false
+    var forcePrompts = false
+    var writePath = ""
+    var inlineOutput = false
+    var sowTitles: seq[string] = @[]
+    var season = ""
+    var sunlight = ""
+    var optProject = ""
+    var projectDir = getEnv("GARDEN_PROJECT_DIR", "")
+    var optHarness = ""
+    var optOrchAgent = ""
+    var jsonOutput = false
+    var positionalTarget = ""
+
+    const reviewValidOpts = "--diff, --audit, --full, --base, -b, --head, --uncommitted, --dirty, --paths, --scope, --strategy, --reviewers, -n, --count, --mode, --subagent, --subagents, --tmux, --force-prompts, --cards, --write, -o, --inline, -i, --sow, --season, --sunlight, --project, -p, --project-dir, --harness, --orchestrator, -a, --orchestrator-agent, --json, -j"
+    const reviewUsage = "garden review [target] [--diff|--audit|--full] [--base <ref>] [--head <ref>] [--uncommitted] [--paths <csv>] [--strategy <name>] [-n <count>] [--mode <mode>] [--subagent] [--tmux] [--force-prompts] [--write [file]] [--inline] [--sow <title>] [--season <name>] [--sunlight <level>] [--project <proj>] [--project-dir <dir>] [--harness <h>] [--orchestrator <name>] [--json]"
+
+    let wantJsonOnError = ("--json" in params) or ("-j" in params)
+    template failReviewFlag(msg: string) =
+      if wantJsonOnError:
+        echo $(%*{"status": "error", "error": msg})
+      else:
+        stderr.writeLine("[garden review] Error: " & msg)
+      quit(1)
+
+    template addFilterItems(rawCsv: string) =
+      for part in rawCsv.split(','):
+        let clean = part.strip()
+        if clean.len > 0 and clean notin filterPaths:
+          filterPaths.add(clean)
+
+    var i = 1
+    while i < params.len:
+      let a = params[i]
+      if a in ["--help", "-h"]:
+        discard printSubcommandHelp("review")
+        quit(0)
+      elif a == "--diff":
+        explicitDiff = true
+      elif a in ["--audit", "--full"]:
+        explicitAudit = true
+      elif a in ["--uncommitted", "--dirty"]:
+        includeUncommitted = true
+      elif a in ["--subagent", "--subagents"]:
+        optSubagent = true
+      elif a == "--tmux":
+        optTmux = true
+      elif a in ["--force-prompts", "--cards"]:
+        forcePrompts = true
+      elif a in ["--inline", "-i"]:
+        inlineOutput = true
+      elif a in ["--json", "-j"]:
+        jsonOutput = true
+      elif a in ["--base", "-b"]:
+        if i + 1 >= params.len: failReviewFlag("Missing required value for " & a)
+        inc i; explicitBase = params[i]
+      elif a.startsWith("--base="):
+        explicitBase = a[7..^1]
+      elif a.startsWith("-b="):
+        explicitBase = a[3..^1]
+      elif a == "--head":
+        if i + 1 >= params.len: failReviewFlag("Missing required value for " & a)
+        inc i; explicitHead = params[i]
+      elif a.startsWith("--head="):
+        explicitHead = a[7..^1]
+      elif a in ["--paths", "--scope"]:
+        if i + 1 >= params.len: failReviewFlag("Missing required value for " & a)
+        inc i; addFilterItems(params[i])
+      elif a.startsWith("--paths="):
+        addFilterItems(a[8..^1])
+      elif a.startsWith("--scope="):
+        addFilterItems(a[8..^1])
+      elif a == "--strategy":
+        if i + 1 >= params.len: failReviewFlag("Missing required value for " & a)
+        inc i; requestedStrategy = params[i]
+      elif a.startsWith("--strategy="):
+        requestedStrategy = a[11..^1]
+      elif a in ["--reviewers", "-n", "--count"]:
+        if i + 1 >= params.len: failReviewFlag("Missing required value for " & a)
+        inc i
+        try:
+          reviewerCount = parseInt(params[i])
+        except CatchableError:
+          failReviewFlag("Invalid integer value for " & a & ": '" & params[i] & "'")
+      elif a.startsWith("--reviewers="):
+        try: reviewerCount = parseInt(a[12..^1])
+        except CatchableError: failReviewFlag("Invalid integer value for --reviewers: '" & a[12..^1] & "'")
+      elif a.startsWith("--count="):
+        try: reviewerCount = parseInt(a[8..^1])
+        except CatchableError: failReviewFlag("Invalid integer value for --count: '" & a[8..^1] & "'")
+      elif a.startsWith("-n="):
+        try: reviewerCount = parseInt(a[3..^1])
+        except CatchableError: failReviewFlag("Invalid integer value for -n: '" & a[3..^1] & "'")
+      elif a == "--mode":
+        if i + 1 >= params.len: failReviewFlag("Missing required value for " & a)
+        inc i; optMode = params[i]
+      elif a.startsWith("--mode="):
+        optMode = a[7..^1]
+      elif a in ["--write", "-o"]:
+        if i + 1 < params.len and not params[i + 1].startsWith("-"):
+          inc i; writePath = params[i]
+        else:
+          writePath = "garden-review-report.md"
+      elif a.startsWith("--write="):
+        writePath = a[8..^1]
+      elif a.startsWith("-o="):
+        writePath = a[3..^1]
+      elif a == "--sow":
+        if i + 1 >= params.len or params[i + 1].startsWith("-") or params[i + 1].strip().len == 0:
+          failReviewFlag("Missing required finding title for --sow.")
+        inc i
+        sowTitles.add(params[i].strip())
+      elif a.startsWith("--sow="):
+        let val = a[6..^1].strip()
+        if val.len == 0:
+          failReviewFlag("Missing required finding title for --sow.")
+        sowTitles.add(val)
+      elif a == "--season":
+        if i + 1 >= params.len: failReviewFlag("Missing required value for " & a)
+        inc i; season = params[i]
+      elif a.startsWith("--season="):
+        season = a[9..^1]
+      elif a == "--sunlight":
+        if i + 1 >= params.len: failReviewFlag("Missing required value for " & a)
+        inc i; sunlight = params[i]
+      elif a.startsWith("--sunlight="):
+        sunlight = a[11..^1]
+      elif a == "--project":
+        if i + 1 >= params.len: failReviewFlag("Missing required value for " & a)
+        inc i; optProject = params[i]
+      elif a.startsWith("--project="):
+        optProject = a[10..^1]
+      elif a == "--project-dir":
+        if i + 1 >= params.len: failReviewFlag("Missing required value for " & a)
+        inc i; projectDir = params[i]
+      elif a.startsWith("--project-dir="):
+        projectDir = a[14..^1]
+      elif a == "-p":
+        if i + 1 >= params.len: failReviewFlag("Missing required value for -p")
+        inc i
+        let val = params[i]
+        if dirExists(val) or '/' in val or '\\' in val: projectDir = val else: optProject = val
+      elif a.startsWith("-p="):
+        let val = a[3..^1]
+        if dirExists(val) or '/' in val or '\\' in val: projectDir = val else: optProject = val
+      elif a == "--harness":
+        if i + 1 >= params.len: failReviewFlag("Missing required value for " & a)
+        inc i; optHarness = params[i]
+      elif a.startsWith("--harness="):
+        optHarness = a[10..^1]
+      elif a in ["--orchestrator", "-a", "--orchestrator-agent"]:
+        if i + 1 >= params.len: failReviewFlag("Missing required value for " & a)
+        inc i; optOrchAgent = params[i]
+      elif a.startsWith("--orchestrator="):
+        optOrchAgent = a[15..^1]
+      elif a.startsWith("--orchestrator-agent="):
+        optOrchAgent = a[21..^1]
+      elif a.startsWith("-a="):
+        optOrchAgent = a[3..^1]
+      elif a.startsWith("-"):
+        unknownOptionError("review", a, reviewValidOpts, reviewUsage)
+      else:
+        if positionalTarget.len == 0:
+          positionalTarget = a
+        else:
+          addFilterItems(a)
+      inc i
+
+    quit(doReview(
+      projectDir = projectDir,
+      optProject = optProject,
+      optOrchAgent = optOrchAgent,
+      optHarness = optHarness,
+      optMode = optMode,
+      optSubagent = optSubagent,
+      optTmux = optTmux,
+      forcePrompts = forcePrompts,
+      explicitDiff = explicitDiff,
+      explicitAudit = explicitAudit,
+      requestedStrategy = requestedStrategy,
+      reviewerCount = reviewerCount,
+      explicitBase = explicitBase,
+      explicitHead = explicitHead,
+      positionalTarget = positionalTarget,
+      includeUncommitted = includeUncommitted,
+      filterPaths = filterPaths,
+      writePath = writePath,
+      inlineOutput = inlineOutput,
+      sowTitles = sowTitles,
+      season = season,
+      sunlight = sunlight,
+      jsonOutput = jsonOutput,
+      hooks = gardenReviewHooks()
+    ))
   else:
     stderr.writeLine("Unknown subcommand: '" & subcmd & "'. Run 'garden --help' for usage.")
     quit(1)
