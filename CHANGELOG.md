@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.35] - 2026-12-03
+
 ### Added
 - **Two-Wave Adversarial Review & 5-Gate Meta-Triage Ceremony (`garden review`, `src/review.nim`, `src/garden.nim`, `src/guide.nim`, `AGENTS.md`, `skills/garden/SKILL.md`, `SKILL.md`, `skills/orchestrate-swarm/SKILL.md`, `docs/cli_reference.md`, `garden.nimble`, `tests/test_garden.nim`, `tests/test_review.nim`)**:
   - Added `src/review.nim` (`ReviewMode`, `ReviewStrategy`, `CoverageUnit`, `ReviewerAssignment`, `ReviewPlan`, `resolveDiffBase`, `collectDiffCoverage`, `collectAuditCoverage`, `resolveReviewStrategy`, `buildReviewPlan`, `doReview`) and wired `garden review` into `src/garden.nim` with full `--help`, `--json`, `--subagent`, `--tmux`, `--force-prompts`, `--inline`, `--write`, and `--sow` support.
