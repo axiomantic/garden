@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.38] - 2026-12-10
+
+### Fixed
+- **Windows Trellis CI Portability (`src/trellis.nim`, `tests/test_trellis.nim`)**:
+  - Updated `PlainJsBuildCmd*` (`src/trellis.nim`) to wrap the `node -e` script in outer double quotes (`"..."`) with single-quoted JS string literals (`'...'`), removing backticks, `$`, and `</dev/null` so plain JavaScript syntax checking executes identically under POSIX `/bin/sh -c` and Windows `cmd.exe /c` (`poEvalCommand`).
+  - Updated `cleanEnvPrefixCmd()` in `tests/test_trellis.nim` to return `""` when `defined(windows)` and added explicit `try`/`finally` save, `delEnv`, and restore handling for `RHIZO_AGENT_NAME`, `VINE_AGENT_NAME`, `RHIZO_AGENT_ID`, `RHIZO_SESSION_ID`, and `ANTIGRAVITY_CONVERSATION_ID` inside the Trellis end-to-end integration test so Windows never invokes `env -u`.
+  - Updated the restricted-`PATH` test in `tests/test_trellis.nim` to emit `mypy.cmd` (`@echo off\r\nexit /b 0\r\n`) on Windows so `os.findExe("mypy")` resolves via `PATHEXT`, while retaining executable `mypy` on POSIX.
+  - Replaced single-quoted `git config` arguments in `tests/test_trellis.nim` with `quoteShell(...)` so `git config user.email` and `git config user.name` succeed under Windows `cmd.exe`.
+
+### Changed
+- **Release Bump to `0.2.38` (`garden.nimble`, `package.json`, `package-lock.json`, `src/garden.nim`, `tests/test_garden.nim`)**:
+  - Bumped `@axiomantic/garden` release version to `0.2.38`.
+
 ## [0.2.37] - 2026-12-10
 
 ### Added

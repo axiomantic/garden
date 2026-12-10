@@ -1,5 +1,5 @@
 # Package
-version       = "0.2.37"
+version       = "0.2.38"
 author        = "Axiomantic"
 description   = "Multi-Agent Swarm Orchestration, Empirical Dialectics & Ceremonies on top of Rhizo & Vine"
 license       = "MIT"

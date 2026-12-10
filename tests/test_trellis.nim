@@ -7,7 +7,10 @@ import ../src/[trellis, garden, germinate, seed, roadmap]
 import test_helpers
 
 proc cleanEnvPrefixCmd(): string =
-  "env -u RHIZO_AGENT_NAME -u VINE_AGENT_NAME -u RHIZO_AGENT_ID -u RHIZO_SESSION_ID -u ANTIGRAVITY_CONVERSATION_ID "
+  when defined(windows):
+    ""
+  else:
+    "env -u RHIZO_AGENT_NAME -u VINE_AGENT_NAME -u RHIZO_AGENT_ID -u RHIZO_SESSION_ID -u ANTIGRAVITY_CONVERSATION_ID "
 
 proc gitCmd(repo: string, args: string): string =
   let (outp, code) = execCmdEx("git -C " & quoteShell(repo) & " " & args)
@@ -163,6 +166,10 @@ package = true
     check jsCaps.runtimeContractLib == "JSDoc + runtime guard"
     check jsCaps.testRunner == "node --test"
     check jsCaps.buildCommand == PlainJsBuildCmd
+    check PlainJsBuildCmd[^1] == '"'
+    check not PlainJsBuildCmd.contains("`")
+    check not PlainJsBuildCmd.contains("$")
+    check not PlainJsBuildCmd.contains("</dev/null")
     check jsCaps.testCommand == "node --test"
 
     # Empirically verify PlainJsBuildCmd: (a) open stdin pipe never hangs,
@@ -383,10 +390,13 @@ jobs:
 """)
     let restrictedBin = makeTempRepoDir("restricted_bin")
     defer: removeDir(restrictedBin)
-    let fakeMypy = restrictedBin / "mypy"
-    writeFile(fakeMypy, "#!/bin/sh\nexit 0\n")
-    when defined(posix):
-      setFilePermissions(fakeMypy, {fpUserExec, fpUserRead, fpUserWrite})
+    when defined(windows):
+      writeFile(restrictedBin / "mypy.cmd", "@echo off\r\nexit /b 0\r\n")
+    else:
+      let fakeMypy = restrictedBin / "mypy"
+      writeFile(fakeMypy, "#!/bin/sh\nexit 0\n")
+      when defined(posix):
+        setFilePermissions(fakeMypy, {fpUserExec, fpUserRead, fpUserWrite})
 
     let origPath = getEnv("PATH", "")
     try:
@@ -778,18 +788,30 @@ suite "Trellis End-to-End Vine Integration Suite":
       let origRPrefix = getEnv("RHIZO_REDIS_PREFIX")
       let origTestCmd = getEnv("VINE_TEST_COMMAND")
       let origBuildCmd = getEnv("VINE_BUILD_COMMAND")
-
-      putEnv("VINE_WORKSPACES_DIR", wsDir)
-      putEnv("VINE_REDIS_PREFIX", prefix)
-      putEnv("RHIZO_REDIS_PREFIX", prefix)
-      delEnv("VINE_TEST_COMMAND")
-      delEnv("VINE_BUILD_COMMAND")
-      cleanupRedisPrefix(prefix)
+      const agentEnvKeys = [
+        "RHIZO_AGENT_NAME",
+        "VINE_AGENT_NAME",
+        "RHIZO_AGENT_ID",
+        "RHIZO_SESSION_ID",
+        "ANTIGRAVITY_CONVERSATION_ID"
+      ]
+      var origAgentEnv: seq[tuple[key: string, existed: bool, val: string]] = @[]
+      for k in agentEnvKeys:
+        origAgentEnv.add((k, existsEnv(k), getEnv(k)))
 
       try:
+        putEnv("VINE_WORKSPACES_DIR", wsDir)
+        putEnv("VINE_REDIS_PREFIX", prefix)
+        putEnv("RHIZO_REDIS_PREFIX", prefix)
+        delEnv("VINE_TEST_COMMAND")
+        delEnv("VINE_BUILD_COMMAND")
+        for k in agentEnvKeys:
+          delEnv(k)
+        cleanupRedisPrefix(prefix)
+
         discard gitCmd(repo, "init -b main")
-        discard gitCmd(repo, "config user.email 'trellis-test@example.com'")
-        discard gitCmd(repo, "config user.name 'Trellis Test'")
+        discard gitCmd(repo, "config user.email " & quoteShell("trellis-test@example.com"))
+        discard gitCmd(repo, "config user.name " & quoteShell("Trellis Test"))
         commitTestFile(repo, "requirements.txt", "# stdlib python\n", "add requirements")
         commitTestFile(repo, "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n", "add changelog")
         commitTestFile(repo, "src/contracts.py", "def verify_token(tok: str) -> bool:\n    raise NotImplementedError('placeholder')\n", "add contract stub placeholder")
@@ -913,5 +935,7 @@ class ContractTest(unittest.TestCase):
         if origRPrefix.len > 0: putEnv("RHIZO_REDIS_PREFIX", origRPrefix) else: delEnv("RHIZO_REDIS_PREFIX")
         if origTestCmd.len > 0: putEnv("VINE_TEST_COMMAND", origTestCmd) else: delEnv("VINE_TEST_COMMAND")
         if origBuildCmd.len > 0: putEnv("VINE_BUILD_COMMAND", origBuildCmd) else: delEnv("VINE_BUILD_COMMAND")
+        for entry in origAgentEnv:
+          if entry.existed: putEnv(entry.key, entry.val) else: delEnv(entry.key)
         cleanupRedisPrefix(prefix)
         try: removeDir(rootTmp) except CatchableError: discard

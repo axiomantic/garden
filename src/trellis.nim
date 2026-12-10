@@ -347,7 +347,7 @@ proc tomlValAsList(v: TomlVal): seq[string] =
   of tvTable:
     discard
 
-const PlainJsBuildCmd* = """node -e 'const fs=require(`fs`),p=require(`path`),cp=require(`child_process`),skip=new Set([`node_modules`,`dist`,`build`]);let bad=0;const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){if(e.name.startsWith(`.`)||skip.has(e.name))continue;const f=p.join(d,e.name);if(e.isDirectory())walk(f);else if([`.js`,`.mjs`,`.cjs`].some(x=>e.name.endsWith(x))){const r=cp.spawnSync(process.execPath,[`--unhandled-rejections=strict`,`--check`,f],{stdio:[`ignore`,`pipe`,`pipe`]});if(r.status!==0||(r.stderr&&r.stderr.length>0)){if(r.stderr)process.stderr.write(r.stderr);bad=1;}}}};walk(`.`);process.exit(bad)' </dev/null"""
+const PlainJsBuildCmd* = "node -e \"const fs=require('fs'),p=require('path'),cp=require('child_process'),skip=new Set(['node_modules','dist','build']);let bad=0;const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){if(e.name.startsWith('.')||skip.has(e.name))continue;const f=p.join(d,e.name);if(e.isDirectory())walk(f);else if(['.js','.mjs','.cjs'].some(x=>e.name.endsWith(x))){const r=cp.spawnSync(process.execPath,['--unhandled-rejections=strict','--check',f],{stdio:['ignore','pipe','pipe']});if(r.status!==0||(r.stderr&&r.stderr.length>0)){if(r.stderr)process.stderr.write(r.stderr);bad=1;}}}};walk('.');process.exit(bad)\""
 
 proc resolveGardenContractFirst*(projectDir: string = "", optNoTrellis: bool = false): bool =
   ## Shared config resolution for Contract-First Trellis mode.
