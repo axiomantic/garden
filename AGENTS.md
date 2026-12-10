@@ -445,7 +445,7 @@ Contract-First Trellis is **ON by default** across `garden init` (`[swarm].contr
   | :--- | :--- | :--- | :--- | :--- | :--- |
   | **Nim** | `*.nimble`, `config.nims`, `nim.cfg` | `nim check` / `nimble check` | `typeof(proc) + UnimplementedContractError` | `nimble test` | `src/*_contract*.nim`, `src/contracts/**`, `tests/contract_*.nim`, `tests/contracts/**` |
   | **Python** | `pyproject.toml`, `requirements*.txt`, `setup.py` | `[uv/poetry run] mypy .` / `pyright` / `python3 -m compileall -q .` | `pydantic` / `msgspec` / `attrs` / `marshmallow` / `beartype` / `typing.Protocol + inspect.signature` | `[uv/poetry run] pytest` / `python3 -m unittest discover` | `src/**/contracts*.py`, `src/**/protocols*.py`, `tests/contract_*.py`, `tests/test_contract_*.py` |
-  | **TypeScript / JS** | `package.json`, `tsconfig.json` | `tsc --noEmit` (`npx tsc --noEmit` / `scripts.typecheck`) / `node --check` | `zod` / `valibot` / `typebox` / `io-ts` / `arktype` / TS interface + runtime guard | `vitest` / `jest` / `node --test` / `npm test` | `src/**/*.contract.ts`, `src/contracts/**`, `tests/*.contract.test.ts`, `tests/contracts/**` |
+  | **TypeScript / JS** | `package.json`, `tsconfig.json`, `pnpm-workspace.yaml` | `tsc --noEmit` (`npx tsc --noEmit` / `scripts.typecheck`) / recursive non-stdin `node --check` | `zod` / `valibot` / `typebox` / `io-ts` / `arktype` / interface + guard | `vitest` / `jest` / `node --test` / `npm test` | `src/**/*.contract.ts`, `src/contracts/**`, `tests/*.contract.test.ts`, `tests/contracts/**` |
   | **Rust** | `Cargo.toml` | `cargo check --tests` | `trait + serde` | `cargo test` | `src/contracts.rs`, `src/contracts/**`, `tests/contract_*.rs` |
   | **Go** | `go.mod` | `go test -run=^$ ./...` | `Go interface` | `go test ./...` | `*_contract.go`, `contracts/**`, `*_contract_test.go` |
 * **Vine Two-Phase Skeleton & `--seal`/`--own` Integration**:
@@ -548,6 +548,7 @@ Agents and human engineers operating in this repository must consult the dedicat
 | **Dialectical Pump Protocol** | [`docs/dialectical_pump_protocol.md`](docs/dialectical_pump_protocol.md) | Grounded multi-perspective debate, Stage 1-3 deliverables, and the Addendum Protocol. |
 | **CLI Reference Manual** | [`docs/cli_reference.md`](docs/cli_reference.md) | Complete catalog of Garden commands (`init`, `prompts`, `launch`, `status`, `teardown`). |
 | **Configuration Architecture** | [`docs/configuration.md`](docs/configuration.md) | Project-level configuration, strand options, and test runner configurations. |
+
 
 
 

@@ -347,6 +347,33 @@ proc tomlValAsList(v: TomlVal): seq[string] =
   of tvTable:
     discard
 
+const PlainJsBuildCmd* = """node -e 'const fs=require(`fs`),p=require(`path`),cp=require(`child_process`),skip=new Set([`node_modules`,`dist`,`build`]);let bad=0;const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){if(e.name.startsWith(`.`)||skip.has(e.name))continue;const f=p.join(d,e.name);if(e.isDirectory())walk(f);else if([`.js`,`.mjs`,`.cjs`].some(x=>e.name.endsWith(x))){const r=cp.spawnSync(process.execPath,[`--unhandled-rejections=strict`,`--check`,f],{stdio:[`ignore`,`pipe`,`pipe`]});if(r.status!==0||(r.stderr&&r.stderr.length>0)){if(r.stderr)process.stderr.write(r.stderr);bad=1;}}}};walk(`.`);process.exit(bad)' </dev/null"""
+
+proc resolveGardenContractFirst*(projectDir: string = "", optNoTrellis: bool = false): bool =
+  ## Shared config resolution for Contract-First Trellis mode.
+  ## Explicit `--no-trellis` overrides everything (`false`); otherwise inspects
+  ## `[swarm]` / `[project]` `contract_first` in `garden.toml`, defaulting to `true`.
+  if optNoTrellis:
+    return false
+  let root = if projectDir.strip().len > 0: projectDir.strip() else: findProjectRoot()
+  let cfgPath = root / "garden.toml"
+  if fileExists(cfgPath):
+    try:
+      let secs = parseTomlSections(readFile(cfgPath))
+      for secName in ["swarm", "project", ""]:
+        if secs.hasKey(secName):
+          let tbl = secs[secName]
+          for key in ["contract_first", "contractfirst"]:
+            if tbl.hasKey(key) and tbl[key].kind == tvString:
+              let lowVal = tbl[key].strVal.toLowerAscii().strip()
+              if lowVal in ["false", "0", "no", "off"]:
+                return false
+              elif lowVal in ["true", "1", "yes", "on"]:
+                return true
+    except CatchableError:
+      discard
+  return true
+
 # --- Layer 1: vine.toml / .vine.toml ---
 
 proc findVineTomlPath*(repoDir: string): string =
@@ -824,7 +851,7 @@ proc discoverJsTsPackage(pkgDir: string): tuple[matched: bool, caps: ContractCap
                    if scripts.hasKey("typecheck") and scripts["typecheck"].len > 0:
                      if usePnpm: "pnpm run typecheck" else: "npm run typecheck"
                    else:
-                     "node --check"
+                     PlainJsBuildCmd
 
   let rawTestScript = scripts.getOrDefault("test", "")
   let hasRealTestScript = rawTestScript.len > 0 and not rawTestScript.contains("no test specified")
@@ -892,20 +919,65 @@ proc qualifySubpackageCaps(subRel: string, caps: var ContractCapabilities) =
     prefixed.add(cleanSub & "/" & sp)
   caps.sealedPaths = prefixed
 
+proc isCargoWorkspaceRoot(repoDir: string): bool =
+  let cargoPath = repoDir / "Cargo.toml"
+  if not fileExists(cargoPath):
+    return false
+  try:
+    let secs = parseTomlSections(readFile(cargoPath))
+    return secs.hasKey("workspace") and
+           (secs["workspace"].hasKey("members") or secs["workspace"].hasKey("default-members"))
+  except CatchableError:
+    return false
+
+proc hasCargoPackageSection(repoDir: string): bool =
+  let cargoPath = repoDir / "Cargo.toml"
+  if not fileExists(cargoPath):
+    return false
+  try:
+    let secs = parseTomlSections(readFile(cargoPath))
+    return secs.hasKey("package")
+  except CatchableError:
+    return false
+
+proc isJsWorkspaceRoot(repoDir: string): bool =
+  if fileExists(repoDir / "pnpm-workspace.yaml"):
+    return true
+  let pkgJsonPath = repoDir / "package.json"
+  if not fileExists(pkgJsonPath):
+    return false
+  try:
+    let j = parseJson(readFile(pkgJsonPath))
+    if j.kind == JObject and j.hasKey("workspaces"):
+      let ws = j["workspaces"]
+      if ws.kind == JArray and ws.len > 0:
+        return true
+      if ws.kind == JObject and ws.hasKey("packages") and ws["packages"].kind == JArray and ws["packages"].len > 0:
+        return true
+  except CatchableError:
+    discard
+  return false
+
 proc listDeclaredWorkspaceMembers(repoDir: string): seq[string] =
   ## Collects explicitly declared monorepo member directories without heuristic recursion.
   var candidates: seq[string] = @[]
   proc addMemberPattern(rawPat: string) =
     var pat = rawPat.strip().replace('\\', '/')
     while pat.startsWith("./"): pat = pat[2 .. ^1]
-    if pat.len == 0: return
+    while pat.endsWith("/") and pat.len > 1: pat = pat[0 .. ^2]
+    if pat.len == 0 or pat.startsWith("!"): return
     if pat.endsWith("/*"):
-      let base = repoDir / pat[0 .. ^3]
+      let baseRel = pat[0 .. ^3].strip(chars = {'/'})
+      let base = if baseRel.len > 0: repoDir / baseRel else: repoDir
       if dirExists(base):
         var children: seq[string] = @[]
         for kind, p in walkDir(base):
           if kind == pcDir:
-            children.add(pat[0 .. ^3] & "/" & extractFilename(p))
+            let fn = extractFilename(p)
+            if fn.startsWith(".") or fn in ["node_modules", "target"]:
+              continue
+            let rel = if baseRel.len > 0: baseRel & "/" & fn else: fn
+            children.add(rel)
         children.sort()
         for c in children:
           if c notin candidates: candidates.add(c)
@@ -924,6 +996,26 @@ proc listDeclaredWorkspaceMembers(repoDir: string): seq[string] =
         elif ws.kind == JObject and ws.hasKey("packages") and ws["packages"].kind == JArray:
           for item in ws["packages"]:
             if item.kind == JString: addMemberPattern(item.getStr())
+    except CatchableError:
+      discard
+
+  let pnpmWsPath = repoDir / "pnpm-workspace.yaml"
+  if fileExists(pnpmWsPath):
+    try:
+      var inPackages = false
+      for rawLine in readFile(pnpmWsPath).splitLines():
+        let trimmed = rawLine.strip()
+        if trimmed.len == 0 or trimmed.startsWith("#"):
+          continue
+        if trimmed == "packages:":
+          inPackages = true
+          continue
+        if inPackages:
+          if not rawLine.startsWith(" ") and not rawLine.startsWith("\t") and not trimmed.startsWith("-"):
+            inPackages = false
+          elif trimmed.startsWith("-"):
+            let item = unescapeTomlScalar(trimmed[1 .. ^1].split("#")[0].strip())
+            addMemberPattern(item)
     except CatchableError:
       discard
 
@@ -954,21 +1046,151 @@ proc listDeclaredWorkspaceMembers(repoDir: string): seq[string] =
 
   return candidates
 
+proc isFallbackTypeChecker(tc: string): bool =
+  tc in ["", "python3 -m compileall -q .", "node --check"]
+
+proc isGenericRuntimeLib(lib: string): bool =
+  lib in ["", "TypeScript interface + runtime guard", "JSDoc + runtime guard", "typing.Protocol + inspect.signature"]
+
+proc isFallbackTestRunner(tr: string): bool =
+  tr in ["", "node --test", "python3 -m unittest discover"]
+
+proc readRootJsScripts(repoDir: string): tuple[typecheckCmd: string, testCmd: string, usePnpm: bool] =
+  result.usePnpm = fileExists(repoDir / "pnpm-lock.yaml") or fileExists(repoDir / "pnpm-workspace.yaml")
+  let pkgPath = repoDir / "package.json"
+  if not fileExists(pkgPath):
+    return
+  try:
+    let j = parseJson(readFile(pkgPath))
+    if j.kind == JObject and j.hasKey("scripts") and j["scripts"].kind == JObject:
+      let scripts = j["scripts"]
+      if scripts.hasKey("typecheck") and scripts["typecheck"].kind == JString and scripts["typecheck"].getStr().strip().len > 0:
+        result.typecheckCmd = if result.usePnpm: "pnpm run typecheck" else: "npm run typecheck"
+      if scripts.hasKey("test") and scripts["test"].kind == JString:
+        let rawT = scripts["test"].getStr().strip()
+        if rawT.len > 0 and not rawT.contains("no test specified"):
+          result.testCmd = if result.usePnpm: "pnpm test" else: "npm test"
+  except CatchableError:
+    discard
+
+proc aggregateWorkspaceCapabilities(
+  repoDir: string,
+  rootHit: tuple[matched: bool, caps: ContractCapabilities],
+  memberHits: seq[tuple[rel: string, caps: ContractCapabilities]],
+  cargoWs: bool,
+  jsWs: bool
+): ContractCapabilities =
+  result = ContractCapabilities(
+    ownership: initTable[string, seq[string]](),
+    contractPrimitives: @["UNIMPLEMENTED_CONTRACT"],
+    sealedPaths: @[],
+    discoverySource: "manifest"
+  )
+
+  # Language priority: static/primary workspace languages take precedence over plain JS wrapper
+  var allCaps: seq[ContractCapabilities] = @[]
+  for m in memberHits:
+    allCaps.add(m.caps)
+  if rootHit.matched:
+    allCaps.add(rootHit.caps)
+
+  const langPriority = ["nim", "rust", "go", "python", "typescript", "javascript"]
+  for lp in langPriority:
+    for c in allCaps:
+      if c.language == lp:
+        result.language = lp
+        break
+    if result.language.len > 0:
+      break
+  if result.language.len == 0 and allCaps.len > 0:
+    result.language = allCaps[0].language
+
+  # Inspect members in deterministic order for framework, type checker, runtime lib, and test runner
+  for c in allCaps:
+    if result.framework.len == 0 and c.framework.len > 0:
+      result.framework = c.framework
+    if result.typeChecker.len == 0 or (isFallbackTypeChecker(result.typeChecker) and not isFallbackTypeChecker(c.typeChecker)):
+      result.typeChecker = c.typeChecker
+    if result.runtimeContractLib.len == 0 or (isGenericRuntimeLib(result.runtimeContractLib) and not isGenericRuntimeLib(c.runtimeContractLib)):
+      result.runtimeContractLib = c.runtimeContractLib
+    if result.testRunner.len == 0 or (isFallbackTestRunner(result.testRunner) and not isFallbackTestRunner(c.testRunner)):
+      result.testRunner = c.testRunner
+
+  # Sealed paths: include root package sealed paths if root is a hybrid Cargo [package]+[workspace] or non-JS root, plus prefixed member paths
+  if cargoWs and hasCargoPackageSection(repoDir) and rootHit.matched:
+    for sp in rootHit.caps.sealedPaths:
+      if sp notin result.sealedPaths:
+        result.sealedPaths.add(sp)
+  for m in memberHits:
+    let cleanSub = m.rel.strip(chars = {'/', '\\'}).replace('\\', '/')
+    for sp in m.caps.sealedPaths:
+      let qualified = cleanSub & "/" & sp
+      if qualified notin result.sealedPaths:
+        result.sealedPaths.add(qualified)
+
+  # Build & test commands tailored to workspace runner semantics
+  if cargoWs and result.language == "rust":
+    result.buildCommand = "cargo check --tests"
+    result.testCommand = "cargo test"
+    result.contractPrimitive = "Rust trait + cargo check --tests + UNIMPLEMENTED_CONTRACT"
+  else:
+    var buildParts: seq[string] = @[]
+    var testParts: seq[string] = @[]
+    for m in memberHits:
+      var qCaps = m.caps
+      qualifySubpackageCaps(m.rel, qCaps)
+      if qCaps.buildCommand.len > 0 and qCaps.buildCommand notin buildParts:
+        buildParts.add(qCaps.buildCommand)
+      if qCaps.testCommand.len > 0 and qCaps.testCommand notin testParts:
+        testParts.add(qCaps.testCommand)
+
+    if jsWs:
+      let rootScripts = readRootJsScripts(repoDir)
+      result.buildCommand = if rootScripts.typecheckCmd.len > 0: rootScripts.typecheckCmd else: buildParts.join(" && ")
+      result.testCommand = if rootScripts.testCmd.len > 0: rootScripts.testCmd else: testParts.join(" && ")
+    else:
+      result.buildCommand = buildParts.join(" && ")
+      result.testCommand = testParts.join(" && ")
+
+    if result.language == "go":
+      result.contractPrimitive = "Go interface + go test -run=^$ ./... + UNIMPLEMENTED_CONTRACT"
+    else:
+      result.contractPrimitive = result.typeChecker & " + " & result.runtimeContractLib & " + UNIMPLEMENTED_CONTRACT"
+
 proc discoverFromLayer2(repoDir: string): tuple[matched: bool, caps: ContractCapabilities] =
+  let declaredMembers = listDeclaredWorkspaceMembers(repoDir)
+  let cargoWs = isCargoWorkspaceRoot(repoDir)
+  let jsWs = isJsWorkspaceRoot(repoDir)
+  let goWs = fileExists(repoDir / "go.work")
+
+  if (cargoWs or jsWs or goWs) and declaredMembers.len > 0:
+    var memberHits: seq[tuple[rel: string, caps: ContractCapabilities]] = @[]
+    for subRel in declaredMembers:
+      let subDir = repoDir / subRel
+      if not dirExists(subDir):
+        continue
+      let subHit = discoverSinglePackageDir(subDir)
+      if subHit.matched:
+        memberHits.add((subRel, subHit.caps))
+    if memberHits.len > 0:
+      let rootHit = discoverSinglePackageDir(repoDir)
+      return (true, aggregateWorkspaceCapabilities(repoDir, rootHit, memberHits, cargoWs, jsWs))
+
   let rootHit = discoverSinglePackageDir(repoDir)
   if rootHit.matched:
     return rootHit
 
-  var subCandidates = listDeclaredWorkspaceMembers(repoDir)
   var directChildren: seq[string] = @[]
   for kind, p in walkDir(repoDir):
     if kind == pcDir:
       let name = extractFilename(p)
       if name.startsWith(".") or name in ["node_modules", "target", "deps", "nimbledeps", "vendor", "workspaces", "dist", "build"]:
         continue
-      if name notin subCandidates:
+      if name notin declaredMembers:
         directChildren.add(name)
   directChildren.sort()
+
+  var subCandidates = declaredMembers
   for dc in directChildren:
     subCandidates.add(dc)
 
@@ -1357,10 +1579,37 @@ proc isLocalProjectToolAvailable(repoDir, toolName: string): bool =
     let nmBin = repoDir / "node_modules" / ".bin" / toolName
   return fileExists(venvBin) or fileExists(nmBin)
 
+proc resolveVineExe*(): string =
+  ## Resolves the host `vine` binary from PATH, preferring native/global installs
+  ## over local `node_modules/.bin/vine` npm shims that may wrap older releases
+  ## when Garden or its tests run inside `npm test`.
+  let exts = when defined(windows): @[".exe", ".cmd", ".bat"] else: @[""]
+  let rawPath = getEnv("PATH", "")
+  for dir in rawPath.split(PathSep):
+    let cleanDir = dir.strip()
+    if cleanDir.len == 0:
+      continue
+    let normDir = cleanDir.replace('\\', '/')
+    if normDir.endsWith("/node_modules/.bin") or normDir.contains("/node_modules/"):
+      continue
+    for ext in exts:
+      let cand = cleanDir / ("vine" & ext)
+      if fileExists(cand):
+        when defined(posix):
+          try:
+            if fpUserExec in getFilePermissions(cand) or fpGroupExec in getFilePermissions(cand) or fpOthersExec in getFilePermissions(cand):
+              return cand
+          except CatchableError:
+            discard
+        else:
+          return cand
+  return findExe("vine")
+
 proc verifyLocalToolchain(repoDir: string, caps: var ContractCapabilities) =
   let referenced = collectReferencedExecutables(caps)
   for tool in referenced:
-    if findExe(tool).len > 0 or isLocalProjectToolAvailable(repoDir, tool):
+    let found = if tool == "vine": resolveVineExe().len > 0 else: findExe(tool).len > 0
+    if found or isLocalProjectToolAvailable(repoDir, tool):
       if tool notin caps.availableTools:
         caps.availableTools.add(tool)
     else:
@@ -1373,7 +1622,7 @@ proc verifyLocalToolchain(repoDir: string, caps: var ContractCapabilities) =
 
 # --- Unified 4-Layer Discovery Entrypoint ---
 
-proc discoverContractCapabilities*(repoDir: string): ContractCapabilities =
+proc discoverContractCapabilities*(repoDir: string, ignoreLayer1Overrides: bool = false): ContractCapabilities =
   let targetDir = if repoDir.strip().len > 0: canonicalizePath(repoDir.strip()) else: findProjectRoot()
   result = ContractCapabilities(
     ownership: initTable[string, seq[string]](),
@@ -1388,8 +1637,14 @@ proc discoverContractCapabilities*(repoDir: string): ContractCapabilities =
     result.warnings.add("Target directory does not exist: " & targetDir)
     return result
 
-  # Layer 1: vine.toml / .vine.toml highest-precedence overrides
-  let l1 = parseLayer1VineToml(targetDir, result)
+  # Layer 1: vine.toml / .vine.toml highest-precedence overrides (skip stale build/contract overrides on --force init while preserving ownership)
+  var l1 = (present: false, hasBuildCommand: false)
+  if ignoreLayer1Overrides:
+    var tmpL1 = ContractCapabilities(ownership: initTable[string, seq[string]]())
+    discard parseLayer1VineToml(targetDir, tmpL1)
+    result.ownership = tmpL1.ownership
+  else:
+    l1 = parseLayer1VineToml(targetDir, result)
 
   # Layer 2: Polyglot manifest & dependency parsing
   let l2 = discoverFromLayer2(targetDir)
@@ -1725,7 +1980,7 @@ proc doTrellisDiscover(dirArg: string, jsonOutput: bool): int =
 
 proc doTrellisInit(dirArg: string, force: bool, jsonOutput: bool): int =
   let targetDir = if dirArg.len > 0: canonicalizePath(dirArg) else: findProjectRoot()
-  let caps = discoverContractCapabilities(targetDir)
+  let caps = discoverContractCapabilities(targetDir, ignoreLayer1Overrides = force)
   let initRes = initTrellisVineConfig(targetDir, caps, force)
   if jsonOutput:
     let obj = %*{
@@ -1756,32 +2011,6 @@ proc parseJsonOrRaw(raw: string): JsonNode =
     except CatchableError:
       discard
   return %trimmed
-
-proc resolveVineExe*(): string =
-  ## Resolves the host `vine` binary from PATH, preferring native/global installs
-  ## over local `node_modules/.bin/vine` npm shims that may wrap older releases
-  ## when Garden or its tests run inside `npm test`.
-  let exts = when defined(windows): @[".exe", ".cmd", ".bat"] else: @[""]
-  let rawPath = getEnv("PATH", "")
-  for dir in rawPath.split(PathSep):
-    let cleanDir = dir.strip()
-    if cleanDir.len == 0:
-      continue
-    let normDir = cleanDir.replace('\\', '/')
-    if normDir.endsWith("/node_modules/.bin") or normDir.contains("/node_modules/"):
-      continue
-    for ext in exts:
-      let cand = cleanDir / ("vine" & ext)
-      if fileExists(cand):
-        when defined(posix):
-          try:
-            if fpUserExec in getFilePermissions(cand) or fpGroupExec in getFilePermissions(cand) or fpOthersExec in getFilePermissions(cand):
-              return cand
-          except CatchableError:
-            discard
-        else:
-          return cand
-  return findExe("vine")
 
 proc doTrellisCheck(
   dirArg: string,

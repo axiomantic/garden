@@ -101,6 +101,7 @@ proc buildTrellisGerminateMeta(seedId: string, caps: ContractCapabilities): Json
 
 proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: string = "", contractFirst: bool = true): (bool, string, JsonNode) =
   let root = if projectRoot.len > 0: projectRoot else: findProjectRoot()
+  let effectiveCf = contractFirst and resolveGardenContractFirst(root)
   var s: Seed
   try:
     s = loadSeed(seedId, root)
@@ -119,8 +120,8 @@ proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: s
     "season": s.season,
     "sunlight": s.sunlight,
     "tags": s.tags,
-    "contract_first": contractFirst,
-    "instructions": (if contractFirst:
+    "contract_first": effectiveCf,
+    "instructions": (if effectiveCf:
       "Execute Contract-First Trellis workflow for '" & s.title & "' on epic/" & s.id & ": Stage 1.5 (garden trellis discover), Stage 3.5 skeleton (vine submit --skeleton --seal), and child strands with disjoint --own paths."
     else:
       "Implement capabilities fulfilling '" & s.title & "'. Use isolated Vine strand."),
@@ -128,7 +129,7 @@ proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: s
   }
 
   var trellisMeta: JsonNode = nil
-  if contractFirst:
+  if effectiveCf:
     let caps = discoverContractCapabilities(root)
     trellisMeta = buildTrellisGerminateMeta(s.id, caps)
     taskPayload["trellis"] = trellisMeta
@@ -161,8 +162,8 @@ proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: s
   resJson["queue"] = %queue
   resJson["enqueued"] = %enqueued
   resJson["message"] = %msgId
-  resJson["contract_first"] = %contractFirst
-  if contractFirst and not trellisMeta.isNil:
+  resJson["contract_first"] = %effectiveCf
+  if effectiveCf and not trellisMeta.isNil:
     resJson["trellis"] = trellisMeta
   resJson["seed"] = s.toJson()
   resJson["task"] = taskPayload
@@ -171,13 +172,14 @@ proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: s
 
 proc germinatePrompt*(seedId: string, targetWorker: string = "", projectRoot: string = "", inlineOutput: bool = false, contractFirst: bool = true): (bool, string, JsonNode) =
   let root = if projectRoot.len > 0: projectRoot else: findProjectRoot()
+  let effectiveCf = contractFirst and resolveGardenContractFirst(root)
   var s: Seed
   try:
     s = loadSeed(seedId, root)
   except CatchableError as e:
     return (false, "Seed not found: '" & seedId & "' (" & e.msg & ")", nil)
 
-  let caps = if contractFirst: discoverContractCapabilities(root) else: ContractCapabilities()
+  let caps = if effectiveCf: discoverContractCapabilities(root) else: ContractCapabilities()
   let proj = root.lastPathPart.toLowerAscii().replace(" ", "-")
   let tempBaseDir = (if dirExists("/tmp"): "/tmp" else: getTempDir()) / ("garden-" & proj)
   createDir(tempBaseDir)
@@ -212,7 +214,7 @@ proc germinatePrompt*(seedId: string, targetWorker: string = "", projectRoot: st
   var summaryMsg = "================================================================================\n"
   summaryMsg &= "  GARDEN GERMINATION: Seed '" & s.title & "' (" & s.id & ")\n"
   summaryMsg &= "================================================================================\n"
-  if contractFirst:
+  if effectiveCf:
     summaryMsg &= "Contract-First Trellis: ACTIVE (epic/" & s.id & ")\n"
   summaryMsg &= "Generated " & $workers.len & " worker bootstrap prompt card(s) in:\n"
   summaryMsg &= "  " & tempBaseDir & "/\n\n"
@@ -220,7 +222,7 @@ proc germinatePrompt*(seedId: string, targetWorker: string = "", projectRoot: st
   var allPromptsBuf = "# Germination Prompts: " & s.title & " (" & s.id & ")\n\n"
 
   for idx, w in workers:
-    let p = generateGerminatePrompt(s, w.name, w.role, w.roleSlug, proj, contractFirst, caps)
+    let p = generateGerminatePrompt(s, w.name, w.role, w.roleSlug, proj, effectiveCf, caps)
     promptBlocks.add(p)
 
     let workerFilePath = tempBaseDir / ("germinate-" & s.id & "-" & w.name & ".md")
@@ -262,8 +264,8 @@ proc germinatePrompt*(seedId: string, targetWorker: string = "", projectRoot: st
   resJson["action"] = %"prompt"
   resJson["seed_id"] = %s.id
   resJson["count"] = %workers.len
-  resJson["contract_first"] = %contractFirst
-  if contractFirst:
+  resJson["contract_first"] = %effectiveCf
+  if effectiveCf:
     resJson["trellis"] = buildTrellisGerminateMeta(s.id, caps)
   resJson["temp_dir"] = %tempBaseDir
   resJson["all_file_path"] = %allFilePath
@@ -275,6 +277,7 @@ proc germinatePrompt*(seedId: string, targetWorker: string = "", projectRoot: st
 
 proc germinateInline*(seedId: string, projectRoot: string = "", contractFirst: bool = true): (bool, string, JsonNode) =
   let root = if projectRoot.len > 0: projectRoot else: findProjectRoot()
+  let effectiveCf = contractFirst and resolveGardenContractFirst(root)
   var s: Seed
   try:
     s = loadSeed(seedId, root)
@@ -298,12 +301,12 @@ proc germinateInline*(seedId: string, projectRoot: string = "", contractFirst: b
   resJson["action"] = %"inline"
   resJson["seed_id"] = %s.id
   resJson["lifecycle_stage"] = %"GERMINATED"
-  resJson["contract_first"] = %contractFirst
+  resJson["contract_first"] = %effectiveCf
   resJson["stages"] = jStages
   resJson["seed"] = s.toJson()
 
   var msg = "[garden] Germinated seed '" & s.title & "' (" & s.id & ") via 3-Stage Dialectical Pump"
-  if contractFirst:
+  if effectiveCf:
     let caps = discoverContractCapabilities(root)
     resJson["trellis"] = buildTrellisGerminateMeta(s.id, caps)
     let langLabel = if caps.language.len > 0: caps.language else: "auto"
@@ -324,6 +327,7 @@ proc germinateInline*(seedId: string, projectRoot: string = "", contractFirst: b
 
 proc germinateStatus*(seedId: string, projectRoot: string = "", contractFirst: bool = true): (bool, string, JsonNode) =
   let root = if projectRoot.len > 0: projectRoot else: findProjectRoot()
+  let effectiveCf = contractFirst and resolveGardenContractFirst(root)
   var s: Seed
   try:
     s = loadSeed(seedId, root)
@@ -335,8 +339,8 @@ proc germinateStatus*(seedId: string, projectRoot: string = "", contractFirst: b
   resJson["action"] = %"status"
   resJson["seed_id"] = %s.id
   resJson["lifecycle_stage"] = %s.status
-  resJson["contract_first"] = %contractFirst
-  if contractFirst:
+  resJson["contract_first"] = %effectiveCf
+  if effectiveCf:
     let caps = discoverContractCapabilities(root)
     resJson["trellis"] = buildTrellisGerminateMeta(s.id, caps)
   resJson["seed"] = s.toJson()
@@ -374,19 +378,20 @@ proc doGerminate*(
   contractFirst: bool = true
 ): int =
   let normAction = action.toLowerAscii().strip()
+  let effectiveCf = contractFirst and resolveGardenContractFirst(projectDir)
   var ok = false
   var msg = ""
   var jNode: JsonNode = nil
 
   case normAction
   of "dispatch":
-    (ok, msg, jNode) = germinateDispatch(seedId, projectDir, customQueue, contractFirst)
+    (ok, msg, jNode) = germinateDispatch(seedId, projectDir, customQueue, effectiveCf)
   of "prompt":
-    (ok, msg, jNode) = germinatePrompt(seedId, targetWorker, projectDir, inlineOutput, contractFirst)
+    (ok, msg, jNode) = germinatePrompt(seedId, targetWorker, projectDir, inlineOutput, effectiveCf)
   of "inline":
-    (ok, msg, jNode) = germinateInline(seedId, projectDir, contractFirst)
+    (ok, msg, jNode) = germinateInline(seedId, projectDir, effectiveCf)
   of "status":
-    (ok, msg, jNode) = germinateStatus(seedId, projectDir, contractFirst)
+    (ok, msg, jNode) = germinateStatus(seedId, projectDir, effectiveCf)
   else:
     stderr.writeLine("[garden] Error: Unknown germinate action '" & action & "'. Valid actions: dispatch, prompt, inline, status.")
     return 1

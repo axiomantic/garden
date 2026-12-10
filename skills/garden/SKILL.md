@@ -99,7 +99,7 @@ garden trellis status [--dir <path>] [--json]
 ```
 Discovery resolves across 4 deterministic layers (zero arbitrary heuristics):
 1. **`vine.toml` / `.vine.toml`**: `[verification].test_command`, `[contracts]` (`build_command`, `contract_primitive`, `contract_primitives`, `sealed_paths`), and `[ownership]` take highest precedence.
-2. **Polyglot Manifest & Lockfile Parsing**: Nim (`*.nimble`, `config.nims`, `nim.cfg`), Rust (`Cargo.toml`), Go (`go.mod`), Python (`pyproject.toml`, `requirements*.txt`, `setup.py`, `mypy.ini`, `pyrightconfig.json`), TypeScript/JavaScript (`package.json`, `tsconfig.json`), plus shallow monorepo subdirectory checks.
+2. **Polyglot Manifest & Lockfile Parsing**: Nim (`*.nimble`, `config.nims`, `nim.cfg`), Rust (`Cargo.toml` incl. `[workspace].members`), Go (`go.mod`, `go.work`), Python (`pyproject.toml`, `requirements*.txt`, `setup.py`, `mypy.ini`, `pyrightconfig.json`), TypeScript/JavaScript (`package.json` incl. `workspaces`, `pnpm-workspace.yaml`, `tsconfig.json`, and recursive non-stdin `node --check` for plain JS).
 3. **CI Workflows & Build Scripts**: `.github/workflows/*.yml`, `.gitlab-ci.yml`, `Makefile`, `justfile`.
 4. **Local Toolchain Verification (`os.findExe`)**: Confirms resolved executables exist on PATH / local `.venv` / `node_modules/.bin` and surfaces actionable warnings when absent.
 

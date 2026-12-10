@@ -2055,7 +2055,7 @@ contract_first = """ & contractFirstStr & "\n"
     echo "[garden] Initialized Codex lifecycle Stop hook in " & codexHooksFile
 
   if not noTrellis:
-    let caps = discoverContractCapabilities(root)
+    let caps = discoverContractCapabilities(root, ignoreLayer1Overrides = force)
     echo "[garden] Trellis Discovery (" & caps.language & "): build='" & caps.buildCommand & "', test='" & caps.testCommand & "', primitive='" & caps.contractPrimitive & "'"
     let (vOk, vPath, vMsg) = initTrellisVineConfig(root, caps, force = force)
     if vOk:
@@ -2075,15 +2075,7 @@ proc doStatus*(jsonOutput: bool): int =
 
     var statusObj = newJObject()
     statusObj["project"] = %root
-    var contractFirstActive = true
-    let cfgFile = root / DefaultConfigFileName
-    if fileExists(cfgFile):
-      try:
-        let parsedCfg = parseTomlSwarmConfig(readFile(cfgFile))
-        if parsedCfg.hasKey("contract_first") and parsedCfg["contract_first"].kind == JBool:
-          contractFirstActive = parsedCfg["contract_first"].getBool()
-      except CatchableError:
-        discard
+    let contractFirstActive = resolveGardenContractFirst(root)
     let trellisCaps = discoverContractCapabilities(root)
     statusObj["contract_first"] = %contractFirstActive
     statusObj["trellis"] = trellisCaps.toJson()
@@ -2886,7 +2878,8 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         discard
       quit(1)
 
-    quit(doGerminate(action, seedId, targetWorker, projectDir, jsonOutput, inlineOutput, customQueue, contractFirst = not noTrellis))
+    let effectiveCf = resolveGardenContractFirst(projectDir, optNoTrellis = noTrellis)
+    quit(doGerminate(action, seedId, targetWorker, projectDir, jsonOutput, inlineOutput, customQueue, contractFirst = effectiveCf))
   of "repurpose":
     var workers: seq[string] = @[]
     var projectParam = ""

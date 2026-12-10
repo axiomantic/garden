@@ -2,7 +2,7 @@
 # Comprehensive verification of Polyglot Contract-First Trellis Discovery, Scaffolding,
 # Default Ceremony Integration, Negative Controls (--no-trellis), and Vine Gate Checks.
 
-import std/[unittest, os, osproc, strutils, json, tables, times, net]
+import std/[unittest, os, osproc, strutils, json, tables, times, net, streams]
 import ../src/[trellis, garden, germinate, seed, roadmap]
 import test_helpers
 
@@ -162,8 +162,33 @@ package = true
     check jsCaps.typeChecker == "node --check"
     check jsCaps.runtimeContractLib == "JSDoc + runtime guard"
     check jsCaps.testRunner == "node --test"
-    check jsCaps.buildCommand == "node --check"
+    check jsCaps.buildCommand == PlainJsBuildCmd
     check jsCaps.testCommand == "node --test"
+
+    # Empirically verify PlainJsBuildCmd: (a) open stdin pipe never hangs,
+    # (b) valid JS + broken syntax inside node_modules passes exit 0,
+    # (c) broken JS inside src/ exits non-zero cleanly.
+    if findExe("node").len > 0:
+      createDir(jsDir / "src")
+      createDir(jsDir / "node_modules" / "ignored_pkg")
+      writeFile(jsDir / "src" / "app.js", "export const ok = (x) => x + 1;\n")
+      writeFile(jsDir / "node_modules" / "ignored_pkg" / "bad.js", "const broken = (;\n")
+
+      let pOk = startProcess(jsCaps.buildCommand, workingDir = jsDir, options = {poEvalCommand, poStdErrToStdOut})
+      # Deliberately leave inputStream open to test open-stdin non-blocking behavior
+      let cOk = pOk.waitForExit(timeout = 5000)
+      let outOk = pOk.outputStream.readAll()
+      pOk.close()
+      check cOk == 0
+      check outOk == ""
+
+      writeFile(jsDir / "src" / "broken.js", "function badSyntax( { return 1; }\n")
+      let pBad = startProcess(jsCaps.buildCommand, workingDir = jsDir, options = {poEvalCommand, poStdErrToStdOut})
+      let cBad = pBad.waitForExit(timeout = 5000)
+      let outBad = pBad.outputStream.readAll()
+      pBad.close()
+      check cBad != 0
+      check outBad.contains("SyntaxError")
 
   test "Nim (*.nimble + config.nims) takes precedence over npm wrapper package.json":
     let d = makeTempRepoDir("nim_wrap")
@@ -235,8 +260,114 @@ require (
     check caps.sealedPaths == @["*_contract.go", "contracts/**", "*_contract_test.go"]
     check caps.discoverySource == "manifest"
 
+  test "Monorepo package.json workspaces and Cargo.toml [workspace].members resolve member capabilities":
+    # 1. Single-member package.json workspaces monorepo (root package.json + packages/api TS+Zod+Express+Vitest)
+    let jsMono = makeTempRepoDir("mono_js_single")
+    defer: removeDir(jsMono)
+    writeFile(jsMono / "package.json", """{
+  "name": "mono",
+  "private": true,
+  "workspaces": ["packages/*"]
+}
+""")
+    createDir(jsMono / "packages" / "api")
+    writeFile(jsMono / "packages" / "api" / "tsconfig.json", "{}\n")
+    writeFile(jsMono / "packages" / "api" / "package.json", """{
+  "name": "@mono/api",
+  "dependencies": {"express": "^4.19.0", "zod": "^3.23.0"},
+  "devDependencies": {"typescript": "^5.5.0", "vitest": "^2.0.0"}
+}
+""")
+    let jsMonoCaps = discoverContractCapabilities(jsMono)
+    check jsMonoCaps.language == "typescript"
+    check jsMonoCaps.framework == "express"
+    check jsMonoCaps.typeChecker == "tsc --noEmit"
+    check jsMonoCaps.runtimeContractLib == "zod"
+    check jsMonoCaps.testRunner == "vitest"
+    check jsMonoCaps.buildCommand == "(cd packages/api && npx tsc --noEmit)"
+    check jsMonoCaps.testCommand == "(cd packages/api && npx vitest run)"
+    check jsMonoCaps.contractPrimitive == "tsc --noEmit + zod + UNIMPLEMENTED_CONTRACT"
+    check jsMonoCaps.sealedPaths == @[
+      "packages/api/src/**/*.contract.ts",
+      "packages/api/src/contracts/**",
+      "packages/api/tests/*.contract.test.ts",
+      "packages/api/tests/contracts/**"
+    ]
+    check jsMonoCaps.discoverySource == "manifest"
+
+    # 2. Multi-member package.json workspaces aggregates sealed paths & commands deterministically
+    createDir(jsMono / "packages" / "web")
+    writeFile(jsMono / "packages" / "web" / "tsconfig.json", "{}\n")
+    writeFile(jsMono / "packages" / "web" / "package.json", """{
+  "name": "@mono/web",
+  "dependencies": {"react": "^18.3.0"},
+  "devDependencies": {"typescript": "^5.5.0", "vitest": "^2.0.0"}
+}
+""")
+    let jsMultiCaps = discoverContractCapabilities(jsMono)
+    check jsMultiCaps.language == "typescript"
+    check jsMultiCaps.runtimeContractLib == "zod"
+    check jsMultiCaps.buildCommand == "(cd packages/api && npx tsc --noEmit) && (cd packages/web && npx tsc --noEmit)"
+    check jsMultiCaps.testCommand == "(cd packages/api && npx vitest run) && (cd packages/web && npx vitest run)"
+    check jsMultiCaps.sealedPaths == @[
+      "packages/api/src/**/*.contract.ts",
+      "packages/api/src/contracts/**",
+      "packages/api/tests/*.contract.test.ts",
+      "packages/api/tests/contracts/**",
+      "packages/web/src/**/*.contract.ts",
+      "packages/web/src/contracts/**",
+      "packages/web/tests/*.contract.test.ts",
+      "packages/web/tests/contracts/**"
+    ]
+
+    # 3. Cargo.toml [workspace].members monorepo aggregates member framework & crate sealed paths
+    let rustMono = makeTempRepoDir("mono_rust")
+    defer: removeDir(rustMono)
+    writeFile(rustMono / "Cargo.toml", """
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+""")
+    createDir(rustMono / "crates" / "core")
+    writeFile(rustMono / "crates" / "core" / "Cargo.toml", """
+[package]
+name = "core"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = "1.0"
+""")
+    createDir(rustMono / "crates" / "server")
+    writeFile(rustMono / "crates" / "server" / "Cargo.toml", """
+[package]
+name = "server"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+axum = "0.7"
+""")
+    let rustMonoCaps = discoverContractCapabilities(rustMono)
+    check rustMonoCaps.language == "rust"
+    check rustMonoCaps.framework == "axum"
+    check rustMonoCaps.typeChecker == "cargo check --tests"
+    check rustMonoCaps.runtimeContractLib == "trait + serde"
+    check rustMonoCaps.testRunner == "cargo test"
+    check rustMonoCaps.buildCommand == "cargo check --tests"
+    check rustMonoCaps.testCommand == "cargo test"
+    check rustMonoCaps.sealedPaths == @[
+      "crates/core/src/contracts.rs",
+      "crates/core/src/contracts/**",
+      "crates/core/tests/contract_*.rs",
+      "crates/server/src/contracts.rs",
+      "crates/server/src/contracts/**",
+      "crates/server/tests/contract_*.rs"
+    ]
+    check rustMonoCaps.discoverySource == "manifest"
+
 suite "Trellis Precedence, CI Layer 3, Layer 4 & Scaffolding Suite":
-  test "Layer 3 GitHub Actions workflow refines fallback Python buildCommand":
+  test "Layer 3 GitHub Actions workflow refines fallback Python buildCommand and Layer 4 validates PATH deterministically":
     let d = makeTempRepoDir("layer3_ci")
     defer: removeDir(d)
     writeFile(d / "requirements.txt", "requests==2.32.0\n")
@@ -250,15 +381,52 @@ jobs:
     steps:
       - run: mypy src/ && pytest -q
 """)
-    let caps = discoverContractCapabilities(d)
-    check caps.language == "python"
-    check caps.typeChecker == "mypy"
-    check caps.buildCommand == "mypy src/"
-    check caps.testCommand == "python3 -m unittest discover"
-    check caps.contractPrimitive == "mypy + typing.Protocol + inspect.signature + UNIMPLEMENTED_CONTRACT"
-    if findExe("mypy").len == 0:
-      check "mypy" notin caps.availableTools
-      check caps.warnings.len > 0
+    let restrictedBin = makeTempRepoDir("restricted_bin")
+    defer: removeDir(restrictedBin)
+    let fakeMypy = restrictedBin / "mypy"
+    writeFile(fakeMypy, "#!/bin/sh\nexit 0\n")
+    when defined(posix):
+      setFilePermissions(fakeMypy, {fpUserExec, fpUserRead, fpUserWrite})
+
+    let origPath = getEnv("PATH", "")
+    try:
+      # Subcase A: restricted PATH contains ONLY mypy (python3/vine/rhizo missing)
+      putEnv("PATH", restrictedBin)
+      let capsWithMypy = discoverContractCapabilities(d)
+      check capsWithMypy.language == "python"
+      check capsWithMypy.typeChecker == "mypy"
+      check capsWithMypy.buildCommand == "mypy src/"
+      check capsWithMypy.testCommand == "python3 -m unittest discover"
+      check capsWithMypy.contractPrimitive == "mypy + typing.Protocol + inspect.signature + UNIMPLEMENTED_CONTRACT"
+      check capsWithMypy.availableTools == @["mypy"]
+      check capsWithMypy.warnings == @[
+        "Expected toolchain executable 'python3' not found on PATH (referenced by Trellis discovery); install it or override [contracts].build_command / [verification].test_command in vine.toml.",
+        "Expected coordination tool 'vine' not found on PATH; install @axiomantic/vine.",
+        "Expected coordination tool 'rhizo' not found on PATH; install @axiomantic/rhizo."
+      ]
+
+      # Subcase B: empty restricted PATH -> ALL executables missing AND garden trellis check returns BLOCKER: MISSING_DEPENDENCY
+      let emptyBin = makeTempRepoDir("empty_bin")
+      defer: removeDir(emptyBin)
+      putEnv("PATH", emptyBin)
+      let capsEmpty = discoverContractCapabilities(d)
+      check capsEmpty.availableTools == newSeq[string]()
+      check capsEmpty.warnings == @[
+        "Expected toolchain executable 'mypy' not found on PATH (referenced by Trellis discovery); install it or override [contracts].build_command / [verification].test_command in vine.toml.",
+        "Expected toolchain executable 'python3' not found on PATH (referenced by Trellis discovery); install it or override [contracts].build_command / [verification].test_command in vine.toml.",
+        "Expected coordination tool 'vine' not found on PATH; install @axiomantic/vine.",
+        "Expected coordination tool 'rhizo' not found on PATH; install @axiomantic/rhizo."
+      ]
+
+      let (chkOut, chkCode) = runGardenInProcess(@["trellis", "check", "--dir", d, "--json"])
+      check chkCode == 1
+      let jChk = parseJson(chkOut)
+      check jChk["status"].getStr() == "error"
+      check jChk["clean"].getBool() == false
+      check jChk["exit_code"].getInt() == 1
+      check jChk["error"].getStr() == "BLOCKER: MISSING_DEPENDENCY: 'vine' executable not found on PATH."
+    finally:
+      putEnv("PATH", origPath)
 
   test "Layer 1 vine.toml overrides Layer 2 & Layer 3 including multiline sealed_paths and [ownership]":
     let d = makeTempRepoDir("layer1_override")
@@ -336,14 +504,93 @@ task_one = ["src/one.rs"]
     let jMerge = parseJson(outMerge)
     check jMerge["ok"].getBool() == true
     let mergedBody = readFile(dMerge / "vine.toml")
-    check mergedBody.contains("# Custom header comment")
-    check mergedBody.contains("name = \"keep-this-project\"")
-    check mergedBody.contains("default_base = \"develop\"")
-    check mergedBody.contains("task_one = [\"src/one.rs\"]")
-    check mergedBody.contains("[verification]")
-    check mergedBody.contains("test_command = \"cargo test\"")
-    check mergedBody.contains("[contracts]")
-    check mergedBody.contains("build_command = \"cargo check --tests\"")
+    check mergedBody == """# Custom header comment
+[project]
+name = "keep-this-project"
+
+[strand]
+default_base = "develop"
+
+[ownership]
+task_one = ["src/one.rs"]
+
+[verification]
+test_command = "cargo test"
+
+[contracts]
+build_command = "cargo check --tests"
+contract_primitive = "Rust trait + cargo check --tests + UNIMPLEMENTED_CONTRACT"
+contract_primitives = ["UNIMPLEMENTED_CONTRACT"]
+sealed_paths = [
+  "src/contracts.rs",
+  "src/contracts/**",
+  "tests/contract_*.rs",
+]
+"""
+
+    # 3. Partial [contracts] merge preserves custom build_command & multiline sealed_paths while adding missing fields
+    let dPartial = makeTempRepoDir("trellis_partial")
+    defer: removeDir(dPartial)
+    writeFile(dPartial / "Cargo.toml", "[package]\nname = \"partial\"\nversion = \"0.1.0\"\n")
+    writeFile(dPartial / "vine.toml", """[project]
+name = "partial-proj"
+
+[contracts]
+build_command = "cargo clippy --tests"
+sealed_paths = [
+  "crates/custom_seal.rs",
+]
+
+[ownership]
+task_a = ["src/a.rs"]
+""")
+    let (outPartial, codePartial) = runGardenInProcess(@["trellis", "init", "--dir", dPartial, "--json"])
+    check codePartial == 0
+    check parseJson(outPartial)["ok"].getBool() == true
+    check readFile(dPartial / "vine.toml") == """[project]
+name = "partial-proj"
+
+[contracts]
+build_command = "cargo clippy --tests"
+sealed_paths = [
+  "crates/custom_seal.rs",
+]
+contract_primitive = "Rust trait + cargo check --tests + UNIMPLEMENTED_CONTRACT"
+contract_primitives = ["UNIMPLEMENTED_CONTRACT"]
+
+[ownership]
+task_a = ["src/a.rs"]
+
+[verification]
+test_command = "cargo test"
+"""
+
+    # 4. --force overwrite resets vine.toml cleanly with discovered defaults
+    let (outForce, codeForce) = runGardenInProcess(@["trellis", "init", "--dir", dPartial, "--force", "--json"])
+    check codeForce == 0
+    check parseJson(outForce)["ok"].getBool() == true
+    check readFile(dPartial / "vine.toml") == """# vine.toml — Vine Three-Key Gate & Trellis Contract Configuration
+
+primary_branch = "main"
+
+[verification]
+test_command = "cargo test"
+
+[contracts]
+build_command = "cargo check --tests"
+contract_primitive = "Rust trait + cargo check --tests + UNIMPLEMENTED_CONTRACT"
+contract_primitives = ["UNIMPLEMENTED_CONTRACT"]
+sealed_paths = [
+  "src/contracts.rs",
+  "src/contracts/**",
+  "tests/contract_*.rs",
+]
+
+[ownership]
+task_a = [
+  "src/a.rs",
+]
+"""
 
   test "garden trellis CLI help & strict unknown option exit 2 negative controls":
     let (hOut, hCode) = runGardenInProcess(@["trellis", "--help"])
@@ -442,6 +689,25 @@ suite "Contract-First Trellis Default Mode & --no-trellis Negative Controls":
     check jInlNo["contract_first"].getBool() == false
     check not jInlNo.hasKey("trellis")
 
+    # Config-based opt-out: [swarm].contract_first = false in garden.toml honored across ALL germinate subcommands & status
+    writeFile(d / "garden.toml", "[project]\nname = \"trellis-nim\"\n\n[swarm]\nexecution_mode = \"prompts\"\ncontract_first = false\n")
+    for sub in ["dispatch", "prompt", "inline", "status"]:
+      let (gOut, gCode) = runGardenInProcess(@["germinate", sub, sid, "--json", "--project-dir", d])
+      check gCode == 0
+      let jSub = parseJson(gOut)
+      check jSub["contract_first"].getBool() == false
+      check not jSub.hasKey("trellis")
+
+    let origCwd = getCurrentDir()
+    try:
+      setCurrentDir(d)
+      let (stOffOut, stOffCode) = runGardenInProcess(@["status", "--json"])
+      check stOffCode == 0
+      let jStOff = parseJson(stOffOut)
+      check jStOff["contract_first"].getBool() == false
+    finally:
+      setCurrentDir(origCwd)
+
   test "garden prompts --subagent --json injects Trellis by default and respects --no-trellis & contract_first=false":
     let d = makeTempRepoDir("prompts_ts")
     defer: removeDir(d)
@@ -479,13 +745,19 @@ suite "Contract-First Trellis Default Mode & --no-trellis Negative Controls":
     for w in jOff["workers"]:
       check not w["subagent_brief"].getStr().contains("Contract-First Trellis Protocol")
 
-    # Negative control 2: garden.toml contract_first = false
+    # Negative control 2: garden.toml contract_first = false honored by both prompts and launch
     writeFile(d / "garden.toml", "[project]\nname = \"ts-trellis-proj\"\n\n[swarm]\nexecution_mode = \"subagents\"\ncontract_first = false\n")
     let (pCfgOff, pCfgCode) = runGardenInProcess(@["prompts", "--subagent", "--force", "--json", "--project-dir", d])
     check pCfgCode == 0
     let jCfgOff = parseJson(pCfgOff)
     check jCfgOff["contract_first"].getBool() == false
     check not jCfgOff.hasKey("trellis")
+
+    let (lCfgOff, lCfgCode) = runGardenInProcess(@["launch", "--subagent", "--force", "--json", "--project-dir", d])
+    check lCfgCode == 0
+    let jLCfgOff = parseJson(lCfgOff)
+    check jLCfgOff["contract_first"].getBool() == false
+    check not jLCfgOff.hasKey("trellis")
 
 suite "Trellis End-to-End Vine Integration Suite":
   test "garden trellis check & status catch Red Mirage (exit 12), sibling --own collisions (exit 9), and pass valid skeleton":
