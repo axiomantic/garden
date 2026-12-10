@@ -342,7 +342,7 @@ command -v rift >/dev/null 2>&1 && rift prune >/dev/null 2>&1 || true
 ```
 <!-- END VINE GUIDE -->
 
-<!-- BEGIN GARDEN GUIDE [v2.7] -->
+<!-- BEGIN GARDEN GUIDE [v2.8] -->
 <!-- DO NOT EDIT DIRECTLY: Managed by `garden guide install` -->
 
 ## Garden Multi-Agent Swarm & Ceremony Guide
@@ -432,6 +432,26 @@ Never weave a strand into the canonical trunk without passing all three keys:
 * **Two-Wave Adversarial Review & Meta-Triage (`garden review`)**:
   For branch diffs (`garden review [--diff]`) or deep codebase audits (`garden review --audit`), Garden orchestrates a deterministic two-wave review ceremony: Wave 1 runs parallel discovery reviewers (multi-lens across 100% of diff hunks in `--diff` mode, or disjoint structural `moduleGroup` shards + repo-wide Green-Mirage verifier in `--audit` mode; zero magic line/file thresholds); Wave 2 spawns a fresh Adversarial Meta-Reviewer (`@meta-reviewer`) enforcing all 5 Empirical Triage Gates (`Gate 1` Ground-Truth, `Gate 2` Live Call-Graph Reachability, `Gate 3` Realistic Scale, `Gate 4` Minimal-Fix / Zero-API-Creep, `Gate 5` First-Do-No-Harm & Pillar 6 Anti-Heuristic) and the 4-bucket scorecard (`KEEP_HIGH_VALUE`, `REWRITE_FIX`, `DROP_FALSE_POSITIVE`, `DROP_BLOAT`). Ratified fixes sow directly into `.garden/seeds/*.toml` via `garden review --sow "<finding_title>"` with zero on-disk JSON.
 * **Post-Push CI Verification**: After weaving and pushing to remote when CI is running, if your coding harness supports native timers/schedules, set a periodic check (default: every 5m, max 12 checks / 1h) to verify CI completion (`gh run list` / `gh run view`) and cancel the timer once CI passes or fails.
+
+### 4. Contract-First Trellis as Default Mode (`garden trellis`)
+Contract-First Trellis is **ON by default** across `garden init` (`[swarm].contract_first = true`), `garden germinate`, `garden prompts`, and `garden launch`. Pass `--no-trellis` ONLY for trivial single-file tweaks, typo fixes, or documentation-only edits.
+* **`garden trellis` CLI Subcommands**:
+  - `garden trellis discover [--dir <path>] [--json]`: Runs 4-layer deterministic discovery (Layer 1 `vine.toml`/`.vine.toml` overrides -> Layer 2 manifest/dependency parsing -> Layer 3 CI workflow/script extraction -> Layer 4 `os.findExe` toolchain checks).
+  - `garden trellis init [--dir <path>] [--force] [--json]`: Scaffolds or in-place merges `[verification]` (`test_command`) and `[contracts]` (`build_command`, `contract_primitive`, `contract_primitives`, `sealed_paths`) into `vine.toml` while preserving `[project]`, `[strand]`, and `[ownership]`.
+  - `garden trellis check [--dir <path>] [--task <id>] [--base <ref>] [--seal <globs>] [--own <globs>] [--skeleton] [--json]`: Invokes `vine gate` (with `--skeleton` / `--seal` / `--own`) + `vine collisions --repo <dir> --json`, failing closed on Red Mirage (`12`), Contract Tampering (`8`), Ownership Violations / Collisions (`9`), or Stale Contracts (`10`).
+  - `garden trellis status [--dir <path>] [--json]`: Combines discovered capabilities, `vine.toml` sealed paths / ownership rules, and `vine list --json`.
+* **Polyglot Capability Discovery Table**:
+  | Stack | Manifests | Type Checker / Build | Runtime Contract Lib | Default Test Command | Default Sealed Paths |
+  | :--- | :--- | :--- | :--- | :--- | :--- |
+  | **Nim** | `*.nimble`, `config.nims`, `nim.cfg` | `nim check` / `nimble check` | `typeof(proc) + UnimplementedContractError` | `nimble test` | `src/*_contract*.nim`, `src/contracts/**`, `tests/contract_*.nim`, `tests/contracts/**` |
+  | **Python** | `pyproject.toml`, `requirements*.txt`, `setup.py` | `[uv/poetry run] mypy .` / `pyright` / `python3 -m compileall -q .` | `pydantic` / `msgspec` / `attrs` / `marshmallow` / `beartype` / `typing.Protocol + inspect.signature` | `[uv/poetry run] pytest` / `python3 -m unittest discover` | `src/**/contracts*.py`, `src/**/protocols*.py`, `tests/contract_*.py`, `tests/test_contract_*.py` |
+  | **TypeScript / JS** | `package.json`, `tsconfig.json` | `tsc --noEmit` (`npx tsc --noEmit` / `scripts.typecheck`) / `node --check` | `zod` / `valibot` / `typebox` / `io-ts` / `arktype` / TS interface + runtime guard | `vitest` / `jest` / `node --test` / `npm test` | `src/**/*.contract.ts`, `src/contracts/**`, `tests/*.contract.test.ts`, `tests/contracts/**` |
+  | **Rust** | `Cargo.toml` | `cargo check --tests` | `trait + serde` | `cargo test` | `src/contracts.rs`, `src/contracts/**`, `tests/contract_*.rs` |
+  | **Go** | `go.mod` | `go test -run=^$ ./...` | `Go interface` | `go test ./...` | `*_contract.go`, `contracts/**`, `*_contract_test.go` |
+* **Vine Two-Phase Skeleton & `--seal`/`--own` Integration**:
+  - **Stage 1.5**: Run `garden trellis discover --json` and `garden trellis init` before drafting contracts.
+  - **Stage 3.5**: On `vine new task-<slug>-skeleton --parent epic/<slug>`, commit typed contracts, `UNIMPLEMENTED_CONTRACT` stubs, and red contract tests; run `vine submit --skeleton --seal "<sealed_paths>"` (Phase 1 build must exit `0`; Phase 2 tests must fail explicitly on `UNIMPLEMENTED_CONTRACT` with zero `[OK]`/`PASSED`/`SKIPPED`, rejecting mirages with `ExitGateRedMirage = 12`); complete Key 3 audit and `vine weave` into `epic/<slug>`.
+  - **Parallel Child Strands**: Branch off `--parent epic/<slug>` with disjoint `--own "<owned_paths>"` globs (or `[ownership]` in `vine.toml`). `vine gate` and `garden trellis check` enforce `ExitGateOwnershipViolation (9)` on cross-strand overlaps/out-of-scope edits, `ExitGateContractTampered (8)` on sealed file edits, and `ExitGateStaleContract (10)` after epic contract amendments.
 <!-- END GARDEN GUIDE -->
 
 ---
@@ -528,6 +548,7 @@ Agents and human engineers operating in this repository must consult the dedicat
 | **Dialectical Pump Protocol** | [`docs/dialectical_pump_protocol.md`](docs/dialectical_pump_protocol.md) | Grounded multi-perspective debate, Stage 1-3 deliverables, and the Addendum Protocol. |
 | **CLI Reference Manual** | [`docs/cli_reference.md`](docs/cli_reference.md) | Complete catalog of Garden commands (`init`, `prompts`, `launch`, `status`, `teardown`). |
 | **Configuration Architecture** | [`docs/configuration.md`](docs/configuration.md) | Project-level configuration, strand options, and test runner configurations. |
+
 
 
 

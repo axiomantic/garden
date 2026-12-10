@@ -63,10 +63,13 @@ Intensive Six-Pillar adversarial audits are Standard Operating Procedure (SOP). 
 
 0. **Gate A (Orchestrator Task-Dispatch & Addendum Anti-Heuristic Gate — `CRIT-HEURISTIC-SPEC`)**:
    Before dispatching any task spec or ratifying any `[DESIGN ADDENDUM]`, verify that the specification relies on structural AST/type/schema/state-machine/model invariants rather than arbitrary "sufficiency" cutoffs, magic count/score/hop thresholds, word/substring/prefix matching for control flow, hardcoded canned templates, or static word-blacklist pseudo-gates.
-1. Pre-Plan Contract Skeleton Ceremony (Option B):
-   Before authoring `implementation_plan.md` and dispatching parallel workers, the Triad commits idiomatic public types, callable stubs (`UNIMPLEMENTED_CONTRACT`), and red contract test suites onto the feature integration branch `epic/<slug>` via `vine new task-<slug>-skeleton --parent epic/<slug>`, `vine submit --skeleton`, and Key 3 audit. Parallel implementation strands branch off `--parent epic/<slug>`.
-2. Contract Immutability:
-   Parallel implementation strands branching off `--parent epic/<slug>` MUST NOT alter exported contract signatures or weaken contract tests without an approved `[DESIGN ADDENDUM]`.
+1. **Contract-First Trellis & Pre-Plan Contract Skeleton Ceremony (Default Mode)**:
+   Contract-First Trellis is **ON by default** (use `--no-trellis` opt-out only for trivial single-file tweaks). Before authoring `implementation_plan.md` and dispatching parallel workers:
+   - Run `garden trellis discover --json` (and `garden trellis init` if `vine.toml` lacks `[contracts]`) so all briefs, gate checks, and contract primitives align with the repository's native type checker, runtime schema library, and build/test commands.
+   - Commit idiomatic public types, callable stubs (`UNIMPLEMENTED_CONTRACT`), and red contract test suites onto the feature integration branch `epic/<slug>` via `vine new task-<slug>-skeleton --parent epic/<slug>`, verify with `garden trellis check --skeleton` / `vine submit --skeleton --seal "<globs>"`, audit at Key 3, and weave into `epic/<slug>`.
+   - Spawn parallel child strands off `--parent epic/<slug>` with disjoint `--own` ownership globs verified via `garden trellis check`.
+2. Contract Immutability & Sealed Paths (`--seal`):
+   Parallel implementation strands branching off `--parent epic/<slug>` MUST NOT alter exported contract signatures, sealed contract paths, or weaken contract tests without an approved `[DESIGN ADDENDUM]`. Passing `vine gate` exits `8` (`ExitGateContractTampered`) on unauthorized sealed edits and exits `9` (`ExitGateOwnershipViolation`) on sibling `--own` collisions.
 3. Anti-Mock-Fallback:
    Workers are strictly prohibited from implementing silent mock fallbacks (e.g. `lesMockFallback`); missing dependencies require halting immediately with `BLOCKER: MISSING_DEPENDENCY`.
 4. Key 3 Auditor Merge-Clerk Decoupling & Invariants:
@@ -278,7 +281,8 @@ stateDiagram-v2
 ### SOP 1: Dispatching Tasks to Workers
 Depending on the task distribution model in `implementation_plan.md`:
 
-- **Pre-Dispatch Hygiene (`ROADMAP.md` & `@auditor` Readiness)**:
+- **Pre-Dispatch Hygiene (`ROADMAP.md`, `@auditor` Readiness & Trellis Ownership)**:
+  - Run `garden trellis discover --json` (and `garden trellis status --json`) before dispatching parallel strands so `vine.toml` `[contracts]` / `[verification]` match the repo toolchain and child strands carry disjoint `--own` ownership globs checked with `garden trellis check --json`.
   - Both `garden plant` and `rhizo task create` (`autoSowGardenTask`) automatically mutate `ROADMAP.md` (and write `.garden/seeds/<id>.toml`) on canonical trunk. Commit updated `ROADMAP.md` (and tracked seed files) on canonical trunk `main` **before** running `vine new` or `vine weave` so strands branch from a clean trunk and never collide on `ROADMAP.md`.
   - Confirm the designated `@auditor` is already registered (`rhizo open <auditor_id> --tags "<project>,auditor"` visible in `rhizo who --json`) **before** dispatching implementation tasks so per-auditor `audit_ticket`s mint automatically when workers run `vine submit` (see SOP 3).
 

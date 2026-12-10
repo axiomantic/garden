@@ -8,6 +8,7 @@ import germinate
 import update
 import roadmap
 import review
+import trellis
 
 when defined(inProcessTest):
   template quit(code: int = 0) = testQuit(code)
@@ -46,6 +47,7 @@ type
     orchestrator*: string
     orchestratorAgent*: string
     executionMode*: string
+    contractFirst*: bool
     workers*: seq[WorkerSpec]
 
 proc printHelp*() =
@@ -64,8 +66,9 @@ Subcommands:
   repurpose [workers...]   Repurpose existing cluster listeners into target project
   prompts [options]        Generate copy-pasteable bootstrap prompts for worker sessions
   launch [options]         Bootstrap swarm worker sessions (generates prompts by default)
+  trellis <act> [opts]     Polyglot contract discovery, vine.toml init, check & status
   review [target] [opts]   Two-wave adversarial code review & 5-gate meta-triage ceremony
-  status [options]         Unified cluster telemetry (Rhizo heartbeats, Vine strands)
+  status [options]         Unified cluster telemetry (Rhizo heartbeats, Vine strands, Trellis)
   guide <action> [path]    Manage Garden Coordination Guide (install, check, uninstall)
   roster-guard <sender>    Validate inbound message sender against swarm roster
   session <action>         Manage compaction-immune session state (save, load, clear)
@@ -76,8 +79,9 @@ Subcommands:
 
 Options for 'init':
   [dir]                    Target directory (default: current directory)
-  --force, -f              Force overwrite existing garden.toml
+  --force, -f              Force overwrite existing garden.toml / vine.toml
   --orchestrator, -a <name> Set default orchestrator agent name
+  --no-trellis             Disable Contract-First Trellis defaults (for trivial single-file tweaks)
 
 Options for 'guide':
   install [path]           Install Garden Guide into AGENTS.md (default) or specified file
@@ -124,6 +128,7 @@ Options for 'germinate':
   --queue, -q <name>       Target queue for 'dispatch' (default: queue:<project>:tasks)
   --inline, -i             Print raw 10-backtick prompt cards directly to stdout
   --project-dir, -p <dir>  Target project directory
+  --no-trellis             Disable Contract-First Trellis injection (for trivial single-file tweaks)
   --json                   Output result as structured JSON
 
 Options for 'prompts' and 'launch':
@@ -137,8 +142,15 @@ Options for 'prompts' and 'launch':
   --write, -o [file]       Write generated prompts to markdown file (default: garden-prompts.md)
   --inline, -i             Print raw 10-backtick prompt cards directly to stdout
   --force-prompts, --cards Force prompt card generation (skips fast-path and subagent/tmux defaults)
+  --no-trellis             Disable Contract-First Trellis injection (for trivial single-file tweaks)
   --json                   Output prompts as JSON
   --project-dir, -p <dir>  Target project directory (default: current root)
+
+Options for 'trellis':
+  discover [--dir <path>] [--json]
+  init [--dir <path>] [--force] [--json]
+  check [--dir <path>] [--task <id>] [--base <ref>] [--seal <globs>] [--own <globs>] [--skeleton] [--json]
+  status [--dir <path>] [--json]
 
 Options for 'review':
   [target]                 Commit, range (base..head / base...head), or path filter
@@ -525,6 +537,9 @@ proc parseTomlSwarmConfig*(content: string): JsonNode =
           result[key] = %rawVal.unquoteToml()
         elif key in ["execution_mode", "mode"]:
           result["execution_mode"] = %rawVal.unquoteToml()
+        elif key in ["contract_first", "contractfirst"]:
+          let lowCf = rawVal.unquoteToml().toLowerAscii().strip()
+          result["contract_first"] = %(lowCf notin ["false", "0", "no", "off"])
         elif key == "default_triad":
           if rawVal.startsWith("[") and rawVal.endsWith("]"):
             let arr = parseTomlArray(rawVal)
@@ -551,6 +566,7 @@ proc loadSwarmConfig*(projectDir: string = "", swarmFilePath: string = "", optOr
   result.orchestrator = effectiveOrch
   result.orchestratorAgent = effectiveOrch
   result.executionMode = "auto"
+  result.contractFirst = true
 
   # Migration / legacy reading: read legacy garden-swarm.json if present, then purge
   let legacySwarm = root / "garden-swarm.json"
@@ -583,7 +599,7 @@ proc loadSwarmConfig*(projectDir: string = "", swarmFilePath: string = "", optOr
   elif fileExists(root / DefaultConfigFileName):
     try:
       let tomlContent = readFile(root / DefaultConfigFileName)
-      if tomlContent.contains("[[workers]]") or tomlContent.contains("[[worker]]") or tomlContent.contains("[workers.") or tomlContent.contains("execution_mode") or tomlContent.contains("[project]") or tomlContent.contains("[swarm]"):
+      if tomlContent.contains("[[workers]]") or tomlContent.contains("[[worker]]") or tomlContent.contains("[workers.") or tomlContent.contains("execution_mode") or tomlContent.contains("contract_first") or tomlContent.contains("[project]") or tomlContent.contains("[swarm]"):
         sJson = parseTomlSwarmConfig(tomlContent)
     except CatchableError: discard
 
@@ -595,6 +611,12 @@ proc loadSwarmConfig*(projectDir: string = "", swarmFilePath: string = "", optOr
       result.targetRepo = if sJson.hasKey("target_repo"): sJson["target_repo"].getStr(root) else: root
       if sJson.hasKey("execution_mode"):
         result.executionMode = sJson["execution_mode"].getStr("auto")
+      if sJson.hasKey("contract_first"):
+        if sJson["contract_first"].kind == JBool:
+          result.contractFirst = sJson["contract_first"].getBool(true)
+        elif sJson["contract_first"].kind == JString:
+          let lowCf = sJson["contract_first"].getStr("true").toLowerAscii().strip()
+          result.contractFirst = lowCf notin ["false", "0", "no", "off"]
       
       if sJson.hasKey("orchestrator"):
         if sJson["orchestrator"].kind == JObject:
@@ -783,10 +805,24 @@ proc loadSwarmConfig*(projectDir: string = "", swarmFilePath: string = "", optOr
   elif result.orchestratorAgent.len == 0:
     result.orchestratorAgent = result.orchestrator
 
-proc generateWorkerPrompt*(cfg: SwarmConfig, w: WorkerSpec): string =
+proc generateWorkerPrompt*(
+  cfg: SwarmConfig,
+  w: WorkerSpec,
+  trellisCaps: ContractCapabilities = ContractCapabilities(),
+  hasTrellisCaps: bool = false
+): string =
   let tagsStr = w.tags.join(",")
   let profile = resolveWorkerProfile(w)
   let harnessKind = normalizeHarness(w.harness)
+  let effCaps = if not cfg.contractFirst: ContractCapabilities()
+                elif hasTrellisCaps: trellisCaps
+                elif cfg.targetRepo.len > 0 and dirExists(cfg.targetRepo): discoverContractCapabilities(cfg.targetRepo)
+                else: ContractCapabilities()
+  let trellisScope = case profile
+    of wpImplementation: "implementer"
+    of wpInvestigation: "architect"
+    of wpVerification: "verification"
+    of wpAudit: "auditor"
 
   result = "# Swarm Worker Bootstrap: " & w.persona & " (@" & w.name & ")\n\n"
   result &= "You are **" & w.persona & "**, serving as **" & w.role & "** for project **" & cfg.project & "**.\n"
@@ -980,6 +1016,9 @@ proc generateWorkerPrompt*(cfg: SwarmConfig, w: WorkerSpec): string =
     result &= "- ZERO IMPLEMENTATION EDITING: You audit and ratify others' strands; you do not implement code or resolve merge conflicts.\n"
     result &= "</CRITICAL>\n\n"
 
+  if cfg.contractFirst:
+    result &= formatTrellisGuidanceSection(effCaps, trellisScope) & "\n"
+
   # Section 7: Harness-Aware Wakeup Guidance
   case harnessKind
   of htCodex:
@@ -1019,12 +1058,28 @@ proc generateWorkerPrompt*(cfg: SwarmConfig, w: WorkerSpec): string =
   result &= "- TARGET_REPO: " & cfg.targetRepo & "\n"
   result &= "<!-- END_SWARM_RUNTIME_STATE -->\n"
 
-proc generateSubagentBrief*(cfg: SwarmConfig, w: WorkerSpec, taskId: string = ""): string =
+proc generateSubagentBrief*(
+  cfg: SwarmConfig,
+  w: WorkerSpec,
+  taskId: string = "",
+  trellisCaps: ContractCapabilities = ContractCapabilities(),
+  hasTrellisCaps: bool = false
+): string =
   ## Generates a task-scoped, drillable subagent worker (1:1 Fresh Subagent Per Task) brief that follows the full worker procedure
   ## (unique Rhizo identity, explicit --agent usage, isolated 1:1 Vine strand, and independent Key 3 audit).
   let tagsStr = w.tags.join(",")
   let profile = resolveWorkerProfile(w)
   let effectiveTask = if taskId.strip().len > 0: taskId.strip() else: "<task_id>"
+  let effCaps = if not cfg.contractFirst: ContractCapabilities()
+                elif hasTrellisCaps: trellisCaps
+                elif cfg.targetRepo.len > 0 and dirExists(cfg.targetRepo): discoverContractCapabilities(cfg.targetRepo)
+                else: ContractCapabilities()
+  let trellisScope = case profile
+    of wpImplementation: "implementer"
+    of wpInvestigation: "architect"
+    of wpVerification: "verification"
+    of wpAudit: "auditor"
+  let epicHint = if effectiveTask != "<task_id>": "epic/" & effectiveTask else: "epic/<slug>"
   let profileTitle = case profile
     of wpImplementation: "Implementation & Feature Engineering"
     of wpInvestigation: "Investigation & Review (Non-Modifying / Read-Only)"
@@ -1098,6 +1153,9 @@ proc generateSubagentBrief*(cfg: SwarmConfig, w: WorkerSpec, taskId: string = ""
     result &= "### 3. Verification & QA Protocol (Checks Only)\n"
     result &= "1. Execute test suites, linters, and reproduction scripts without mutating application source or relaxing assertions.\n"
     result &= "2. Report pass/fail matrices and negative controls to `@" & cfg.orchestrator & "` and in the return envelope.\n\n"
+
+  if cfg.contractFirst:
+    result &= formatTrellisGuidanceSection(effCaps, trellisScope, epicHint) & "\n"
 
   result &= "### 4. Return Envelope\n"
   result &= "End your response with this structured summary (no blocking `rhizo listen` loop needed; parent uses `send_message` for same-task follow-ups only):\n"
@@ -1289,7 +1347,8 @@ proc doPrompts*(
   optTaskId: string = "",
   dryRun: bool = false,
   explicitForcePrompts: bool = false,
-  executeLaunch: bool = false
+  executeLaunch: bool = false,
+  noTrellis: bool = false
 ): int =
   let normOptMode = optMode.toLowerAscii().strip()
   if normOptMode.len > 0 and normOptMode notin ["auto", "subagent", "subagents", "tmux", "prompt", "prompts", "cards"]:
@@ -1297,6 +1356,9 @@ proc doPrompts*(
     return 1
 
   var cfg = loadSwarmConfig(projectDir, swarmFile, optOrchAgent, optProject)
+  if noTrellis:
+    cfg.contractFirst = false
+  let trellisCaps = if cfg.contractFirst: discoverContractCapabilities(cfg.targetRepo) else: ContractCapabilities()
 
   if optHarness.len > 0:
     for i in 0 ..< cfg.workers.len:
@@ -1380,6 +1442,9 @@ proc doPrompts*(
       jObj["project"] = %cfg.project
       jObj["execution_mode"] = %resolvedMode
       jObj["recommended_execution_mode"] = %defaultMode
+      jObj["contract_first"] = %cfg.contractFirst
+      if cfg.contractFirst:
+        jObj["trellis"] = trellisCaps.toJson()
       jObj["target_workers_count"] = %selectedWorkers.len
       jObj["active_workers_count"] = %projectActive.len
       var jActive = newJArray()
@@ -1402,6 +1467,8 @@ proc doPrompts*(
     for ca in projectActive:
       echo "  - @" & ca.agent & " (listener: " & ca.listener & ", state: " & (if ca.state.len > 0: ca.state else: "IDLE") & ")"
     echo ""
+    if cfg.contractFirst:
+      echo "Contract-First Trellis: ACTIVE (" & trellisCaps.language & " | build: " & trellisCaps.buildCommand & ")"
     echo "Zero prompt copying or terminal tab opening required!"
     echo "Proceed directly to work queue dispatch or germination:"
     echo "  garden germinate dispatch <seed>"
@@ -1430,8 +1497,8 @@ proc doPrompts*(
   allWorkersBuf &= "> Stored in: " & tempBaseDir & "\n\n"
 
   for idx, w in selectedWorkers:
-    let promptText = generateWorkerPrompt(cfg, w)
-    let subagentBriefText = generateSubagentBrief(cfg, w, optTaskId)
+    let promptText = generateWorkerPrompt(cfg, w, trellisCaps, hasTrellisCaps = cfg.contractFirst)
+    let subagentBriefText = generateSubagentBrief(cfg, w, optTaskId, trellisCaps, hasTrellisCaps = cfg.contractFirst)
     let roleSlugPart = if w.roleSlug.len > 0: " (@" & w.roleSlug & ")" else: ""
     let header = "--- WORKER " & $(idx + 1) & " of " & $selectedWorkers.len & ": @" & w.name & roleSlugPart & " (" & w.persona & " - " & w.role & ") ---"
     let subheader = "Recommended Harness: " & w.harness & " | Model: " & w.model
@@ -1496,6 +1563,9 @@ proc doPrompts*(
       jObj["orchestrator_agent"] = %cfg.orchestratorAgent
     jObj["execution_mode"] = %resolvedMode
     jObj["recommended_execution_mode"] = %defaultMode
+    jObj["contract_first"] = %cfg.contractFirst
+    if cfg.contractFirst:
+      jObj["trellis"] = trellisCaps.toJson()
     jObj["supports_drillable_subagents"] = %supportsDrillableSubagents(effectiveHarness)
     jObj["supports_tmux"] = %supportsTmuxFactory(effectiveHarness)
     jObj["count"] = %selectedWorkers.len
@@ -1710,13 +1780,14 @@ proc doLaunch*(
   optTmux: bool = false,
   optTaskId: string = "",
   dryRun: bool = false,
-  explicitForcePrompts: bool = false
+  explicitForcePrompts: bool = false,
+  noTrellis: bool = false
 ): int =
   return doPrompts(
     projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput,
     optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount,
     optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun,
-    explicitForcePrompts, executeLaunch = true
+    explicitForcePrompts, executeLaunch = true, noTrellis = noTrellis
   )
 
 proc doRepurpose*(
@@ -1930,11 +2001,12 @@ proc doRepurpose*(
   echo "================================================================================"
   return 0
 
-proc doInit*(targetDir: string, force: bool, optOrchAgent: string = ""): int =
+proc doInit*(targetDir: string, force: bool, optOrchAgent: string = "", noTrellis: bool = false): int =
   let root = if targetDir.len > 0: targetDir else: getCurrentDir()
   createDir(root)
   let projName = root.lastPathPart.toLowerAscii().replace(" ", "-")
   let configFile = root / DefaultConfigFileName
+  let contractFirstStr = if noTrellis: "false" else: "true"
 
   if fileExists(configFile) and not force:
     echo "[garden] Config file already exists: " & configFile & " (use --force to overwrite)"
@@ -1947,7 +2019,7 @@ preferred_terminal = "auto" # Ghostty, Terminal, iTerm, none
 session_prefix = "garden"
 execution_mode = "auto" # auto, subagents, tmux, prompts
 default_triad = ["architect", "auditor", "implementer"]
-"""
+contract_first = """ & contractFirstStr & "\n"
     writeFile(configFile, configContent)
     echo "[garden] Created " & configFile
 
@@ -1982,6 +2054,17 @@ default_triad = ["architect", "auditor", "implementer"]
     writeFile(codexHooksFile, hooksContent)
     echo "[garden] Initialized Codex lifecycle Stop hook in " & codexHooksFile
 
+  if not noTrellis:
+    let caps = discoverContractCapabilities(root)
+    echo "[garden] Trellis Discovery (" & caps.language & "): build='" & caps.buildCommand & "', test='" & caps.testCommand & "', primitive='" & caps.contractPrimitive & "'"
+    let (vOk, vPath, vMsg) = initTrellisVineConfig(root, caps, force = force)
+    if vOk:
+      echo "[garden] " & vMsg & ": " & vPath
+    else:
+      stderr.writeLine("[garden] Warning: " & vMsg)
+  else:
+    echo "[garden] Contract-First Trellis disabled (--no-trellis); skipped vine.toml Trellis scaffolding."
+
   echo "[garden] Initialization complete for " & root
   return 0
 
@@ -1992,6 +2075,18 @@ proc doStatus*(jsonOutput: bool): int =
 
     var statusObj = newJObject()
     statusObj["project"] = %root
+    var contractFirstActive = true
+    let cfgFile = root / DefaultConfigFileName
+    if fileExists(cfgFile):
+      try:
+        let parsedCfg = parseTomlSwarmConfig(readFile(cfgFile))
+        if parsedCfg.hasKey("contract_first") and parsedCfg["contract_first"].kind == JBool:
+          contractFirstActive = parsedCfg["contract_first"].getBool()
+      except CatchableError:
+        discard
+    let trellisCaps = discoverContractCapabilities(root)
+    statusObj["contract_first"] = %contractFirstActive
+    statusObj["trellis"] = trellisCaps.toJson()
 
     # 1. Query Rhizo heartbeats via 'rhizo who --json'
     try:
@@ -2066,6 +2161,12 @@ proc doStatus*(jsonOutput: bool): int =
           let tid = if s.hasKey("task_id"): s["task_id"].getStr() else: ""
           let branch = if s.hasKey("branch"): s["branch"].getStr() else: ""
           echo "  Strand: " & tid & " -> " & branch
+
+      echo "\nContract-First Trellis: " & (if contractFirstActive: "ACTIVE (default)" else: "disabled (contract_first = false)")
+      echo "  Language:  " & trellisCaps.language & (if trellisCaps.framework.len > 0: " (" & trellisCaps.framework & ")" else: "")
+      echo "  Build Cmd: " & trellisCaps.buildCommand
+      echo "  Test Cmd:  " & trellisCaps.testCommand
+      echo "  Primitive: " & trellisCaps.contractPrimitive
       echo "=========================================================="
 
     return 0
@@ -2442,12 +2543,13 @@ proc printSubcommandHelp*(subcmd: string, args: seq[string] = @[]): bool =
   let cmd = subcmd.toLowerAscii
   case cmd
   of "init":
-    echo "Usage: garden init [dir] [--force/-f] [--orchestrator/-a <agent>]"
+    echo "Usage: garden init [dir] [--force/-f] [--orchestrator/-a <agent>] [--no-trellis]"
     echo ""
     echo "Options:"
     echo "  [dir]                    Target directory (default: current directory)"
-    echo "  --force, -f              Force overwrite existing garden.toml"
+    echo "  --force, -f              Force overwrite existing garden.toml and vine.toml Trellis settings"
     echo "  --orchestrator, -a <name> Set default orchestrator agent name"
+    echo "  --no-trellis             Disable Contract-First Trellis default & skip vine.toml scaffolding"
     return true
   of "plant":
     echo "Usage: garden plant <title> [--season <name>] [--sunlight <level>] [--tags <csv>] [--id <id>] [--project-dir <dir>] [--list] [--json]"
@@ -2482,6 +2584,7 @@ proc printSubcommandHelp*(subcmd: string, args: seq[string] = @[]): bool =
     echo "  --queue, -q <name>       Target queue for 'dispatch' (default: queue:<project>:tasks)"
     echo "  --inline, -i             Print raw 10-backtick prompt cards directly to stdout"
     echo "  --project-dir, -p <dir>  Target project directory"
+    echo "  --no-trellis             Disable Contract-First Trellis protocol injection (default: active)"
     echo "  --json, -j               Output result as structured JSON"
     return true
   of "repurpose":
@@ -2499,7 +2602,7 @@ proc printSubcommandHelp*(subcmd: string, args: seq[string] = @[]): bool =
     echo "  --json, -j               Output result as structured JSON"
     return true
   of "prompts", "launch":
-    echo "Usage: garden " & cmd & " [--workers <n>] [--harness <h>] [--mode <mode>] [--subagent] [--tmux] [--task <id>] [--dry-run] [--project <p>] [--worker <name>] [--force] [--write [file]] [--inline] [--json]"
+    echo "Usage: garden " & cmd & " [--workers <n>] [--harness <h>] [--mode <mode>] [--subagent] [--tmux] [--task <id>] [--dry-run] [--project <p>] [--worker <name>] [--force] [--no-trellis] [--write [file]] [--inline] [--json]"
     echo ""
     echo "Options:"
     echo "  --workers, --count <n>   Target worker count (defaults to full triad)"
@@ -2512,10 +2615,14 @@ proc printSubcommandHelp*(subcmd: string, args: seq[string] = @[]): bool =
     echo "  --project, -p <proj>     Target project codename or project directory"
     echo "  --worker, -w <name>      Filter prompt output to a specific worker"
     echo "  --force, --force-prompts Force prompt card generation (skips fast-path)"
+    echo "  --no-trellis             Disable Contract-First Trellis guidance in generated prompts"
     echo "  --write, -o [file]       Write generated prompts to markdown file (default: garden-prompts.md)"
     echo "  --inline, -i             Print raw 10-backtick prompt cards directly to stdout"
     echo "  --project-dir <dir>      Target project directory (default: current root)"
     echo "  --json                   Output prompts as JSON"
+    return true
+  of "trellis":
+    printTrellisHelp()
     return true
   of "status":
     echo "Usage: garden status [--json]"
@@ -2705,7 +2812,7 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
       inc i
     quit(doRoadmap(season, projectDir, jsonOutput, writeMarkdown, markdownPath))
   of "germinate":
-    const germValidOpts = "--seed, --id, -s, --worker, -w, --queue, -q, --project-dir, -p, --inline, -i, --json, -j"
+    const germValidOpts = "--seed, --id, -s, --worker, -w, --queue, -q, --project-dir, -p, --no-trellis, --inline, -i, --json, -j"
     const germUsage = "garden germinate <dispatch|prompt|inline|status> <seed_id> [options...]"
     if params.len < 2:
       stderr.writeLine("Error: Missing germinate action.")
@@ -2724,6 +2831,7 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
     var jsonOutput = false
     var inlineOutput = false
     var customQueue = ""
+    var noTrellis = false
     var i = 2
     while i < params.len:
       let a = params[i]
@@ -2734,6 +2842,8 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         jsonOutput = true
       elif a in ["--inline", "-i"]:
         inlineOutput = true
+      elif a == "--no-trellis":
+        noTrellis = true
       elif (a in ["--seed", "--id", "-s"]) and i + 1 < params.len:
         inc i; seedId = params[i]
       elif a.startsWith("--seed="):
@@ -2776,7 +2886,7 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         discard
       quit(1)
 
-    quit(doGerminate(action, seedId, targetWorker, projectDir, jsonOutput, inlineOutput, customQueue))
+    quit(doGerminate(action, seedId, targetWorker, projectDir, jsonOutput, inlineOutput, customQueue, contractFirst = not noTrellis))
   of "repurpose":
     var workers: seq[string] = @[]
     var projectParam = ""
@@ -2896,8 +3006,9 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
     var targetDir = ""
     var force = false
     var optOrchAgent = ""
-    const initValidOpts = "--force, -f, --orchestrator, -o, -a, --orchestrator-agent"
-    const initUsage = "garden init [dir] [--force] [--orchestrator <name>]"
+    var noTrellis = false
+    const initValidOpts = "--force, -f, --orchestrator, -o, -a, --orchestrator-agent, --no-trellis"
+    const initUsage = "garden init [dir] [--force] [--orchestrator <name>] [--no-trellis]"
     var i = 1
     while i < params.len:
       let a = params[i]
@@ -2906,6 +3017,8 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         quit(0)
       elif a in ["--force", "-f"]:
         force = true
+      elif a == "--no-trellis":
+        noTrellis = true
       elif (a in ["--orchestrator", "-o", "--orchestrator-agent", "-a"]) and i + 1 < params.len:
         inc i; optOrchAgent = params[i]
       elif a.startsWith("--orchestrator="):
@@ -2918,7 +3031,7 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         if targetDir.len == 0:
           targetDir = a
       inc i
-    quit(doInit(targetDir, force, optOrchAgent))
+    quit(doInit(targetDir, force, optOrchAgent, noTrellis = noTrellis))
   of "prompts", "launch":
     var swarmFile = getEnv("GARDEN_SWARM_FILE", "")
     var targetWorker = ""
@@ -2937,8 +3050,9 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
     var optTmux = false
     var optTaskId = ""
     var dryRun = false
-    const pValidOpts = "--workers, --count, --harness, --mode, --subagent, --subagents, --tmux, --task, --dry-run, --project, --force, --force-prompts, --cards, --worker, -w, --role, -r, --write, -o, --inline, -i, --project-dir, -p, --swarm-file, -f, --orchestrator, -a, --orchestrator-agent, --json"
-    let pUsage = "garden " & subcmd & " [--workers <n>] [--harness <h>] [--mode <mode>] [--subagent] [--tmux] [--task <id>] [--dry-run] [--project <p>] [--worker <name>] [--role <role>] [--force] [--write [file]] [--inline] [--json]"
+    var noTrellis = false
+    const pValidOpts = "--workers, --count, --harness, --mode, --subagent, --subagents, --tmux, --task, --dry-run, --project, --force, --force-prompts, --cards, --no-trellis, --worker, -w, --role, -r, --write, -o, --inline, -i, --project-dir, -p, --swarm-file, -f, --orchestrator, -a, --orchestrator-agent, --json"
+    let pUsage = "garden " & subcmd & " [--workers <n>] [--harness <h>] [--mode <mode>] [--subagent] [--tmux] [--task <id>] [--dry-run] [--project <p>] [--worker <name>] [--role <role>] [--force] [--no-trellis] [--write [file]] [--inline] [--json]"
     var i = 1
     while i < params.len:
       let a = params[i]
@@ -2972,6 +3086,8 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         optTmux = true
       elif a == "--dry-run":
         dryRun = true
+      elif a == "--no-trellis":
+        noTrellis = true
       elif a == "--mode" and i + 1 < params.len:
         inc i; optMode = params[i]
       elif a.startsWith("--mode="):
@@ -3021,9 +3137,9 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         unknownOptionError(subcmd, a, pValidOpts, pUsage)
       inc i
     if subcmd == "launch":
-      quit(doLaunch(projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput, optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount, optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun, explicitForcePrompts))
+      quit(doLaunch(projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput, optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount, optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun, explicitForcePrompts, noTrellis = noTrellis))
     else:
-      quit(doPrompts(projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput, optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount, optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun, explicitForcePrompts))
+      quit(doPrompts(projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput, optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount, optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun, explicitForcePrompts, noTrellis = noTrellis))
   of "status":
     var jsonOutput = false
     const statValidOpts = "--json, -j"
@@ -3392,6 +3508,8 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
       jsonOutput = jsonOutput,
       hooks = gardenReviewHooks()
     ))
+  of "trellis":
+    quit(doTrellis(params[1..^1]))
   else:
     stderr.writeLine("Unknown subcommand: '" & subcmd & "'. Run 'garden --help' for usage.")
     quit(1)

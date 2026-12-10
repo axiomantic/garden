@@ -2,11 +2,19 @@
 # Botanical Task Germination Engine (dispatch, prompt, inline, status).
 
 import std/[os, osproc, strutils, json]
-import seed
+import seed, trellis
 
 const PromptFence10 = "``````````"
 
-proc generateGerminatePrompt*(seed: Seed, workerName: string, role: string, roleSlug: string, project: string): string =
+proc generateGerminatePrompt*(
+  seed: Seed,
+  workerName: string,
+  role: string,
+  roleSlug: string,
+  project: string,
+  contractFirst: bool = true,
+  caps: ContractCapabilities = ContractCapabilities()
+): string =
   result = PromptFence10 & "markdown\n"
   result &= "# Swarm Germination Card: " & seed.title & " (@" & workerName & ")\n\n"
   result &= "You are **@" & workerName & "**, serving as **" & role & "** for project **" & project & "**.\n\n"
@@ -37,29 +45,61 @@ proc generateGerminatePrompt*(seed: Seed, workerName: string, role: string, role
     result &= "4. If defects: `vine audit reject <strand> --auditor " & workerName & " --reason <findings>`.\n"
     result &= "5. If sound: `vine audit approve <strand> --auditor " & workerName & " --ticket <hex> --evidence <evidence> --notes <notes>`.\n"
     result &= "6. Report completion to Orchestrator and return to listening: `rhizo listen " & workerName & "`\n"
+    if contractFirst:
+      result &= "\n" & formatTrellisGuidanceSection(caps, "auditor", "epic/" & seed.id)
   elif roleSlug == "architect" or role.toLowerAscii.contains("architect") or workerName.toLowerAscii.contains("architect"):
     result &= "### 4. Architect Advisory Mandate (Read-Only — Gate A)\n"
     result &= "1. Analyze system architecture, contracts, and edge cases without mutating implementation files.\n"
     result &= "2. Enforce Gate A (Design & Task-Spec Anti-Heuristic Gate): reject arbitrary 'sufficiency' cutoffs, magic count/score thresholds, word/substring/prefix matching for control flow, hardcoded canned templates, or static word-blacklist pseudo-gates (`CRIT-HEURISTIC-SPEC`).\n"
     result &= "3. Deliver concrete design specs, invariant checks, and interface guidance to the Orchestrator.\n"
     result &= "4. Return to listening when done: `rhizo listen " & workerName & "`\n"
+    if contractFirst:
+      result &= "\n" & formatTrellisGuidanceSection(caps, "architect", "epic/" & seed.id)
   else:
     result &= "### 4. Germination Mandate (Gate B)\n"
-    result &= "1. Provision an isolated Vine strand: `vine new seed-" & seed.id & "`\n"
+    if contractFirst:
+      result &= "1. Provision an isolated Vine strand off integration branch: `vine new seed-" & seed.id & " --parent epic/" & seed.id & " --own \"<owned_paths>\"`\n"
+    else:
+      result &= "1. Provision an isolated Vine strand: `vine new seed-" & seed.id & "`\n"
     result &= "2. Implement capabilities fulfilling '" & seed.title & "' without heuristic shortcuts, arbitrary 'sufficiency' cutoffs, word/substring control-flow branches, or canned templates, and disclose all new decision/transition mechanisms in your Deliverable Claim Bundle.\n"
     result &= "3. Verify Three-Key Gate (Keys 1 & 2): `vine gate`\n"
     result &= "4. Submit for independent audit: `vine submit` (THE WORKER IS NOT THE AUDITOR; independent auditor will audit).\n"
     result &= "5. Report completion and return to listening: `rhizo listen " & workerName & "`\n"
+    if contractFirst:
+      result &= "\n" & formatTrellisGuidanceSection(caps, "implementer", "epic/" & seed.id)
   result &= PromptFence10 & "\n"
 
-proc generateGerminatePrompt*(seed: Seed, workerName: string, role: string, project: string): string =
+proc generateGerminatePrompt*(
+  seed: Seed,
+  workerName: string,
+  role: string,
+  project: string,
+  contractFirst: bool = true,
+  caps: ContractCapabilities = ContractCapabilities()
+): string =
   let slug = if role.toLowerAscii.contains("architect"): "architect"
              elif role.toLowerAscii.contains("audit"): "auditor"
              elif role.toLowerAscii.contains("implement"): "implementer"
              else: ""
-  generateGerminatePrompt(seed, workerName, role, slug, project)
+  generateGerminatePrompt(seed, workerName, role, slug, project, contractFirst, caps)
 
-proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: string = ""): (bool, string, JsonNode) =
+proc buildTrellisGerminateMeta(seedId: string, caps: ContractCapabilities): JsonNode =
+  result = caps.toJson()
+  result["epic_branch"] = %("epic/" & seedId)
+  result["stages"] = %*[
+    {
+      "stage": "1.5",
+      "name": "Trellis Polyglot Contract Capability Discovery (garden trellis discover)",
+      "status": "COMPLETED"
+    },
+    {
+      "stage": "3.5",
+      "name": "Pre-Plan Contract Skeleton Strand (epic/" & seedId & ", --skeleton --seal, --own)",
+      "status": "READY"
+    }
+  ]
+
+proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: string = "", contractFirst: bool = true): (bool, string, JsonNode) =
   let root = if projectRoot.len > 0: projectRoot else: findProjectRoot()
   var s: Seed
   try:
@@ -70,7 +110,8 @@ proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: s
   let proj = root.lastPathPart.toLowerAscii().replace(" ", "-")
   let queue = if customQueue.len > 0: customQueue else: "queue:" & proj & ":tasks"
   let subject = "seed-" & s.id & ": " & s.title
-  let taskPayload = %*{
+
+  var taskPayload = %*{
     "task_id": "seed-" & s.id,
     "seed_id": s.id,
     "project": proj,
@@ -78,9 +119,20 @@ proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: s
     "season": s.season,
     "sunlight": s.sunlight,
     "tags": s.tags,
-    "instructions": "Implement capabilities fulfilling '" & s.title & "'. Use isolated Vine strand.",
+    "contract_first": contractFirst,
+    "instructions": (if contractFirst:
+      "Execute Contract-First Trellis workflow for '" & s.title & "' on epic/" & s.id & ": Stage 1.5 (garden trellis discover), Stage 3.5 skeleton (vine submit --skeleton --seal), and child strands with disjoint --own paths."
+    else:
+      "Implement capabilities fulfilling '" & s.title & "'. Use isolated Vine strand."),
     "status": "DISPATCHED"
   }
+
+  var trellisMeta: JsonNode = nil
+  if contractFirst:
+    let caps = discoverContractCapabilities(root)
+    trellisMeta = buildTrellisGerminateMeta(s.id, caps)
+    taskPayload["trellis"] = trellisMeta
+
   let body = $taskPayload
 
   # Enqueue to Rhizo
@@ -109,12 +161,15 @@ proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: s
   resJson["queue"] = %queue
   resJson["enqueued"] = %enqueued
   resJson["message"] = %msgId
+  resJson["contract_first"] = %contractFirst
+  if contractFirst and not trellisMeta.isNil:
+    resJson["trellis"] = trellisMeta
   resJson["seed"] = s.toJson()
   resJson["task"] = taskPayload
 
   return (true, "Dispatched seed '" & s.title & "' (" & s.id & ") to " & queue, resJson)
 
-proc germinatePrompt*(seedId: string, targetWorker: string = "", projectRoot: string = "", inlineOutput: bool = false): (bool, string, JsonNode) =
+proc germinatePrompt*(seedId: string, targetWorker: string = "", projectRoot: string = "", inlineOutput: bool = false, contractFirst: bool = true): (bool, string, JsonNode) =
   let root = if projectRoot.len > 0: projectRoot else: findProjectRoot()
   var s: Seed
   try:
@@ -122,6 +177,7 @@ proc germinatePrompt*(seedId: string, targetWorker: string = "", projectRoot: st
   except CatchableError as e:
     return (false, "Seed not found: '" & seedId & "' (" & e.msg & ")", nil)
 
+  let caps = if contractFirst: discoverContractCapabilities(root) else: ContractCapabilities()
   let proj = root.lastPathPart.toLowerAscii().replace(" ", "-")
   let tempBaseDir = (if dirExists("/tmp"): "/tmp" else: getTempDir()) / ("garden-" & proj)
   createDir(tempBaseDir)
@@ -156,13 +212,15 @@ proc germinatePrompt*(seedId: string, targetWorker: string = "", projectRoot: st
   var summaryMsg = "================================================================================\n"
   summaryMsg &= "  GARDEN GERMINATION: Seed '" & s.title & "' (" & s.id & ")\n"
   summaryMsg &= "================================================================================\n"
+  if contractFirst:
+    summaryMsg &= "Contract-First Trellis: ACTIVE (epic/" & s.id & ")\n"
   summaryMsg &= "Generated " & $workers.len & " worker bootstrap prompt card(s) in:\n"
   summaryMsg &= "  " & tempBaseDir & "/\n\n"
 
   var allPromptsBuf = "# Germination Prompts: " & s.title & " (" & s.id & ")\n\n"
 
   for idx, w in workers:
-    let p = generateGerminatePrompt(s, w.name, w.role, w.roleSlug, proj)
+    let p = generateGerminatePrompt(s, w.name, w.role, w.roleSlug, proj, contractFirst, caps)
     promptBlocks.add(p)
 
     let workerFilePath = tempBaseDir / ("germinate-" & s.id & "-" & w.name & ".md")
@@ -204,6 +262,9 @@ proc germinatePrompt*(seedId: string, targetWorker: string = "", projectRoot: st
   resJson["action"] = %"prompt"
   resJson["seed_id"] = %s.id
   resJson["count"] = %workers.len
+  resJson["contract_first"] = %contractFirst
+  if contractFirst:
+    resJson["trellis"] = buildTrellisGerminateMeta(s.id, caps)
   resJson["temp_dir"] = %tempBaseDir
   resJson["all_file_path"] = %allFilePath
   resJson["prompts"] = jPrompts
@@ -212,7 +273,7 @@ proc germinatePrompt*(seedId: string, targetWorker: string = "", projectRoot: st
   let finalMsg = if inlineOutput: promptBlocks.join("\n") else: summaryMsg
   return (true, finalMsg, resJson)
 
-proc germinateInline*(seedId: string, projectRoot: string = ""): (bool, string, JsonNode) =
+proc germinateInline*(seedId: string, projectRoot: string = "", contractFirst: bool = true): (bool, string, JsonNode) =
   let root = if projectRoot.len > 0: projectRoot else: findProjectRoot()
   var s: Seed
   try:
@@ -237,18 +298,31 @@ proc germinateInline*(seedId: string, projectRoot: string = ""): (bool, string, 
   resJson["action"] = %"inline"
   resJson["seed_id"] = %s.id
   resJson["lifecycle_stage"] = %"GERMINATED"
+  resJson["contract_first"] = %contractFirst
   resJson["stages"] = jStages
   resJson["seed"] = s.toJson()
 
-  var msg = "[garden] Germinated seed '" & s.title & "' (" & s.id & ") via 3-Stage Dialectical Pump:\n"
-  msg &= "  [1/3] " & stage1Name & " ..... [COMPLETED]\n"
-  msg &= "  [2/3] " & stage2Name & " .............. [COMPLETED]\n"
-  msg &= "  [3/3] " & stage3Name & " .... [COMPLETED]\n"
+  var msg = "[garden] Germinated seed '" & s.title & "' (" & s.id & ") via 3-Stage Dialectical Pump"
+  if contractFirst:
+    let caps = discoverContractCapabilities(root)
+    resJson["trellis"] = buildTrellisGerminateMeta(s.id, caps)
+    let langLabel = if caps.language.len > 0: caps.language else: "auto"
+    msg &= " (Contract-First Trellis Active):\n"
+    msg &= "  [1/3] " & stage1Name & " ..... [COMPLETED]\n"
+    msg &= "  [1.5] Trellis Contract Discovery (" & langLabel & ") ...... [COMPLETED]\n"
+    msg &= "  [2/3] " & stage2Name & " .............. [COMPLETED]\n"
+    msg &= "  [3/3] " & stage3Name & " .... [COMPLETED]\n"
+    msg &= "  [3.5] Contract Skeleton on epic/" & s.id & " (--skeleton --seal, --own) [READY]\n"
+  else:
+    msg &= ":\n"
+    msg &= "  [1/3] " & stage1Name & " ..... [COMPLETED]\n"
+    msg &= "  [2/3] " & stage2Name & " .............. [COMPLETED]\n"
+    msg &= "  [3/3] " & stage3Name & " .... [COMPLETED]\n"
   msg &= "Lifecycle updated: GERMINATED"
 
   return (true, msg, resJson)
 
-proc germinateStatus*(seedId: string, projectRoot: string = ""): (bool, string, JsonNode) =
+proc germinateStatus*(seedId: string, projectRoot: string = "", contractFirst: bool = true): (bool, string, JsonNode) =
   let root = if projectRoot.len > 0: projectRoot else: findProjectRoot()
   var s: Seed
   try:
@@ -261,6 +335,10 @@ proc germinateStatus*(seedId: string, projectRoot: string = ""): (bool, string, 
   resJson["action"] = %"status"
   resJson["seed_id"] = %s.id
   resJson["lifecycle_stage"] = %s.status
+  resJson["contract_first"] = %contractFirst
+  if contractFirst:
+    let caps = discoverContractCapabilities(root)
+    resJson["trellis"] = buildTrellisGerminateMeta(s.id, caps)
   resJson["seed"] = s.toJson()
 
   var msg = "==========================================================\n"
@@ -292,7 +370,8 @@ proc doGerminate*(
   projectDir: string = "",
   jsonOutput: bool = false,
   inlineOutput: bool = false,
-  customQueue: string = ""
+  customQueue: string = "",
+  contractFirst: bool = true
 ): int =
   let normAction = action.toLowerAscii().strip()
   var ok = false
@@ -301,13 +380,13 @@ proc doGerminate*(
 
   case normAction
   of "dispatch":
-    (ok, msg, jNode) = germinateDispatch(seedId, projectDir, customQueue)
+    (ok, msg, jNode) = germinateDispatch(seedId, projectDir, customQueue, contractFirst)
   of "prompt":
-    (ok, msg, jNode) = germinatePrompt(seedId, targetWorker, projectDir, inlineOutput)
+    (ok, msg, jNode) = germinatePrompt(seedId, targetWorker, projectDir, inlineOutput, contractFirst)
   of "inline":
-    (ok, msg, jNode) = germinateInline(seedId, projectDir)
+    (ok, msg, jNode) = germinateInline(seedId, projectDir, contractFirst)
   of "status":
-    (ok, msg, jNode) = germinateStatus(seedId, projectDir)
+    (ok, msg, jNode) = germinateStatus(seedId, projectDir, contractFirst)
   else:
     stderr.writeLine("[garden] Error: Unknown germinate action '" & action & "'. Valid actions: dispatch, prompt, inline, status.")
     return 1

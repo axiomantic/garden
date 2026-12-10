@@ -76,13 +76,34 @@ Options:
 > Both `garden plant` and `rhizo task create` (`autoSowGardenTask`) automatically mutate `ROADMAP.md` (and write `.garden/seeds/<id>.toml`) in the canonical trunk working directory. The Lead Orchestrator MUST commit updated `ROADMAP.md` (and any tracked `.garden/seeds/` files) on canonical trunk `main` **before** running `vine new` or `vine weave` so trunk stays clean and strands do not hit merge conflicts during `vine weave`. Never delegate `ROADMAP.md` updates to `@auditor`.
 
 ### B. Deterministic Germination (`garden germinate <subcommand> <seed>`)
-To prevent LLM tool-calling omissions, germination uses dedicated positional subcommands:
-1. **`garden germinate dispatch <seed>`**: Enqueues the seed directly to Rhizo cluster work queues (`queue:<project>:tasks`) with dialectical pump specifications.
-2. **`garden germinate prompt <seed>`**: Emits copy-pasteable **10-backtick raw markdown prompt cards** for bootstrapping dedicated worker sessions.
-3. **`garden germinate inline <seed>`**: Runs the 3-stage dialectical pump (Research ➔ Design ➔ Audit) within the active chat session.
+To prevent LLM tool-calling omissions, germination uses dedicated positional subcommands (with **Contract-First Trellis active by default**; pass `--no-trellis` only to opt out for trivial single-file tweaks):
+1. **`garden germinate dispatch <seed>`**: Enqueues the seed directly to Rhizo cluster work queues (`queue:<project>:tasks`) with Contract-First Trellis Stage 1.5/3.5 and dialectical pump specifications.
+2. **`garden germinate prompt <seed>`**: Emits copy-pasteable **10-backtick raw markdown prompt cards** grounded in discovered Trellis build/test/contract primitives.
+3. **`garden germinate inline <seed>`**: Runs the dialectical pump (`Stage 1 -> Stage 1.5 Trellis -> Stage 2 -> Stage 3 -> Stage 3.5 Skeleton`) within the active chat session.
 4. **`garden germinate status <seed>`**: Inspects dynamic lifecycle progress (`SOWN` ➔ `DISPATCHED` ➔ `GERMINATED` ➔ `WOVEN`).
 
-### C. Two-Wave Adversarial Review & Meta-Triage (`garden review`)
+### C. Contract-First Trellis Capability Discovery & Verification (`garden trellis`)
+Contract-First Trellis is **ON by default** across `garden init`, `garden germinate`, `garden prompts`, `garden launch`, and `garden status` (opt out only via `--no-trellis` or `[swarm] contract_first = false` for trivial single-file tweaks):
+```bash
+# Discover repo language, framework, type checker, runtime contract lib, build/test commands & sealed paths:
+garden trellis discover [--dir <path>] [--json]
+
+# Scaffold or merge [contracts] and [verification] into vine.toml (preserves existing [project], [strand], [ownership]):
+garden trellis init [--dir <path>] [--force] [--json]
+
+# Enforce vine gate (--skeleton / --seal / --own) + strict sibling ownership collision detection:
+garden trellis check [--dir <path>] [--task <id>] [--base <ref>] [--seal <globs>] [--own <globs>] [--skeleton] [--json]
+
+# Inspect active Trellis capabilities, sealed paths, ownership table, and Vine strands:
+garden trellis status [--dir <path>] [--json]
+```
+Discovery resolves across 4 deterministic layers (zero arbitrary heuristics):
+1. **`vine.toml` / `.vine.toml`**: `[verification].test_command`, `[contracts]` (`build_command`, `contract_primitive`, `contract_primitives`, `sealed_paths`), and `[ownership]` take highest precedence.
+2. **Polyglot Manifest & Lockfile Parsing**: Nim (`*.nimble`, `config.nims`, `nim.cfg`), Rust (`Cargo.toml`), Go (`go.mod`), Python (`pyproject.toml`, `requirements*.txt`, `setup.py`, `mypy.ini`, `pyrightconfig.json`), TypeScript/JavaScript (`package.json`, `tsconfig.json`), plus shallow monorepo subdirectory checks.
+3. **CI Workflows & Build Scripts**: `.github/workflows/*.yml`, `.gitlab-ci.yml`, `Makefile`, `justfile`.
+4. **Local Toolchain Verification (`os.findExe`)**: Confirms resolved executables exist on PATH / local `.venv` / `node_modules/.bin` and surfaces actionable warnings when absent.
+
+### D. Two-Wave Adversarial Review & Meta-Triage (`garden review`)
 Orchestrates two-wave empirical code reviews for branch diffs or full repository audits without on-disk JSON:
 ```bash
 # Branch / PR diff review (default: multi-lens Wave 1 across 100% of hunks + Wave 2 5-Gate Meta-Reviewer):
@@ -109,7 +130,7 @@ Execute phases sequentially. Never skip phases or invert the order.
 | **Phase 0** | **Intake Gate** | Fast-path check (`rhizo who --json`) or single-question intake via `ask_question` calibrated to detected harness. | Active cluster workers confirmed or operator submits choice. |
 | **Phase 1** | [`choose-personas`](../choose-personas/SKILL.md) | Synthesize swarm configuration reflecting detected harness and chosen shape (zero on-disk JSON). | Swarm roles ratified. |
 | **Phase 2** | [`launch-workers`](../launch-workers/SKILL.md) | Output 10-backtick raw markdown prompt cards and numbered session instructions. | `rhizo who --json` confirms 100% of workers active & listening. |
-| **Phase 3** | [`dialectical-pump`](../dialectical-pump/SKILL.md) | Grounded triadic deliberation: research (extracting codebase idioms), design (specifying exact types & interfaces), adversarial audit, and Stage 3.5 Pre-Plan Contract Skeleton Strand on `epic/<slug>`. | Zero open `CRIT` or `BLOCKER` defects in `audit_report.md` and contract skeleton committed. |
+| **Phase 3** | [`dialectical-pump`](../dialectical-pump/SKILL.md) | Grounded triadic deliberation: Stage 1 research (extracting idioms), **Stage 1.5 Trellis capability discovery** (`garden trellis discover`), Stage 2 design, Stage 3 adversarial audit, and **Stage 3.5 Pre-Plan Contract Skeleton Strand** on `epic/<slug>` (`vine submit --skeleton --seal`). | Zero open `CRIT` or `BLOCKER` defects in `audit_report.md` and contract skeleton committed. |
 | **Phase 4** | [`plan-implementation`](../plan-implementation/SKILL.md) | Author master implementation plan anchored to committed skeleton symbols on `epic/<slug>`, locking schedules, parallel strands (`--parent epic/<slug>`), and Two-Point Diff contracts. | Complete `implementation_plan.md` with task-locking matrix and Contract Immutability. |
 | **Phase 5** | [`orchestrate-swarm`](../orchestrate-swarm/SKILL.md) | Main-chat governor: task dispatch, heartbeat monitoring, Closed-Circuit & Three-Key gate verification, trunk weaving. | All plan tasks woven via `vine weave` after passing Three-Key Gate (Mechanical, Semantic, Adversarial Audit). |
 
@@ -385,8 +406,11 @@ This intake gate applies to ANY request to "work on X", "build Y", "fix Z", or "
 </CRITICAL>
 
 <INVARIANT>
-Pre-Plan Contract Skeleton Ceremony (Option B):
-Before authoring 'implementation_plan.md' and dispatching parallel workers, the Triad commits idiomatic public types, callable stubs ('UNIMPLEMENTED_CONTRACT'), and red contract test suites onto the feature integration branch 'epic/<slug>' via 'vine new task-<slug>-skeleton --parent epic/<slug>', 'vine submit --skeleton', and Key 3 audit. Parallel implementation strands branch off '--parent epic/<slug>'.
+Contract-First Trellis & Pre-Plan Contract Skeleton Ceremony (Default Mode — Option B):
+Contract-First Trellis is ACTIVE by default across Garden (`--no-trellis` opt-out applies only to trivial single-file tweaks). Before authoring 'implementation_plan.md' and dispatching parallel workers:
+1. Run Stage 1.5 capability discovery (`garden trellis discover --json` and `garden trellis init`) to ground types, runtime schema libraries, build/test commands, and sealed paths in `vine.toml`.
+2. Commit idiomatic public types, callable stubs (`UNIMPLEMENTED_CONTRACT`), and red contract test suites onto the feature integration branch `epic/<slug>` via `vine new task-<slug>-skeleton --parent epic/<slug>`, verify with `vine submit --skeleton --seal "<globs>"` (and `garden trellis check --skeleton`), audit at Key 3, and weave into `epic/<slug>`.
+3. Spawn parallel implementation strands off `--parent epic/<slug>` with disjoint `--own` ownership globs verified via `garden trellis check` (`vine weave` gates integration).
 </INVARIANT>
 
 <CRITICAL>
@@ -512,7 +536,8 @@ To prevent silent deadlocks when workers stall, crash, or fail to re-arm listene
 
 See [`docs/configuration.md`](../../docs/configuration.md) for full details on:
 - **Environment Variables**: `GARDEN_CONFIG`, `GARDEN_PROJECT_DIR`, and `GARDEN_TERMINAL_APP`.
-- **`garden.toml`**: Project-level defaults (`name`, `preferred_terminal`, `session_prefix`, `default_triad`).
+- **`garden.toml`**: Project-level defaults (`name`, `preferred_terminal`, `session_prefix`, `default_triad`, `contract_first = true` default for Contract-First Trellis).
+- **`vine.toml`**: Vine gate & contract enforcement (`[verification].test_command`, `[contracts]` `build_command`, `contract_primitive`, `contract_primitives`, `sealed_paths`, and `[ownership]`).
 - **Dynamic Swarm Synthesis**: Swarm specification schema (`project`, `target_repo`, `orchestrator`, `shared_workspace`, `workers` array: `name`, `persona`, `role`, `harness`, `model`, `tags`, `system_prompt`, `opposing_priority`) generated dynamically in-memory without on-disk JSON artifacts.
 - **The 10-Backtick Protocol**: Clean raw markdown formatting for copy-paste worker bootstrap prompts.
 

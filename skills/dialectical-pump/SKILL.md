@@ -31,16 +31,17 @@ Every turn taken by a persona in the Dialectical Pump must follow the **Empirica
 
 ## 2. The Dialectical Stages & Contract Skeleton Ceremony
 
-The Dialectical Pump executes across five distinct project gates adhering to Option B (`RFD -> RFC -> Contract Skeleton Strand on epic/<slug> -> Implementation Plan -> Parallel Strands`):
+**Contract-First Trellis is the default ceremony mode** across Garden (`--no-trellis` opt-out applies only to trivial single-file tweaks). The Dialectical Pump executes across sequential project gates (`RFD -> Trellis Capability Discovery -> RFC -> Contract Skeleton Strand on epic/<slug> -> Implementation Plan -> Parallel Strands`):
 
 ```mermaid
 flowchart TD
     subgraph DesignPhase["Design Dialectics (Pre-Implementation)"]
         Stage1["Stage 1: Grounded Research (understanding.md + Idioms + Fact-Check Gate)"]
+        Stage15["Stage 1.5: Trellis Discovery (garden trellis discover/init)"]
         Stage2["Stage 2: Architecture & Design (design.md)"]
         Stage3["Stage 3: Adversarial Design Audit (audit_report.md)"]
         Stage35["Stage 3.5: Pre-Plan Contract Skeleton Strand on epic/slug"]
-        Stage1 --> Stage2 --> Stage3 --> Stage35
+        Stage1 --> Stage15 --> Stage2 --> Stage3 --> Stage35
     end
 
     subgraph ImplementationPhase["Implementation Dialectics (Pre-Weave)"]
@@ -86,6 +87,18 @@ Before proceeding to design, a dedicated Auditor persona audits `understanding.m
 - Every file reference must exist (`test -f <path>`).
 - Every function signature cited must match reality.
 - If any claim is ungrounded or fabricated, the pump repeats Step 1.2 until 100% verified.
+
+---
+
+## 3.5. Stage 1.5: Contract-First Trellis Capability Discovery (Default)
+
+Before entering architectural design (`design.md`), discover concrete repository language, type checker, runtime schema library, build/test commands, and sealed contract globs deterministically via Trellis:
+```bash
+garden trellis discover --json
+# Populate missing [verification] and [contracts] in vine.toml if not yet configured:
+garden trellis init
+```
+Ground Stage 2 type definitions and Stage 3.5 stubs strictly in the discovered `contract_primitive` and `build_command` (e.g., `nim check` + `typeof(proc)` for Nim, `mypy`/`pyright` + `pydantic`/`typing.Protocol` for Python, `tsc --noEmit` + `zod` for TypeScript, `cargo check --tests` + `trait` for Rust, `go test -run=^$` + `interface` for Go). Pass `--no-trellis` only when the operator explicitly opts out for a trivial single-file tweak.
 
 ---
 
@@ -165,7 +178,7 @@ Inside the strand, the Architect implements:
 3. **Red Contract Test Suites**: Rigorous contract tests that call the exported stubs. Under test execution, these tests must run and fail deterministically with `UNIMPLEMENTED_CONTRACT` (proving that tests genuinely invoke the contract and do not pass vacuously).
 
 ### Step 3.5.3: Submit and Audit the Skeleton Strand
-- The worker executes `vine submit --skeleton` (evaluating Key 1 merge-tree and Key 2 compilation/contract tests).
+- The worker executes `garden trellis check --skeleton --json` and `vine submit --skeleton --seal "<contract_globs>"` (evaluating Key 1 merge-tree, Key 2 contract skeleton fail-on-stub execution, and sealing contract globs against unapproved drift).
 - The Adversarial Auditor runs `vine audit inspect task-<slug>-skeleton` to forensic-check type signatures and error semantics against `design.md`.
 - Upon verification, the auditor ratifies Key 3 (evidence-bound approval without weaving):
   ```bash

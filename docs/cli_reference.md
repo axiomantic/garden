@@ -30,34 +30,43 @@ garden plant "<description>" [--season <name>] [--sunlight <low|medium|high|blaz
 - `--json`: Outputs structured JSON for automated pipelines and AI tools.
 
 ### `garden germinate`
-Deterministically transitions a sown seed into active execution via dedicated subcommands:
+Deterministically transitions a sown seed into active execution via dedicated subcommands (with **Contract-First Trellis active by default**; pass `--no-trellis` only to opt out for trivial single-file tweaks):
 ```bash
-garden germinate <dispatch|prompt|inline|status> <seed_id>
+garden germinate <dispatch|prompt|inline|status> <seed_id> [--no-trellis] [--inline] [--json]
 ```
-- `garden germinate dispatch <seed_id>`: Enqueues the seed directly to Rhizo cluster work queues (`queue:<project>:tasks`) for autonomous workers.
-- `garden germinate prompt <seed_id>`: Generates copy-pasteable 10-backtick raw markdown prompt cards to bootstrap dedicated worker sessions for this seed.
-- `garden germinate inline <seed_id>`: Launches the 3-stage dialectical pump directly in the active chat session.
+- `garden germinate dispatch <seed_id>`: Enqueues the seed directly to Rhizo cluster work queues (`queue:<project>:tasks`) for autonomous workers with Stage 1.5/3.5 Trellis context.
+- `garden germinate prompt <seed_id>`: Generates copy-pasteable 10-backtick raw markdown prompt cards grounded in discovered Trellis capabilities.
+- `garden germinate inline <seed_id>`: Launches the dialectical pump (`Stage 1 -> Stage 1.5 Trellis -> Stage 2 -> Stage 3 -> Stage 3.5 Skeleton`) directly in the active chat session.
 - `garden germinate status <seed_id>`: Queries dynamic lifecycle progress (`SOWN` -> `DISPATCHED` -> `GERMINATED` -> `WOVEN`).
 
-### `garden init`
-Initializes a repository for Garden swarm coordination.
+### `garden trellis`
+Polyglot Contract-First Trellis capability discovery, `vine.toml` scaffolding, and Two-Phase skeleton/ownership gate enforcement:
 ```bash
-garden init [--harness <harness>] [--shape <shape>]
+garden trellis <discover|init|check|status> [options...]
 ```
-- Scaffolds canonical `garden.toml` and baseline `garden-swarm.json`.
-- Installs the coordination guide blocks (`RHIZO GUIDE`, `VINE GUIDE`, `GARDEN GUIDE`) into `AGENTS.md`.
-- Ensures `.gitignore_global` ignores ephemeral coordination metadata.
+- `garden trellis discover [--dir <path>] [--json]`: Runs 4-layer deterministic discovery (`vine.toml` -> manifests for Nim, Python, TypeScript/JS, Rust, Go -> CI/build files -> `os.findExe` toolchain checks) emitting `language`, `framework`, `type_checker`, `runtime_contract_lib`, `test_runner`, `build_command`, `test_command`, `contract_primitive`, `contract_primitives`, `sealed_paths`, `ownership`, `discovery_source`, `available_tools`, and `warnings`.
+- `garden trellis init [--dir <path>] [--force] [--json]`: Discovers capabilities and creates or in-place merges `[verification]` and `[contracts]` into `vine.toml` (preserving existing `[project]`, `[strand]`, and `[ownership]` blocks).
+- `garden trellis check [--dir <path>] [--task <id>] [--base <ref>] [--seal <globs>] [--own <globs>] [--skeleton] [--json]`: Runs `vine gate` (supporting Two-Phase `--skeleton`, sealed `--seal` tamper checks, and `--own` ownership checks) plus `vine collisions --json`, failing strictly on Red Mirage skeleton violations (exit `12`) or sibling ownership collisions (exit `9`).
+- `garden trellis status [--dir <path>] [--json]`: Displays active Trellis capabilities, configured `vine.toml` sealed paths/ownership rules, and active Vine strands.
+
+### `garden init`
+Initializes a repository for Garden swarm coordination (Contract-First Trellis enabled by default):
+```bash
+garden init [dir] [--force] [--orchestrator <name>] [--no-trellis]
+```
+- Scaffolds canonical `garden.toml` with `[swarm].contract_first = true` (or `false` with `--no-trellis`) and populates `[verification]` + `[contracts]` in `vine.toml` via `garden trellis` unless `--no-trellis` is passed.
+- Installs the coordination guide blocks (`RHIZO GUIDE`, `VINE GUIDE`, `GARDEN GUIDE v2.8`) into `AGENTS.md`.
+- Ensures `.codex/hooks.json` is initialized for Codex turn-end interlocks.
 
 ### `garden prompts`
-Generates bootstrap prompt cards for worker fleet sessions.
+Generates bootstrap prompt cards and drillable subagent briefs for worker fleet sessions:
 ```bash
-garden prompts [--worker <name>] [--inline] [--write <file>] [--json]
+garden prompts [--worker <name>] [--subagent] [--tmux] [--no-trellis] [--inline] [--write <file>] [--json]
 ```
-- Reads `garden-swarm.json`.
-- By default, writes each prompt card to `/tmp/garden-<project>/<worker-name>.md` and a combined roster to `/tmp/garden-<project>/all-workers.md` to prevent flooding chat with raw text.
-- Emits clean prompt file paths for direct referencing in new sessions.
+- Reads `garden.toml` (synthesizes balanced triads dynamically without on-disk JSON).
+- Injects discovered Contract-First Trellis capabilities (`language`, `contract_primitive`, `build_command`, `test_command`, `sealed_paths`, `--own`, Stage 1.5/3.5 protocol) by default unless `--no-trellis` or `contract_first = false` is configured.
+- By default, writes each prompt card to `/tmp/garden-<project>/<worker-name>.md` and subagent brief to `/tmp/garden-<project>/subagent-<worker-name>.md`.
 - Pass `--inline` to output raw 10-backtick markdown blocks directly to stdout.
-- Configures agent identity (`rhizo open <name>`), single-shot listener discipline (`rhizo listen <name>`), and isolated Vine strand directories.
 
 ### `garden launch`
 Validates cluster health and initiates Lead Orchestrator supervision.
@@ -80,15 +89,14 @@ garden review [target] [--diff|--audit|--full] [--base <ref>] [--head <ref>] [--
 - Writes ephemeral Markdown cards/briefs/templates strictly under `/tmp/garden-<project>/review/` (zero on-disk JSON).
 
 ### `garden status`
-Displays the real-time status of the swarm, active personas, task queues, and Two-Key gates.
+Displays the real-time status of the swarm, active personas, task queues, Two-Key gates, and Contract-First Trellis capabilities:
 ```bash
 garden status [--json]
 ```
 *Output includes:*
 - Active worker codenames and elapsed heartbeat times.
-- Current WISM task states (`QUEUED`, `CLAIMED`, `IN_PROGRESS`, `READY_TO_WEAVE`).
 - Active Vine Rift strands and uncommitted commit deltas.
-- Open distributed lock leases.
+- Contract-First Trellis status (`contract_first`, discovered `language`, `build_command`, `test_command`, `contract_primitive`).
 
 ### `garden teardown`
 Gracefully halts swarm operations and cleans up coordination state.

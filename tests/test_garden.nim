@@ -96,9 +96,13 @@ suite "Garden Guide Management & Marker Suite":
     check ok == false
     check msg.contains("Malformed markers")
 
-  test "Guide v2.7 incorporates Autonomous Dispatch, ask_question discipline, and Project-Scoped Fleet Mandate":
-    check GuideVersion == "v2.7"
-    check CanonicalGuideContent.contains("<!-- BEGIN GARDEN GUIDE [v2.7] -->")
+  test "Guide v2.8 incorporates Contract-First Trellis as Default Mode and v2.7 coordination mandates":
+    check GuideVersion == "v2.8"
+    check CanonicalGuideContent.contains("<!-- BEGIN GARDEN GUIDE [v2.8] -->")
+    check CanonicalGuideContent.contains("Contract-First Trellis as Default Mode")
+    check CanonicalGuideContent.contains("garden trellis discover")
+    check CanonicalGuideContent.contains("--no-trellis")
+    check CanonicalGuideContent.contains("vine submit --skeleton")
     check CanonicalGuideContent.contains("Pre-Authorized Directives & Autonomous Dispatch")
     check CanonicalGuideContent.contains("Mandatory `ask_question` Tool Discipline")
     check CanonicalGuideContent.contains("Project-Scoped Fleet Mandate & Anti-Hijacking Invariant")
@@ -962,7 +966,7 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     check not hasHelpFlag(@["some", "--other"])
 
   test "garden binary handles --help on subcommands without executing them":
-    let subcmds = @["init", "plant", "roadmap", "germinate", "repurpose", "prompts", "launch", "review", "status", "guide", "update"]
+    let subcmds = @["init", "plant", "roadmap", "germinate", "repurpose", "prompts", "launch", "review", "status", "trellis", "guide", "update"]
     for s in subcmds:
       let (outp, code) = runGardenInProcess(@[s, "--help"])
       check code == 0
@@ -1064,7 +1068,7 @@ suite "Strict Unknown Flag Rejection & Intuitive Synonyms Suite":
   test "Strict Unknown Flag Rejection (exit code 2) across all subcommands":
     let subcmds = @[
       "plant", "roadmap", "germinate", "repurpose", "prompts",
-      "launch", "review", "init", "status", "teardown", "roster-guard",
+      "launch", "review", "init", "status", "trellis", "teardown", "roster-guard",
       "session", "guide", "update"
     ]
     for subcmd in subcmds:

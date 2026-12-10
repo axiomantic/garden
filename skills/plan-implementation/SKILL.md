@@ -17,8 +17,9 @@ The Orchestrator authors `implementation_plan.md` adhering to four core invarian
 1. **Deterministic Assignment**: Every subtask has exactly one primary persona owner.
 2. **Resource Fencing Before Mutation**: Any non-mergeable resource (e.g. database schemas, configuration files, migration scripts) must have an explicit `rhizo lock file:<path> --fencing` lease scheduled before modification begins.
 3. **Workspace Isolation via Vine & Feature Integration Branch (`epic/<slug>`)**: Complex, multi-file changes must occur in isolated Rift strands branching off the feature integration branch (`vine new <task_id> --parent epic/<slug>`). Strands cannot be woven until passing the Three-Key Gate (`vine submit`, `vine audit inspect`, `vine audit approve`, `vine weave`).
-4. **Contract Skeleton Anchoring & Immutability**: Every implementation plan must anchor tasks directly to the committed types, interfaces, callable stubs (`UNIMPLEMENTED_CONTRACT`), and red contract test suites established during Stage 3.5 on `epic/<slug>`.
-   - *Contract Immutability*: Workers branching off `--parent epic/<slug>` MUST NOT alter exported type declarations or signatures, nor weaken contract tests, without an approved `[DESIGN ADDENDUM]`.
+4. **Contract-First Trellis & Skeleton Anchoring (Default Mode)**: Contract-First Trellis is active by default across Garden (`--no-trellis` opt-out is reserved exclusively for trivial single-file tweaks). Discover concrete toolchain/contract capabilities first via `garden trellis discover --json` (and run `garden trellis init` if `vine.toml` lacks `[contracts]`), then anchor every implementation plan directly to the committed types, interfaces, callable stubs (`UNIMPLEMENTED_CONTRACT`), and red contract test suites established during Stage 3.5 on `epic/<slug>` (`vine submit --skeleton --seal`).
+   - *Contract Immutability*: Workers branching off `--parent epic/<slug>` MUST NOT alter exported type declarations, sealed contract paths (`--seal`), or signatures, nor weaken contract tests, without an approved `[DESIGN ADDENDUM]`.
+   - *Disjoint Ownership (`--own`) & Collision Checks*: Assign non-overlapping `--own` file ownership globs per parallel child strand in `implementation_plan.md` and validate via `garden trellis check --own "<globs>" --json` (`ExitGateOwnershipViolation` = 9 on sibling overlap or edits outside owned paths).
    - *Anti-Mock-Fallback*: Workers must NEVER implement silent mock fallbacks (e.g. `lesMockFallback`); missing dependencies require immediately halting with `BLOCKER: MISSING_DEPENDENCY`.
 5. **Auditor Merge-Clerk Decoupling & Inverted Effort Gradient**: The independent Adversarial Auditor ONLY inspects and ratifies Key 3 (`vine audit inspect` + `vine audit approve/reject`). Rejection is the fast path for any defect (`vine audit reject`); approval requires `--evidence "..."` citing changed files, call-sites, and negative controls. Using `--force` on audit approvals is strictly prohibited. The Auditor NEVER runs `vine weave`, NEVER edits `ROADMAP.md`, and NEVER resolves `CHANGELOG.md` merge conflicts on behalf of workers. Weaving is strictly the Lead Orchestrator's role.
 6. **Zero Silent Architectural Drift**: If an implementer encounters an unforeseen constraint during coding, it cannot unilaterally alter the architecture. It must submit a formal design addendum.
@@ -90,16 +91,18 @@ For all parallel development tracks:
 
 ## 4. Phase-by-Phase Task Checklist
 
-### Phase 0: Contract Skeleton (Pre-Plan Stage 3.5 on `epic/<slug>`)
+### Phase 0: Contract Skeleton & Trellis Discovery (Pre-Plan Stage 1.5 + Stage 3.5 on `epic/<slug>`)
+- [x] **Task 0.0: Trellis Capability Discovery & `vine.toml` Alignment** (`@architect`)
+  - *Command*: `garden trellis discover --json` and `garden trellis init` (configures `[verification].test_command`, `[contracts]` `build_command`, `contract_primitive`, `sealed_paths`)
 - [x] **Task 0.1: Contract Skeleton Strand & Red Tests** (`@architect`)
-  - *Strand*: `strand/task-<slug>-skeleton` (`--parent epic/<slug>`)
+  - *Strand*: `strand/task-<slug>-skeleton` (`--parent epic/<slug>`, `--own "src/types.nim,src/api.nim,tests/test_contract.nim"`)
   - *Committed Deliverables*: Idiomatic types, interfaces, and callable stubs with `UNIMPLEMENTED_CONTRACT` in `src/types.nim`, `src/api.nim`
   - *Committed Contract Tests*: `tests/test_contract.nim` asserting contract compliance (failing red against stubs)
-  - *Weave*: `vine submit --skeleton && vine audit inspect task-<slug>-skeleton && vine audit approve task-<slug>-skeleton && vine weave`
+  - *Weave*: `garden trellis check --skeleton && vine submit --skeleton --seal "src/types.nim,tests/test_contract.nim" && vine audit inspect task-<slug>-skeleton && vine audit approve task-<slug>-skeleton && vine weave`
 
-### Phase 1: Core Engine Primitives (Branching off `epic/<slug>`)
+### Phase 1: Core Engine Primitives (Branching off `epic/<slug>`, Disjoint `--own` Globs)
 - [ ] **Task 1.1: Core Data Structures** (`@architect`)
-  - *Strand*: `strand/task-core-ds` (`--parent epic/<slug>`)
+  - *Strand*: `strand/task-core-ds` (`--parent epic/<slug>`, `--own "src/types.nim,src/parser.nim,tests/test_core.nim"`)
   - *Anchored Skeleton Symbols*: `src/types.nim:15-80` (`ASTNode`, `NodeKind`, `serializeNode`)
   - *Contract Test Suite*: `tests/test_contract.nim` (must turn from red to green)
   - *Lock*: `rhizo lock file:src/types.nim 300 --fencing`
@@ -108,7 +111,7 @@ For all parallel development tracks:
   - *Replacement Deletion*: Delete deprecated ad-hoc string tuples in `src/legacy_types.nim`
   - *Decision / Transition Invariant*: Structural AST/state-machine transitions only (no arbitrary count cutoffs or word/substring matching; disclose in Claim Bundle Section 2.5)
   - *Holistic Verification*: Real AST nodes evaluate in full parser pipeline (no dummy mocks)
-  - *Weave*: `vine submit && vine audit inspect task-core-ds && vine audit approve && vine weave && rhizo unlock file:src/types.nim`
+  - *Weave*: `garden trellis check --own "src/types.nim,src/parser.nim,tests/test_core.nim" && vine submit && vine audit inspect task-core-ds && vine audit approve && vine weave && rhizo unlock file:src/types.nim`
 
 - [ ] **Task 1.2: Test Harness & Negative Controls** (`@auditor`)
   - *Strand*: `strand/task-test-harness` (`--parent epic/<slug>`)

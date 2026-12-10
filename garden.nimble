@@ -17,6 +17,7 @@ task test, "Run the Garden test suite":
   exec "nim r tests/test_roadmap.nim"
   exec "nim r tests/test_update.nim"
   exec "nim r tests/test_review.nim"
+  exec "nim r tests/test_trellis.nim"
 
 after build:
   when defined(macosx) or defined(darwin):

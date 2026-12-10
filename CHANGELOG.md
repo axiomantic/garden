@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Polyglot Contract-First Trellis Capability Discovery & Verification (`src/trellis.nim`, `garden trellis`, `tests/test_trellis.nim`)**:
+  - Added `src/trellis.nim` exporting `ContractCapabilities`, `toJson`, `discoverContractCapabilities`, `initTrellisVineConfig`, `formatTrellisGuidanceSection`, and `doTrellis` supporting `garden trellis discover`, `garden trellis init`, `garden trellis check`, and `garden trellis status` (with `--dir`, `--force`, `--task`, `--base`, `--seal`, `--own`, `--skeleton`, `--json`, `--help`, and strict unknown-flag exit `2`).
+  - Implemented deterministic 4-layer capability discovery across `vine.toml` / `.vine.toml` overrides (Layer 1), polyglot manifests/lockfiles for Nim, Python (`uv`/`poetry`/`pip`, `pydantic`/`msgspec`/`attrs`/`marshmallow`/`beartype`/`typing.Protocol`, `mypy`/`pyright`/`compileall`, `pytest`/`unittest`), TypeScript/JavaScript (`typescript`/`tsconfig.json`/`node --check`, `zod`/`valibot`/`typebox`/`io-ts`/`arktype`, `vitest`/`jest`/`node --test`), Rust, Go, and monorepo subdirectories (Layer 2), CI/build script extraction (Layer 3), and local toolchain binary resolution via `os.findExe` (Layer 4).
+  - Implemented `initTrellisVineConfig` to scaffold new `vine.toml` files or merge missing `[verification]` / `[contracts]` settings in-place while preserving existing `[project]`, `[strand]`, and `[ownership]` sections, and wired `garden trellis check` into `vine gate` (`--skeleton` / `--seal` / `--own`) and `vine collisions --json`.
+  - Added `tests/test_trellis.nim` and registered it in `garden.nimble` covering all 6 polyglot stacks, Layer 1+3 precedence, `vine.toml` create/in-place merge, `--no-trellis` negative controls across `init`/`germinate`/`prompts`, and end-to-end `vine submit --skeleton` Red Mirage (`exit 12`) & sibling `--own` collision (`exit 9`) checks against real isolated Git + Vine repositories.
+
+### Changed
+- **Contract-First Trellis Default Mode Across Ceremonies, Prompts, Guides & Skills (`src/garden.nim`, `src/germinate.nim`, `src/guide.nim`, `AGENTS.md`, `skills/*/SKILL.md`, `SKILL.md`, `docs/cli_reference.md`, `tests/test_garden.nim`)**:
+  - Enabled Contract-First Trellis by default (`contract_first = true`, opt-out via `--no-trellis` or `[swarm] contract_first = false` for trivial single-file tweaks) across `garden init`, `garden germinate <dispatch|prompt|inline|status>`, `garden prompts`, `garden launch`, and `garden status`.
+  - Bumped `GuideVersion` from `v2.7` to `v2.8`, synced `AGENTS.md` via `garden guide install AGENTS.md`, and updated `skills/garden/SKILL.md` (with byte-identical root `SKILL.md`), `skills/dialectical-pump/SKILL.md`, `skills/plan-implementation/SKILL.md`, `skills/orchestrate-swarm/SKILL.md`, and `docs/cli_reference.md` to mandate Stage 1.5 capability discovery, Stage 3.5 Contract Skeleton Strands on `epic/<slug>` (`vine submit --skeleton --seal`), disjoint `--own` ownership globs, and Contract Immutability.
+
 ## [0.2.36] - 2026-12-03
 
 ### Fixed
