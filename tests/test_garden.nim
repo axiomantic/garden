@@ -129,6 +129,14 @@ suite "Garden Guide Management & Marker Suite":
     check CanonicalGuideContent.contains("Use `send_message` ONLY for same-task follow-ups")
     check CanonicalGuideContent.contains("rhizo close <name>")
     check CanonicalGuideContent.contains("prior-task subagents must NEVER be recycled")
+    check CanonicalGuideContent.contains("Phase 0 Premise Audit & Design Alignment (`frame-problem` Skill)")
+    check CanonicalGuideContent.contains("Problem Frame Packet")
+    check CanonicalGuideContent.contains("Three-Checkpoint Altitude Framing Gate (`altitude-check` Skill)")
+    check CanonicalGuideContent.contains("CRIT-WRONG-ALTITUDE")
+    check CanonicalGuideContent.contains("CRIT-NARROW-BANDAID")
+    check CanonicalGuideContent.contains("CRIT-CONVOLUTED-BLOAT")
+    check CanonicalGuideContent.contains("Altitude Framing")
+    check CanonicalGuideContent.contains("`frame-problem`, `altitude-check`, `orchestrate-swarm`")
     check readFile(getCurrentDir() / "AGENTS.md").replace("\r\n", "\n").contains(CanonicalGuideContent.strip().replace("\r\n", "\n"))
     check readFile(getCurrentDir() / "AGENTS.md").contains("Fresh Subagent Per Task Invariant (Zero Cross-Task Reuse — Context Hygiene)")
 
@@ -764,6 +772,10 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     check prompt.contains("You MUST NOT edit application source files")
     check prompt.contains("GATE A (DESIGN & RFC ANTI-HEURISTIC GATE)")
     check prompt.contains("CRIT-HEURISTIC-SPEC")
+    check prompt.contains("GATE A ALTITUDE CHECK (`altitude-check` Checkpoints 1–2 & `frame-problem`)")
+    check prompt.contains("CRIT-WRONG-ALTITUDE")
+    check prompt.contains("CRIT-NARROW-BANDAID")
+    check prompt.contains("CRIT-CONVOLUTED-BLOAT")
     check not prompt.contains("vine new")
     check not prompt.contains("vine submit")
     check not prompt.contains("CHANGELOG.md")
@@ -807,6 +819,12 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     check prompt.contains("Anti-Heuristic & Non-Arbitrary Decision Logic")
     check prompt.contains("CRIT-HEURISTIC-HANDWAVE")
     check prompt.contains("CRIT-HEURISTIC-SPEC")
+    check prompt.contains("Altitude Check (Checkpoint 3 alongside Pillar 6)")
+    check prompt.contains("CRIT-WRONG-ALTITUDE")
+    check prompt.contains("CRIT-NARROW-BANDAID")
+    check prompt.contains("CRIT-CONVOLUTED-BLOAT")
+    check prompt.contains("Altitude Framing")
+    check prompt.contains("frame-problem")
     check prompt.contains("vine audit reject")
     check prompt.contains("vine audit approve")
     check prompt.contains("--ticket <hex>")
@@ -840,6 +858,11 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     check prompt.contains("vine submit")
     check prompt.contains("Two-Point Diff Mandate")
     check prompt.contains("Gate B (Anti-Heuristic Implementation & Decision-Mechanism Disclosure in Claim Bundle)")
+    check prompt.contains("Gate B Altitude Framing Disclosure (`altitude-check` Checkpoint 3)")
+    check prompt.contains("Altitude Framing")
+    check prompt.contains("CRIT-NARROW-BANDAID")
+    check prompt.contains("CRIT-CONVOLUTED-BLOAT")
+    check prompt.contains("frame-problem")
     check prompt.contains("YOU ARE NOT THE AUDITOR")
 
   test "generateWorkerPrompt for Codex uses RHIZO_WAKE, distinguishes payload from wake, and forbids scheduled polling":
@@ -1265,11 +1288,19 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
         check brief.contains("rhizo task claim \"task-123\" --no-vine")
         check brief.contains("Gate A (Design & RFC Anti-Heuristic Gate)")
         check brief.contains("CRIT-HEURISTIC-SPEC")
+        check brief.contains("CRIT-WRONG-ALTITUDE")
+        check brief.contains("CRIT-NARROW-BANDAID")
+        check brief.contains("CRIT-CONVOLUTED-BLOAT")
+        check brief.contains("frame-problem")
       elif roleSlug == "implementer":
         foundImpl = true
         check brief.contains("vine new \"task-123\"")
-        check brief.contains("Gate B (Anti-Heuristic Disclosure)")
+        check brief.contains("Gate B (Anti-Heuristic & Altitude Framing Disclosure)")
         check brief.contains("Deliverable Claim Bundle")
+        check brief.contains("Altitude Framing")
+        check brief.contains("CRIT-NARROW-BANDAID")
+        check brief.contains("CRIT-CONVOLUTED-BLOAT")
+        check brief.contains("frame-problem")
         check brief.contains("vine submit")
         check brief.contains("YOU ARE NOT THE AUDITOR")
       elif roleSlug == "auditor":
@@ -1278,6 +1309,12 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
         check brief.contains("Verify the Six Pillars (Gate C)")
         check brief.contains("Anti-Heuristic & Non-Arbitrary Decision Logic")
         check brief.contains("CRIT-HEURISTIC-SPEC")
+        check brief.contains("Altitude Check (Checkpoint 3 alongside Pillar 6)")
+        check brief.contains("CRIT-WRONG-ALTITUDE")
+        check brief.contains("CRIT-NARROW-BANDAID")
+        check brief.contains("CRIT-CONVOLUTED-BLOAT")
+        check brief.contains("Altitude Framing")
+        check brief.contains("frame-problem")
         check brief.contains("vine audit approve \"task-123\"")
     check foundArch
     check foundImpl
@@ -1349,19 +1386,31 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
     check noFpJson["workers"].len == 1
     check noFpJson["workers"][0]["subagent_brief"].getStr().contains("Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)")
 
-    # Verify generateGerminatePrompt emits Gate A / B / C and Six-Pillar Anti-Heuristic mandates
+    # Verify generateGerminatePrompt emits Gate A / B / C, Anti-Heuristic, and Altitude Framing mandates
     let s = Seed(id: "seed-ah-1", title: "Structural Router", season: "v0.3.0", sunlight: "high", tags: @["routing"], status: "SOWN")
     let archGerm = generateGerminatePrompt(s, "garden-arch", "Staff Systems Architect", "architect", "garden")
     check archGerm.contains("Gate A (Design & Task-Spec Anti-Heuristic Gate)")
     check archGerm.contains("CRIT-HEURISTIC-SPEC")
+    check archGerm.contains("Gate A Altitude Check")
+    check archGerm.contains("CRIT-WRONG-ALTITUDE")
+    check archGerm.contains("CRIT-NARROW-BANDAID")
+    check archGerm.contains("CRIT-CONVOLUTED-BLOAT")
     let implGerm = generateGerminatePrompt(s, "garden-impl", "Implementation Lead", "implementer", "garden")
     check implGerm.contains("Germination Mandate (Gate B)")
     check implGerm.contains("Deliverable Claim Bundle")
+    check implGerm.contains("Altitude Framing")
+    check implGerm.contains("CRIT-NARROW-BANDAID")
+    check implGerm.contains("CRIT-CONVOLUTED-BLOAT")
     let auditGerm = generateGerminatePrompt(s, "garden-audit", "Adversarial Auditor", "auditor", "garden")
     check auditGerm.contains("Six Pillars")
     check auditGerm.contains("Anti-Heuristic & Non-Arbitrary Decision Logic")
     check auditGerm.contains("CRIT-HEURISTIC-HANDWAVE")
     check auditGerm.contains("CRIT-HEURISTIC-SPEC")
+    check auditGerm.contains("Altitude Check (Checkpoint 3 alongside Pillar 6)")
+    check auditGerm.contains("CRIT-WRONG-ALTITUDE")
+    check auditGerm.contains("CRIT-NARROW-BANDAID")
+    check auditGerm.contains("CRIT-CONVOLUTED-BLOAT")
+    check auditGerm.contains("Altitude Framing")
 
     # Negative control: --force-prompts overrides --subagent back to prompts even on Antigravity IDE
     let (fpOut, fpCode) = runGardenInProcess(@["prompts", "--project", tmpProj, "--harness", "Antigravity IDE", "--subagent", "--force-prompts", "--json"])
@@ -1436,6 +1485,97 @@ suite "Garden Bin Riders Verification Suite":
 
     for staleFile in ["test_garden", "test_seed", "test_germinate", "test_roadmap", "test_update", "test_review", "test_riders.js"]:
       check not fileExists(getCurrentDir() / "tests" / staleFile)
+
+suite "Garden frame-problem & altitude-check Skills & Scrub Suite":
+
+  test "frame-problem and altitude-check skills exist with required sections and ecosystem integration":
+    let fpPath = getCurrentDir() / "skills" / "frame-problem" / "SKILL.md"
+    let acPath = getCurrentDir() / "skills" / "altitude-check" / "SKILL.md"
+    check fileExists(fpPath)
+    check fileExists(acPath)
+
+    let fpContent = readFile(fpPath).replace("\r\n", "\n")
+    let acContent = readFile(acPath).replace("\r\n", "\n")
+
+    check fpContent.startsWith("---\nname: frame-problem\n")
+    for requiredFp in [
+      "Problem Frame Bypass: doc/cosmetic-only edit; zero runtime, state, or contract impact.",
+      "ISO 24495-1:2023",
+      ".garden/seeds/*.toml",
+      "garden trellis discover --json",
+      "Verified Fact",
+      "Broken / Stale Premise",
+      "Unverified Workflow Assumption",
+      "Open Decision / Brainstorming Question",
+      "Mandatory 5-Item Semantic Question Checklist",
+      "Section `A0`",
+      "Section `A`: Five-Sentence Problem Frame Brief",
+      "Section `B`: Fact & Failure Matrix",
+      "Section `C`: Four-Trap Promise Check",
+      "Section `D`: Upfront Question Overview Table",
+      "Strongest Counter-Example",
+      "Break-It Test Recipe",
+      "Mandatory Q1 Alignment on `A0`",
+      "# PROBLEM FRAME PACKET",
+      "altitude-check"
+    ]:
+      check fpContent.contains(requiredFp)
+
+    check acContent.startsWith("---\nname: altitude-check\n")
+    for requiredAc in [
+      "CRIT-WRONG-ALTITUDE",
+      "CRIT-NARROW-BANDAID",
+      "CRIT-CONVOLUTED-BLOAT",
+      "Zoom Out",
+      "Zoom In",
+      "Balanced Equilibrium",
+      "Checkpoint 1",
+      "Checkpoint 2",
+      "Checkpoint 3",
+      "## 2.6. Altitude Framing",
+      "frame-problem"
+    ]:
+      check acContent.contains(requiredAc)
+
+    for integratedSkill in [
+      getCurrentDir() / "SKILL.md",
+      getCurrentDir() / "skills" / "garden" / "SKILL.md",
+      getCurrentDir() / "skills" / "dialectical-pump" / "SKILL.md",
+      getCurrentDir() / "skills" / "orchestrate-swarm" / "SKILL.md",
+      getCurrentDir() / "skills" / "plan-implementation" / "SKILL.md"
+    ]:
+      check fileExists(integratedSkill)
+      let body = readFile(integratedSkill)
+      check body.contains("frame-problem")
+      check body.contains("altitude-check")
+      check body.contains("CRIT-NARROW-BANDAID")
+      check body.contains("CRIT-CONVOLUTED-BLOAT")
+      check body.contains("Altitude Framing")
+
+  test "Negative control: scrubbed skills contain zero forbidden external project, tracker, or personal tokens":
+    let forbiddenSubstrings = [
+      "good-in", "software factory", "/factory", "--said", "$delivery-plan", "$delivery-work",
+      "contract-review", "minimal-changeset-review", "wander-staging", "kinbase", "kindex",
+      "adapt_ask", "openwhispr", "open-whispr", "~/work.md", "~/agents.md",
+      "elijah", "shawn", "parker", "gipetto", "wookiee", "elwin", "wander",
+      "property service", "wanderdb", "propertydb", "guesty", "hostaway",
+      "prop-917", "property_beds", "parity_reconciler", "property_reconciler",
+      "housepolicy", "unitaddress", "admitinsession", "#team-", "#product-", "#dept-",
+      "opus-5-5", "grok-4.7"
+    ]
+    let forbiddenExactTokens = ["kb", "pms", "gvr", "bff", "dao", "linear", "slack", "adapt"]
+
+    for skillPath in [
+      getCurrentDir() / "skills" / "frame-problem" / "SKILL.md",
+      getCurrentDir() / "skills" / "altitude-check" / "SKILL.md"
+    ]:
+      let lowerBody = readFile(skillPath).toLowerAscii()
+      for pat in forbiddenSubstrings:
+        check not lowerBody.contains(pat)
+      let words = lowerBody.split({' ', '\t', '\n', '\r', '`', '*', '_', '"', '\'', '(', ')', '[', ']', '{', '}', ',', '.', ':', ';', '/', '\\', '-', '|', '<', '>', '!', '?'})
+      for tok in forbiddenExactTokens:
+        check tok notin words
+
 
 
 

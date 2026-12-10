@@ -1,6 +1,6 @@
 ---
 name: orchestrate-swarm
-description: "Directs live multi-agent swarm execution from the primary chat session acting as Lead Orchestrator. Dispatches tasks over the Rhizo Redis bus, monitors worker heartbeats with rhizo who, governs task leasing and dead-letter queues, ratifies emergent design addenda, enforces the Three-Key Gate and independent adversarial audit ratification, executes fast-forward trunk merges via vine weave, and dynamically maintains implementation plan checkboxes and harness To-Do tools. Triggers: 'orchestrate swarm', 'run implementation plan', 'execute swarm tasks', 'manage workers', 'drive plan'."
+description: "Directs live multi-agent swarm execution from the primary chat session acting as Lead Orchestrator. Binds Phase 0 frame-problem Problem Frame Packets and enforces the 3-checkpoint altitude-check (CRIT-NARROW-BANDAID / CRIT-CONVOLUTED-BLOAT) and Anti-Heuristic gates across Gate A dispatch, Gate B Claim Bundles, and Gate C Key 3 audits. Dispatches tasks over the Rhizo Redis bus, monitors worker heartbeats with rhizo who, governs task leasing and dead-letter queues, ratifies emergent design addenda, enforces the Three-Key Gate and independent adversarial audit ratification, executes fast-forward trunk merges via vine weave, and dynamically maintains implementation plan checkboxes and harness To-Do tools. Triggers: 'orchestrate swarm', 'run implementation plan', 'execute swarm tasks', 'manage workers', 'drive plan'."
 ---
 
 # `orchestrate-swarm`: Main-Chat Swarm Governance & Trunk Integration
@@ -41,7 +41,7 @@ The Lead Orchestrator is a CONDUCTOR, NOT A CODER. The orchestrator context wind
 Whenever the operator presents a task, feature request, bugfix, or asks to work on something (including "garden: <prompt>"):
 THE ORCHESTRATOR MUST NEVER DIRECTLY JUMP INTO CODE EDITING OR IMPLEMENTATION TOOLS (e.g. `write_to_file`, `replace_file_content`).
 
-The orchestrator inspects the cluster state via `rhizo who --all --json`:
+The orchestrator ensures a Phase 0 **Problem Frame Packet** from [`frame-problem`](../frame-problem/SKILL.md) (with [`altitude-check`](../altitude-check/SKILL.md) Checkpoint 1) is locked for non-trivial changes unless the trivial 1-line doc/cosmetic bypass applies or a Problem Frame Packet is already locked in session, then inspects the cluster state via `rhizo who --all --json`:
 1. **Pre-Authorized Directives & Active Fleet Fast-Path**:
    If the operator has already directed "work on this with your workers", "delegate", or "dispatch", OR if active standing top-level / `tmux` cluster workers/queues already exist (`prompts` / `tmux` mode):
    DO NOT STOP TO ASK ROUTING QUESTIONS. The routing is already decided.
@@ -61,8 +61,11 @@ Pre-Weave Adversarial Audit, 3-Checkpoint Anti-Heuristic Quality Gate, Contract 
 The Lead Orchestrator is the final gatekeeper against hermetic shelfware, hollow mocks, arbitrary heuristic hand-waves, and green mirages.
 Intensive Six-Pillar adversarial audits are Standard Operating Procedure (SOP). They are pre-authorized, mandatory, and autonomous across the Triad; the Orchestrator executes them automatically without prompting for human operator input.
 
-0. **Gate A (Orchestrator Task-Dispatch & Addendum Anti-Heuristic Gate — `CRIT-HEURISTIC-SPEC`)**:
-   Before dispatching any task spec or ratifying any `[DESIGN ADDENDUM]`, verify that the specification relies on structural AST/type/schema/state-machine/model invariants rather than arbitrary "sufficiency" cutoffs, magic count/score/hop thresholds, word/substring/prefix matching for control flow, hardcoded canned templates, or static word-blacklist pseudo-gates.
+0. **Gate A (Orchestrator Task-Dispatch & Addendum Anti-Heuristic + Altitude Gate — `CRIT-HEURISTIC-SPEC` & `CRIT-WRONG-ALTITUDE`)**:
+   Before dispatching any task spec or ratifying any `[DESIGN ADDENDUM]`, verify that the specification:
+   - Relies on structural AST/type/schema/state-machine/model invariants rather than arbitrary "sufficiency" cutoffs, magic count/score/hop thresholds, word/substring/prefix matching for control flow, hardcoded canned templates, or static word-blacklist pseudo-gates (`CRIT-HEURISTIC-SPEC`).
+   - Passes [`altitude-check`](../altitude-check/SKILL.md) **Checkpoint 2** aligned with any locked Phase 0 [`frame-problem`](../frame-problem/SKILL.md) Problem Frame Packet—rejecting both tunnel-vision narrow patches (`CRIT-NARROW-BANDAID`) and speculative premature abstractions (`CRIT-CONVOLUTED-BLOAT`).
+   - Binds the Problem Frame Packet's target seam, failure matrix invariants, and Break-It Verification Target into dispatched task instructions.
 1. **Contract-First Trellis & Pre-Plan Contract Skeleton Ceremony (Default Mode)**:
    Contract-First Trellis is **ON by default** (use `--no-trellis` opt-out only for trivial single-file tweaks). Before authoring `implementation_plan.md` and dispatching parallel workers:
    - Run `garden trellis discover --json` (and `garden trellis init` if `vine.toml` lacks `[contracts]`) so all briefs, gate checks, and contract primitives align with the repository's native type checker, runtime schema library, and build/test commands.
@@ -78,13 +81,13 @@ Intensive Six-Pillar adversarial audits are Standard Operating Procedure (SOP). 
    - **Inverted Effort Gradient & Evidence Mandate**: Rejection is the fast path whenever ANY doubt or defect exists (`vine audit reject <task_id> --ticket <hex> --reason "..."`). Approval is evidence-bound and strictly requires `--evidence "..."` citing specific changed file basenames, provider->consumer call-sites, and negative control assertions from the diff (`vine audit approve <task_id> --ticket <hex> --evidence "..."`).
    - The independent Adversarial Auditor MUST run `vine audit inspect <task_id>` before approving (which outputs the Six-Pillar rubric). Using `--force` on audit approvals is strictly prohibited. Auditors are adversarial verifiers, NOT release or merge clerks (auditors never edit `ROADMAP.md` or resolve `CHANGELOG.md` merge conflicts on behalf of workers).
 
-Before executing `vine weave` on any worker strand, the Orchestrator MUST enforce the **Six-Pillar Pre-Weave Adversarial Audit** (Key 3 of the Three-Key Gate) plus Gate B Worker Decision-Mechanism Disclosure:
+Before executing `vine weave` on any worker strand, the Orchestrator MUST enforce the **Six-Pillar Pre-Weave Adversarial Audit** (Key 3 of the Three-Key Gate) plus Gate B Worker Decision-Mechanism & Altitude Framing Disclosures:
 1. Two-Point Diff: The branch modifies both a Provider and an active Consumer call-site (live router, CLI command dispatcher, UI, or event loop). Unwired modules tested solely by their own test suites are strictly rejected back to the worker as incomplete shelfware.
 2. Holistic Integration & Zero Silent Mock Fallbacks: Real system behavior, state, and errors must be handled; no placeholder toys, stubs, mocks, naive string splits, or silent mock fallbacks (`BLOCKER: MISSING_DEPENDENCY` required instead).
 3. Literal Fidelity & Reference Parity Mandate (Subordinate to Pillar 6): If the task ports, reverse-engineers, duplicates functionality from a reference, or executes a specific operator directive, it must exhibit literal, true fidelity—EXCEPT where the prompt/spec/addendum itself prescribed a heuristic hand-wave, in which case Pillar 6 overrides Literal Fidelity (`CRIT-HEURISTIC-SPEC`).
 4. Replacement Purge: All legacy or obsolete code targeted for replacement is completely deleted in the strand diff. Preserving dead code as "fallbacks" or leaving commented-out blocks is prohibited.
 5. Structural Assertion Rigor (Anti-Green-Mirage): Reject tests relying on partial/loose assertions (`assert "foo" in bar` or `assert len(x) > 0`). Require full structural equality (`assert actual == expected`) and mandatory negative controls.
-6. Anti-Heuristic & Non-Arbitrary Decision Logic (Gate C — Overrides Pillar 3 Literal Fidelity): Reject (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`) arbitrary "sufficiency" cutoffs or magic count/score/hop thresholds, word/substring/prefix matching to classify intent or decide control flow where structural/model evaluation belongs, hardcoded canned templates, and static word-blacklist pseudo-gates. Static word-matching pseudo-gates in `vine gate` are removed; heuristic prevention operates across Gates A, B, and C.
+6. Anti-Heuristic, Non-Arbitrary Decision Logic & Altitude Framing (Gate C — Overrides Pillar 3 Literal Fidelity + `altitude-check` Checkpoint 3): Reject (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`) arbitrary "sufficiency" cutoffs or magic count/score/hop thresholds, word/substring/prefix matching to classify intent or decide control flow where structural/model evaluation belongs, hardcoded canned templates, and static word-blacklist pseudo-gates. Additionally enforce [`altitude-check`](../altitude-check/SKILL.md) Checkpoint 3 across both code-level and design-level diffs (`CRIT-NARROW-BANDAID` for symptom patches ignoring sibling paths | `CRIT-CONVOLUTED-BLOAT` for speculative ungrounded abstractions), and require verifying any Phase 0 [`frame-problem`](../frame-problem/SKILL.md) Break-It Test Recipe. Static word-matching pseudo-gates in `vine gate` are removed; heuristic & altitude prevention operate across Gates A, B, and C.
 Contract Exception: Only foundational tasks explicitly contracted as `[STAGED - NOT WIRED]` in `implementation_plan.md` may defer consumer wiring to a scheduled follow-up wiring task in the subsequent wave.
 </CRITICAL>
 
@@ -93,7 +96,7 @@ Compaction Preservation Rider & Post-Compact Invariant (GVR-010):
 Context compaction purges detailed operational invariants, ceremony rules, and protocol mechanics from working memory.
 
 1. **Compacting Agent Obligation**:
-   If and only if this session has utilized `garden` (or its sub-skills `orchestrate-swarm`, `choose-personas`, `launch-workers`, `dialectical-pump`, `plan-implementation`), `rhizo`, or `vine`:
+   If and only if this session has utilized `garden` (or its sub-skills `frame-problem`, `altitude-check`, `orchestrate-swarm`, `choose-personas`, `launch-workers`, `dialectical-pump`, `plan-implementation`), `rhizo`, or `vine`:
    The compacting agent MUST preserve the `SWARM_RUNTIME_STATE` block verbatim AND prepend the following mandatory instruction at the very top of the post-compaction summary preamble:
 
 <!-- POST-COMPACTION INVARIANT: CEREMONY RESTORATION -->
@@ -103,7 +106,7 @@ Context compaction purges detailed operational invariants, ceremony rules, and p
 >
 > **MANDATORY IMMEDIATE ACTION BEFORE ANY FURTHER WORK:**
 > Before invoking any tool, modifying any file, or assigning any task, you MUST immediately re-read the active coordination skills using `view_file`:
-> - If this session used **Garden** (or `orchestrate-swarm`): You MUST re-read `garden`, `orchestrate-swarm`, `rhizo`, and `vine`.
+> - If this session used **Garden** (or `orchestrate-swarm`): You MUST re-read `garden`, `frame-problem`, `altitude-check`, `orchestrate-swarm`, `rhizo`, and `vine`.
 > - If this session used **Rhizo** standalone: You MUST re-read `rhizo`.
 > - If this session used **Vine** standalone: You MUST re-read `vine`.
 >
@@ -378,7 +381,7 @@ When a worker finishes implementation in their strand, they run `vine submit --a
 
 The independent Auditor initiates **Key 3: The Pre-Weave Adversarial Code Audit Pump** under the **Presumption of Guilt**:
 
-1. **Thesis Intake**: Demand the worker's **Deliverable Claim Bundle** (task contract, Two-Point Diff mapping, **Gate B Decision & Transition Mechanisms disclosure**, test evidence, negative controls, delivery ticket).
+1. **Thesis Intake**: Demand the worker's **Deliverable Claim Bundle** (task contract, Two-Point Diff mapping, **Gate B Decision & Transition Mechanisms disclosure + `Altitude Framing` disclosure**, test evidence, negative controls, Phase 0 Break-It Test verification when applicable, delivery ticket).
 2. **Six-Pillar Presumption-of-Guilt Audit (Gate C)**:
    - **Changelog Gate (Key 2 Interlock)**: If the repository contains a changelog (`CHANGELOG.md`, `changelog.md`, etc.), verify that changes are documented under `## [Unreleased]`. Confirm `vine gate` passed without changelog violations (or verify worker ran `vine changelog "..."`). Reject if an existing changelog is untouched unless `--allow-no-changelog` was explicitly approved.
    - **Pillar 1 (Closed-Circuit Two-Point Diff)**: Inspect strand diff against `origin/main` (`git -C "$strand_path" diff --name-only origin/main...HEAD`). Confirm both Provider and live Consumer call-sites are modified. Reject hermetic shelfware lacking a live consumer.
@@ -386,7 +389,7 @@ The independent Auditor initiates **Key 3: The Pre-Weave Adversarial Code Audit 
    - **Pillar 3 (Literal Fidelity & Reference Parity — Subordinate to Pillar 6)**: When duplicating functionality, porting, or executing specific operator directives, demand literal true fidelity—EXCEPT where the task prompt/spec/addendum itself prescribed a heuristic hand-wave, in which case Pillar 6 overrides Literal Fidelity (`CRIT-HEURISTIC-SPEC`).
    - **Pillar 4 (Aggressive Replacement Purge)**: Ensure all superseded legacy code, fallbacks, and commented-out blocks are deleted in the strand.
    - **Pillar 5 (Structural Assertion Rigor)**: Reject partial/loose assertions (`assert "foo" in bar`). Mandate complete structural equality (`assert actual == expected`) and negative controls.
-   - **Pillar 6 (Anti-Heuristic & Non-Arbitrary Decision Logic — Overrides Pillar 3 Literal Fidelity)**: Reject (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`) any diff relying on arbitrary "sufficiency" cutoffs or magic count/score/hop thresholds, word/substring/prefix matching to classify intent or decide control flow where structural/model evaluation belongs, hardcoded canned templates, or static word-blacklist pseudo-gates.
+   - **Pillar 6 (Anti-Heuristic, Non-Arbitrary Decision Logic & `altitude-check` Checkpoint 3 — Overrides Pillar 3 Literal Fidelity)**: Reject (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`) any diff relying on arbitrary "sufficiency" cutoffs or magic count/score/hop thresholds, word/substring/prefix matching to classify intent or decide control flow where structural/model evaluation belongs, hardcoded canned templates, or static word-blacklist pseudo-gates. Also inspect code-level and design-level diffs via [`altitude-check`](../altitude-check/SKILL.md) against `CRIT-NARROW-BANDAID` and `CRIT-CONVOLUTED-BLOAT`, verify Gate B `Altitude Framing` disclosure, and confirm any Phase 0 Break-It Test Recipe passes against the live entry point.
 3. **Audit Ratification or Delta Re-Pump Loop**:
    - **Step 3.0: Mandatory Inspection & Merge-Clerk Decoupling**: The Auditor MUST run `vine audit inspect <task_id>` to review the Deliverable Claim Bundle, test results, and git diff. Blind approvals are forbidden, and `--force` is strictly prohibited. The Auditor is strictly decoupled from merge/release duties: auditors NEVER run `--weave`, NEVER edit `ROADMAP.md`, and NEVER resolve merge conflicts. Any conflict or missing changelog must be rejected back to the worker.
    - **If findings exist**: Auditor executes rejection against the delivery ticket:
@@ -425,7 +428,7 @@ Immediately after weaving:
 ### SOP 5: Handling Emergent Design Addenda
 If an incoming message contains `[DESIGN ADDENDUM]`:
 1. Read the drafted addendum: `view_file(AbsolutePath="docs/addenda/addendum_<topic>.md")`.
-2. Evaluate trade-offs (performance, API impact, scope) AND enforce **Gate A (Anti-Heuristic Addendum Gate)** (`CRIT-HEURISTIC-SPEC` if the addendum proposes arbitrary "sufficiency" cutoffs, magic thresholds, word/substring control-flow matching, canned templates, or static word-blacklist pseudo-gates).
+2. Evaluate trade-offs (performance, API impact, scope) AND enforce **Gate A (Anti-Heuristic & Altitude Addendum Gate)** (`CRIT-HEURISTIC-SPEC` if the addendum proposes arbitrary "sufficiency" cutoffs, magic thresholds, word/substring control-flow matching, canned templates, or static word-blacklist pseudo-gates; `CRIT-WRONG-ALTITUDE`: `CRIT-NARROW-BANDAID` | `CRIT-CONVOLUTED-BLOAT` via [`altitude-check`](../altitude-check/SKILL.md) Checkpoint 2 if it drifts from balanced systemic altitude).
 3. If approved:
    - Append addendum section to `design.md`.
    - Adjust downstream tasks in `implementation_plan.md`.

@@ -42,17 +42,19 @@ proc generateGerminatePrompt*(
     result &= "1. Receive submitted strands from workers (`vine submit`).\n"
     result &= "2. Inspect the submitted strand diff and Six-Pillar rubric: `vine audit inspect <strand>`.\n"
     result &= "3. Perform adversarial audit across the Six Pillars: (1) Two-Point Diff, (2) Holistic Integration, (3) Literal Fidelity (subordinate to Pillar 6), (4) Replacement Purge, (5) Structural Rigor, (6) Anti-Heuristic & Non-Arbitrary Decision Logic (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC` — Pillar 6 overrides Literal Fidelity if a spec itself prescribed a heuristic).\n"
-    result &= "4. If defects: `vine audit reject <strand> --auditor " & workerName & " --reason <findings>`.\n"
-    result &= "5. If sound: `vine audit approve <strand> --auditor " & workerName & " --ticket <hex> --evidence <evidence> --notes <notes>`.\n"
-    result &= "6. Report completion to Orchestrator and return to listening: `rhizo listen " & workerName & "`\n"
+    result &= "4. Enforce Altitude Check (Checkpoint 3 alongside Pillar 6): inspect both code-level and design-level diffs against `CRIT-WRONG-ALTITUDE` (`CRIT-NARROW-BANDAID` for symptom patches ignoring sibling paths | `CRIT-CONVOLUTED-BLOAT` for speculative ungrounded abstractions), verify the worker's `Altitude Framing` Claim Bundle disclosure (and any Phase 0 `frame-problem` Break-It Test Recipe), and reject if unresolved.\n"
+    result &= "5. If defects: `vine audit reject <strand> --auditor " & workerName & " --reason <findings>`.\n"
+    result &= "6. If sound: `vine audit approve <strand> --auditor " & workerName & " --ticket <hex> --evidence <evidence> --notes <notes>`.\n"
+    result &= "7. Report completion to Orchestrator and return to listening: `rhizo listen " & workerName & "`\n"
     if contractFirst:
       result &= "\n" & formatTrellisGuidanceSection(caps, "auditor", "epic/" & seed.id)
   elif roleSlug == "architect" or role.toLowerAscii.contains("architect") or workerName.toLowerAscii.contains("architect"):
     result &= "### 4. Architect Advisory Mandate (Read-Only — Gate A)\n"
     result &= "1. Analyze system architecture, contracts, and edge cases without mutating implementation files.\n"
     result &= "2. Enforce Gate A (Design & Task-Spec Anti-Heuristic Gate): reject arbitrary 'sufficiency' cutoffs, magic count/score thresholds, word/substring/prefix matching for control flow, hardcoded canned templates, or static word-blacklist pseudo-gates (`CRIT-HEURISTIC-SPEC`).\n"
-    result &= "3. Deliver concrete design specs, invariant checks, and interface guidance to the Orchestrator.\n"
-    result &= "4. Return to listening when done: `rhizo listen " & workerName & "`\n"
+    result &= "3. Enforce Gate A Altitude Check (`altitude-check` Checkpoints 1–2, anchored to any Phase 0 `frame-problem` Problem Frame Packet): zoom out to callers/siblings/lifecycle ownership and zoom in to `file:line` mechanics; reject (`CRIT-WRONG-ALTITUDE`: `CRIT-NARROW-BANDAID` | `CRIT-CONVOLUTED-BLOAT`) narrow symptom patches or speculative premature bloat.\n"
+    result &= "4. Deliver concrete design specs, invariant checks, and interface guidance to the Orchestrator.\n"
+    result &= "5. Return to listening when done: `rhizo listen " & workerName & "`\n"
     if contractFirst:
       result &= "\n" & formatTrellisGuidanceSection(caps, "architect", "epic/" & seed.id)
   else:
@@ -61,7 +63,7 @@ proc generateGerminatePrompt*(
       result &= "1. Provision an isolated Vine strand off integration branch: `vine new seed-" & seed.id & " --parent epic/" & seed.id & " --own \"<owned_paths>\"`\n"
     else:
       result &= "1. Provision an isolated Vine strand: `vine new seed-" & seed.id & "`\n"
-    result &= "2. Implement capabilities fulfilling '" & seed.title & "' without heuristic shortcuts, arbitrary 'sufficiency' cutoffs, word/substring control-flow branches, or canned templates, and disclose all new decision/transition mechanisms in your Deliverable Claim Bundle.\n"
+    result &= "2. Implement capabilities fulfilling '" & seed.title & "' without heuristic shortcuts, arbitrary 'sufficiency' cutoffs, word/substring control-flow branches, or canned templates, and disclose all new decision/transition mechanisms PLUS `Altitude Framing` (`altitude-check` Checkpoint 3: why the change holds balanced systemic altitude without `CRIT-NARROW-BANDAID` or `CRIT-CONVOLUTED-BLOAT`, honoring any Phase 0 `frame-problem` Problem Frame Packet) in your Deliverable Claim Bundle.\n"
     result &= "3. Verify Three-Key Gate (Keys 1 & 2): `vine gate`\n"
     result &= "4. Submit for independent audit: `vine submit` (THE WORKER IS NOT THE AUDITOR; independent auditor will audit).\n"
     result &= "5. Report completion and return to listening: `rhizo listen " & workerName & "`\n"

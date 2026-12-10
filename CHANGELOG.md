@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Phase 0 Pre-Build Problem Framing (`skills/frame-problem/SKILL.md`) & Three-Checkpoint Altitude Gate (`skills/altitude-check/SKILL.md`)**:
+  - Added `skills/frame-problem/SKILL.md` implementing Phase 0 pre-build premise auditing against `HEAD` via repository-native evidence sources (`.garden/seeds/*.toml`, `ROADMAP.md`, `docs/`, AST/call-chain traces, `git log`/`git blame` provenance, `garden trellis discover`), ISO 24495-1:2023 plain-English briefs, the 5-Item Semantic Question Checklist, `A0, A–D` walkthrough (including the 5-row Fact & Failure Matrix and 4-Trap Promise Check), 1-question-at-a-time Q1 `A0` alignment, and Problem Frame Packet binding into downstream gates (with an explicit 1-line doc/cosmetic bypass).
+  - Added `skills/altitude-check/SKILL.md` defining the Zoom Out -> Zoom In -> Balanced Equilibrium framing gate across Checkpoint 1 (`frame-problem` Phase 0), Checkpoint 2 (`Gate A` design/spec/addendum review via `CRIT-WRONG-ALTITUDE`: `CRIT-NARROW-BANDAID` | `CRIT-CONVOLUTED-BLOAT`), and Checkpoint 3 (`Gate B` Claim Bundle `Altitude Framing` disclosure + `Gate C` Key 3 adversarial audit alongside Pillar 6).
+
+### Changed
+- **Integrated `frame-problem` & `altitude-check` Across Garden Skills, Guide, Prompts & Tests (`skills/*/SKILL.md`, `SKILL.md`, `src/guide.nim`, `AGENTS.md`, `src/germinate.nim`, `src/garden.nim`, `README.md`, `docs/ceremony_lifecycle.md`, `tests/test_garden.nim`)**:
+  - Integrated Phase 0 `frame-problem` and Checkpoints 1–3 `altitude-check` across `skills/garden/SKILL.md` (synced byte-identical to root `SKILL.md`), `skills/dialectical-pump/SKILL.md`, `skills/orchestrate-swarm/SKILL.md`, `skills/plan-implementation/SKILL.md`, `skills/launch-workers/SKILL.md`, `README.md`, and `docs/ceremony_lifecycle.md`.
+  - Updated `CanonicalGuideContent` in `src/guide.nim` (re-synced into `AGENTS.md` via `garden guide install`), `generateGerminatePrompt` (`src/germinate.nim`), and `loadSwarmConfig` / `generateWorkerPrompt` / `generateSubagentBrief` (`src/garden.nim`) so Gate A (`CRIT-WRONG-ALTITUDE`), Gate B (`Altitude Framing` Claim Bundle disclosure), and Gate C (`CRIT-NARROW-BANDAID` / `CRIT-CONVOLUTED-BLOAT`) propagate automatically to all workers and auditors.
+  - Added unit and scrub-verification coverage in `tests/test_garden.nim` verifying skill structure, downstream skill/guide/prompt integration, and zero leaked external project/tracker tokens.
+
 ## [0.2.38] - 2026-12-10
 
 ### Fixed

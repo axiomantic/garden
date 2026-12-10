@@ -1,6 +1,6 @@
 ---
 name: garden
-description: "Master entrypoint and umbrella conductor for the Axiomantic Multi-Agent Swarm Triad (Garden + Rhizo + Vine). Activating Garden automatically coordinates Rhizo for transport/concurrency and Vine for Rift workspace virtualization. Guides the user through feature sowing (garden plant), deterministic germination (garden germinate dispatch|prompt|inline|status), conversational intake, persona selection, prompt-based worker fleet bootstrapping with 10-backtick copy-paste cards, 3-stage empirical dialectical pump (research, design, audit), master implementation planning, and Three-Key gate trunk weaving. Triggers: 'garden', 'swarm', 'multi-agent', 'agent team', 'coordinate agents', 'parallel agents', 'run swarm', 'start swarm', 'run garden', 'swarm this project', 'orchestrate with garden', 'start garden swarm', 'run the full garden ceremony', 'start a project with garden', 'start a project with rhizo', 'set up a multi-agent team', 'use rhizo for this project', 'set up a swarm', 'coordinate multiple agents on this project', 'set up agents for this project', 'garden plant', 'garden germinate', 'sow seed', 'germinate', 'roadmap'."
+description: "Master entrypoint and umbrella conductor for the Axiomantic Multi-Agent Swarm Triad (Garden + Rhizo + Vine). Activating Garden automatically coordinates Rhizo for transport/concurrency and Vine for Rift workspace virtualization. Guides the user through Phase 0 pre-build premise audit & interactive design alignment (frame-problem), 3-checkpoint macro-invariant vs. micro-mechanism framing (altitude-check), feature sowing (garden plant), deterministic germination (garden germinate dispatch|prompt|inline|status), conversational intake, persona selection, prompt-based worker fleet bootstrapping with 10-backtick copy-paste cards, 3-stage empirical dialectical pump (research, design, audit), master implementation planning, and Three-Key gate trunk weaving. Triggers: 'garden', 'swarm', 'multi-agent', 'agent team', 'coordinate agents', 'parallel agents', 'run swarm', 'start swarm', 'run garden', 'swarm this project', 'orchestrate with garden', 'start garden swarm', 'run the full garden ceremony', 'start a project with garden', 'start a project with rhizo', 'set up a multi-agent team', 'use rhizo for this project', 'set up a swarm', 'coordinate multiple agents on this project', 'set up agents for this project', 'garden plant', 'garden germinate', 'sow seed', 'germinate', 'roadmap', 'frame problem', 'altitude check'."
 ---
 
 # Garden: Multi-Agent Swarm Ceremony & Orchestration Engine
@@ -30,12 +30,12 @@ Garden directs multi-agent swarms using Rhizo for transport and Vine for workspa
 ```mermaid
 flowchart TD
     subgraph Garden["Garden Layer (Methodology & Ceremonies)"]
-        Phase0["Phase 0: Interactive Intake Interview (Scope, Team & Models)"]
+        Phase0["Phase 0: frame-problem & Intake Gate (altitude-check Checkpoint 1)"]
         Phase1["Phase 1: choose-personas (Synthesize Swarm Roles)"]
         Phase2["Phase 2: launch-workers (10-Backtick Prompt Cards & Sessions)"]
-        Phase3["Phase 3: dialectical-pump (Research ➔ Design ➔ Audit)"]
+        Phase3["Phase 3: dialectical-pump (Research ➔ Design ➔ Audit + Gate A altitude-check)"]
         Phase4["Phase 4: plan-implementation (Locking & Strands)"]
-        Phase5["Phase 5: orchestrate-swarm (Dispatch & Vine Weaving)"]
+        Phase5["Phase 5: orchestrate-swarm (Dispatch, Gate B/C altitude-check & Weave)"]
     end
 
     subgraph Infrastructure["Coordination Infrastructure"]
@@ -127,16 +127,35 @@ Execute phases sequentially. Never skip phases or invert the order.
 
 | Phase | Sub-Skill / Step | Action | Quality Gate to Proceed |
 | :--- | :--- | :--- | :--- |
-| **Phase 0** | **Intake Gate** | Fast-path check (`rhizo who --json`) or single-question intake via `ask_question` calibrated to detected harness. | Active cluster workers confirmed or operator submits choice. |
+| **Phase 0** | [`frame-problem`](../frame-problem/SKILL.md) + [`altitude-check`](../altitude-check/SKILL.md) + **Intake Gate** | Silent multi-source premise audit, Checkpoint 1 altitude check, `A0, A–D` walkthrough, Q1 `A0` alignment & Problem Frame Packet lock (bypassed only for trivial 1-line doc/cosmetic edits), then fast-path check (`rhizo who --json`) or single-question harness intake via `ask_question`. | Problem Frame Packet locked (or 1-line doc/cosmetic bypass declared) and active workers confirmed or operator submits routing choice. |
 | **Phase 1** | [`choose-personas`](../choose-personas/SKILL.md) | Synthesize swarm configuration reflecting detected harness and chosen shape (zero on-disk JSON). | Swarm roles ratified. |
 | **Phase 2** | [`launch-workers`](../launch-workers/SKILL.md) | Output 10-backtick raw markdown prompt cards and numbered session instructions. | `rhizo who --json` confirms 100% of workers active & listening. |
-| **Phase 3** | [`dialectical-pump`](../dialectical-pump/SKILL.md) | Grounded triadic deliberation: Stage 1 research (extracting idioms), **Stage 1.5 Trellis capability discovery** (`garden trellis discover`), Stage 2 design, Stage 3 adversarial audit, and **Stage 3.5 Pre-Plan Contract Skeleton Strand** on `epic/<slug>` (`vine submit --skeleton --seal`). | Zero open `CRIT` or `BLOCKER` defects in `audit_report.md` and contract skeleton committed. |
-| **Phase 4** | [`plan-implementation`](../plan-implementation/SKILL.md) | Author master implementation plan anchored to committed skeleton symbols on `epic/<slug>`, locking schedules, parallel strands (`--parent epic/<slug>`), and Two-Point Diff contracts. | Complete `implementation_plan.md` with task-locking matrix and Contract Immutability. |
-| **Phase 5** | [`orchestrate-swarm`](../orchestrate-swarm/SKILL.md) | Main-chat governor: task dispatch, heartbeat monitoring, Closed-Circuit & Three-Key gate verification, trunk weaving. | All plan tasks woven via `vine weave` after passing Three-Key Gate (Mechanical, Semantic, Adversarial Audit). |
+| **Phase 3** | [`dialectical-pump`](../dialectical-pump/SKILL.md) | Grounded triadic deliberation seeded from Problem Frame Packet: Stage 1 research (extracting idioms), **Stage 1.5 Trellis capability discovery** (`garden trellis discover`), Stage 2 design, Stage 3 adversarial audit (**Gate A** Anti-Heuristic + [`altitude-check`](../altitude-check/SKILL.md) Checkpoint 2 `CRIT-NARROW-BANDAID` / `CRIT-CONVOLUTED-BLOAT`), and **Stage 3.5 Pre-Plan Contract Skeleton Strand** on `epic/<slug>` (`vine submit --skeleton --seal`). | Zero open `CRIT` or `BLOCKER` defects in `audit_report.md` and contract skeleton committed. |
+| **Phase 4** | [`plan-implementation`](../plan-implementation/SKILL.md) | Author master implementation plan bound to Problem Frame Packet and committed skeleton symbols on `epic/<slug>`, locking schedules, parallel strands (`--parent epic/<slug>`), and Two-Point Diff contracts. | Complete `implementation_plan.md` with task-locking matrix, Altitude Framing bounds, and Contract Immutability. |
+| **Phase 5** | [`orchestrate-swarm`](../orchestrate-swarm/SKILL.md) | Main-chat governor: Gate A dispatch check, heartbeat monitoring, Closed-Circuit, Gate B (`Decision Mechanisms` + `Altitude Framing` Claim Bundle) & Gate C Key 3 (`Pillar 6` + [`altitude-check`](../altitude-check/SKILL.md) Checkpoint 3) verification, trunk weaving. | All plan tasks woven via `vine weave` after passing Three-Key Gate (Mechanical, Semantic, Adversarial Audit). |
+
+### Garden Skill Roster
+
+| Skill | Phase / Checkpoint | Role |
+| :--- | :--- | :--- |
+| [`garden`](SKILL.md) | Master Entrypoint | Umbrella ceremony conductor and WISM coordinator. |
+| [`frame-problem`](../frame-problem/SKILL.md) | Phase 0 (Pre-Build) | Silent multi-source premise audit, `A0, A–D` walkthrough, Q1+ alignment, and Problem Frame Packet lock. |
+| [`altitude-check`](../altitude-check/SKILL.md) | Checkpoints 1, 2 & 3 | Macro-invariant vs. micro-mechanism framing gate (`CRIT-NARROW-BANDAID` vs. `CRIT-CONVOLUTED-BLOAT`) across Phase 0, Gate A, Gate B, and Gate C. |
+| [`choose-personas`](../choose-personas/SKILL.md) | Phase 1 | Balanced triad calibration and capability-aware harness alignment. |
+| [`launch-workers`](../launch-workers/SKILL.md) | Phase 2 | 10-backtick prompt cards, `tmux` panes, and drillable subagent briefs. |
+| [`dialectical-pump`](../dialectical-pump/SKILL.md) | Phase 3 & Key 3 | Grounded RFD/RFC/audit pump, Trellis Stage 1.5/3.5, and Six-Pillar pre-weave audit. |
+| [`plan-implementation`](../plan-implementation/SKILL.md) | Phase 4 | Master scheduling, fencing locks, `--own` strands, and addendum governance. |
+| [`orchestrate-swarm`](../orchestrate-swarm/SKILL.md) | Phase 5 | Live Redis dispatch, WISM tracking, Three-Key verification, and `vine weave`. |
 
 ---
 
-### Phase 0: Interactive Project Intake & Swarm Calibration
+### Phase 0: Pre-Build Problem Framing (`frame-problem`), Interactive Intake & Swarm Calibration
+
+#### Step -1: Pre-Build Premise Audit & Altitude Framing (`frame-problem` + `altitude-check` Checkpoint 1)
+Before planning, writing code, or decomposing a non-trivial feature, refactor, or architecture change (unless a **Problem Frame Packet** is already locked in the active session):
+- Run [`frame-problem`](../frame-problem/SKILL.md): perform the silent multi-source evidence pass against `HEAD` + [`altitude-check`](../altitude-check/SKILL.md) Checkpoint 1, print the plain-English walkthrough (`A0, A–D`), align Q1 on `A0` (plus any remaining open behavior questions one at a time), and lock the **Problem Frame Packet**.
+- **Trivial 1-Line Bypass**: Pure typo, formatting, comment, or documentation-only edits with zero runtime, state, cache, or contract impact may bypass with `Problem Frame Bypass: doc/cosmetic-only edit; zero runtime, state, or contract impact.`
+- Bind the locked Problem Frame Packet downstream into `dialectical-pump` (Gate A), `plan-implementation`, worker Claim Bundles (`Gate B`), and Key 3 audits (`Gate C`, including Break-It entry-point verification).
 
 #### The Intelligent Concierge Protocol (`garden: <prompt>`)
 When the operator prefixes a request with `garden: <prompt>` (or directs a feature, refactor, or project task to Garden):
@@ -454,10 +473,10 @@ They MUST immediately transition to active execution: claim the task, enter the 
 Closed-Circuit Two-Point Diff, Literal Fidelity, 3-Checkpoint Anti-Heuristic Quality Gate & Holistic Integration Invariant:
 1. Two-Point Diff Mandate: Never build isolated code in a vacuum. Every deliverable must exhibit a Two-Point Diff: the Provider (new capability) and the Consumer (live production call-site, router, UI canvas, or CLI entrypoint). Modules that are only imported by their own test suites are strictly prohibited as incomplete shelfware.
 2. Holistic Integration (Anti-Stub / Anti-Toy / Zero Silent Mock Fallbacks): The implementation must holistically integrate into the live application—it must never be a toy, stub, mock, or silent mock fallback (`BLOCKER: MISSING_DEPENDENCY` required instead).
-3. Three-Checkpoint Anti-Heuristic Quality Gate (Gates A, B, C — Pillar 6):
-   - **Gate A (Design / Task-Spec / Addendum Gate)**: Reject (`CRIT-HEURISTIC-SPEC`) any design doc, task spec, or addendum prescribing arbitrary "sufficiency" cutoffs, magic count/score/hop thresholds, word/substring/prefix matching to classify intent or decide control flow where structural AST/type/schema/state-machine/model evaluation belongs, hardcoded canned templates, or static word-blacklist pseudo-gates.
-   - **Gate B (Worker Decision-Mechanism Disclosure)**: Implementers must disclose every new conditional branch, classifier, or stopping condition and its structural invariant in Section 2.5 of their Deliverable Claim Bundle.
-   - **Gate C (Key 3 Six-Pillar Audit — Pillar 6 Overrides Pillar 3 Literal Fidelity)**: At Key 3 (`vine audit inspect` prints all Six Pillars), Pillar 6 (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`) strictly overrides Literal Fidelity if a task prompt/spec itself prescribed a heuristic.
+3. Three-Checkpoint Anti-Heuristic & Altitude Framing Quality Gates (Gates A, B, C — Pillar 6 & [`altitude-check`](../altitude-check/SKILL.md)):
+   - **Gate A (Design / Task-Spec / Addendum Gate)**: Reject (`CRIT-HEURISTIC-SPEC`) any design doc, task spec, or addendum prescribing arbitrary "sufficiency" cutoffs, magic count/score/hop thresholds, word/substring/prefix matching to classify intent or decide control flow where structural AST/type/schema/state-machine/model evaluation belongs, hardcoded canned templates, or static word-blacklist pseudo-gates. Enforce [`altitude-check`](../altitude-check/SKILL.md) Checkpoint 2 (`CRIT-WRONG-ALTITUDE`: `CRIT-NARROW-BANDAID` for narrow symptom patches | `CRIT-CONVOLUTED-BLOAT` for speculative premature abstractions) aligned with any Phase 0 [`frame-problem`](../frame-problem/SKILL.md) Problem Frame Packet.
+   - **Gate B (Worker Decision-Mechanism & Altitude Framing Disclosure)**: Implementers must disclose every new conditional branch, classifier, or stopping condition and its structural invariant in Section 2.5, AND provide a concise `Altitude Framing` disclosure (Section 2.6: why the change sits at the right systemic altitude without narrow bandaids or speculative bloat) in their Deliverable Claim Bundle.
+   - **Gate C (Key 3 Six-Pillar Audit — Pillar 6 Overrides Pillar 3 Literal Fidelity + Altitude Checkpoint 3)**: At Key 3 (`vine audit inspect` prints all Six Pillars), Pillar 6 (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`) strictly overrides Literal Fidelity if a task prompt/spec itself prescribed a heuristic, and Key 3 auditors actively inspect diffs (both code-level and design-level) for `CRIT-NARROW-BANDAID` and `CRIT-CONVOLUTED-BLOAT`, verifying any Phase 0 Break-It Test Recipe before approval.
 4. Literal Fidelity & True-Fidelity Mandate (Subordinate to Pillar 6): When recreating, porting, reverse-engineering, duplicating functionality from an existing reference, or executing an operator directive where fidelity is expected, the implementation must literally be the thing asked for across all edge cases, type boundaries, flags, and error flows—EXCEPT where Pillar 6 overrides a heuristic spec.
 5. Aggressive Replacement Purge: Any existing code, configurations, or fallbacks meant to be replaced or upgraded MUST BE DELETED immediately in the same strand; hoarding dead code, maintaining vestigial fallbacks, or leaving commented-out logic in the codebase is strictly prohibited.
 6. Structural Assertion Rigor: Partial or loose assertions ("loosey goosey" tests like `assert 'foo' in bar`) are strictly forbidden. Tests must assert complete object equality (`assert actual == expected`) and cover negative controls.
@@ -476,7 +495,7 @@ Compaction Preservation Rider & Post-Compact Invariant (GVR-010):
 Context compaction purges detailed operational invariants, ceremony rules, and protocol mechanics from working memory.
 
 1. **Compacting Agent Obligation**:
-   If and only if this session has utilized `garden` (or its sub-skills `orchestrate-swarm`, `choose-personas`, `launch-workers`, `dialectical-pump`, `plan-implementation`), `rhizo`, or `vine`:
+   If and only if this session has utilized `garden` (or its sub-skills `frame-problem`, `altitude-check`, `orchestrate-swarm`, `choose-personas`, `launch-workers`, `dialectical-pump`, `plan-implementation`), `rhizo`, or `vine`:
    The compacting agent MUST preserve the `SWARM_RUNTIME_STATE` block verbatim AND prepend the following mandatory instruction at the very top of the post-compaction summary preamble:
 
 <!-- POST-COMPACTION INVARIANT: CEREMONY RESTORATION -->
@@ -486,7 +505,7 @@ Context compaction purges detailed operational invariants, ceremony rules, and p
 >
 > **MANDATORY IMMEDIATE ACTION BEFORE ANY FURTHER WORK:**
 > Before invoking any tool, modifying any file, or assigning any task, you MUST immediately re-read the active coordination skills using `view_file`:
-> - If this session used **Garden** (or `orchestrate-swarm`): You MUST re-read `garden`, `orchestrate-swarm`, `rhizo`, and `vine`.
+> - If this session used **Garden** (or `orchestrate-swarm`): You MUST re-read `garden`, `frame-problem`, `altitude-check`, `orchestrate-swarm`, `rhizo`, and `vine`.
 > - If this session used **Rhizo** standalone: You MUST re-read `rhizo`.
 > - If this session used **Vine** standalone: You MUST re-read `vine`.
 >

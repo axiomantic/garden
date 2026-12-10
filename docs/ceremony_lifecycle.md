@@ -11,19 +11,25 @@ Garden governs autonomous AI coding swarms through 6 sequential, deterministic p
 
 ```mermaid
 flowchart TD
-    Phase0["Phase 0: Interactive Intake Gate<br/>(Cluster Check or Single-Question Calibration)"]
+    Phase0["Phase 0: frame-problem & Intake Gate<br/>(Premise Audit, altitude-check Ckpt 1, Cluster Check)"]
     Phase1["Phase 1: choose-personas<br/>(Triad Balancing & garden-swarm.json)"]
     Phase2["Phase 2: launch-workers<br/>(10-Backtick Prompt Cards & Session Bootstrapping)"]
-    Phase3["Phase 3: dialectical-pump<br/>(Stage 1 Research ➔ Stage 2 Design ➔ Stage 3 Audit)"]
+    Phase3["Phase 3: dialectical-pump<br/>(Stage 1 Research ➔ Stage 2 Design + Gate A ➔ Stage 3 Audit)"]
     Phase4["Phase 4: plan-implementation<br/>(Master Scheduling, Fencing Locks & Strands)"]
-    Phase5["Phase 5: orchestrate-swarm<br/>(Redis Dispatch, Two-Key Gate & Fast-Forward Weaving)"]
+    Phase5["Phase 5: orchestrate-swarm<br/>(Redis Dispatch, Gate B/C altitude-check & Weave)"]
 
     Phase0 --> Phase1 --> Phase2 --> Phase3 --> Phase4 --> Phase5
 ```
 
 ---
 
-## 2. Phase 0: Interactive Project Intake & Swarm Calibration
+## 2. Phase 0: Pre-Build Problem Framing (`frame-problem`), Project Intake & Swarm Calibration
+
+### Pre-Build Premise Audit & Alignment (`frame-problem` + `altitude-check` Checkpoint 1)
+For non-trivial implementation, refactoring, or architectural design work, run [`frame-problem`](../skills/frame-problem/SKILL.md) before intake decomposition or planning (bypassed only for pure doc/cosmetic 1-line edits with zero runtime, state, or contract impact):
+1. Run a silent multi-source evidence pass across `.garden/seeds/*.toml`, `ROADMAP.md`, docs, live code/AST callers, git archaeology, and `garden trellis discover`, plus [`altitude-check`](../skills/altitude-check/SKILL.md) Checkpoint 1.
+2. Print the plain-English walkthrough (`A0, A–D`) in chat before Question 1, align one question at a time (`Q1` confirming `A0` premise validity & disposition), and lock the **Problem Frame Packet**.
+3. Bind the Problem Frame Packet into `dialectical-pump` (`Gate A`), `plan-implementation`, worker Claim Bundles (`Gate B` `Altitude Framing`), and Key 3 audits (`Gate C` `CRIT-NARROW-BANDAID` / `CRIT-CONVOLUTED-BLOAT` + Break-It Test verification).
 
 ### Fast-Path Check (First-Look Invariant)
 Before presenting any configuration questions or prompting the operator, the Lead Orchestrator MUST execute:

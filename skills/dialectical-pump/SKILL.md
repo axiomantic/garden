@@ -1,6 +1,6 @@
 ---
 name: dialectical-pump
-description: "Drives empirical multi-perspective deliberation and synthesis across agent personas. Enforces the strict invariant that dialectical exchanges are NOT theatrical dialogue: every turn must be grounded in tool calls (reading file lines, executing tests, running benchmarks, checking git history). Operates across four sequential stages: (1) Research & Understanding Doc with Codebase Idioms and Fact-Check Gate, (2) Product & System Architecture Design Doc (Gate A Anti-Heuristic Design Gate), (3) Adversarial Design Review, (3.5) Pre-Plan Contract Skeleton Strand on epic/<slug>, and (4) Pre-Weave Six-Pillar Adversarial Code Audit Pump with Contract Immutability (The Third Key Gate: Shelfware, Gate B Decision-Mechanism Disclosure, Gate C Pillar 6 Anti-Heuristic overriding Literal Fidelity, Carcass Purge, Green Mirage elimination, and Delta Re-Pump). Triggers: 'dialectical pump', 'run dialectical pump', 'pump perspectives', 'triadic deliberation', 'adversarial code audit', 'code audit pump', 'pre-weave audit', 'literal fidelity audit', 'contract skeleton'."
+description: "Drives empirical multi-perspective deliberation and synthesis across agent personas. Enforces the strict invariant that dialectical exchanges are NOT theatrical dialogue: every turn must be grounded in tool calls (reading file lines, executing tests, running benchmarks, checking git history). Operates across four sequential stages seeded by any Phase 0 frame-problem Problem Frame Packet: (1) Research & Understanding Doc with Codebase Idioms and Fact-Check Gate, (2) Product & System Architecture Design Doc (Gate A Anti-Heuristic & altitude-check Checkpoint 2 Design Gate), (3) Adversarial Design Review, (3.5) Pre-Plan Contract Skeleton Strand on epic/<slug>, and (4) Pre-Weave Six-Pillar Adversarial Code Audit Pump with Contract Immutability (The Third Key Gate: Shelfware, Gate B Decision-Mechanism & Altitude Framing Disclosure, Gate C Pillar 6 Anti-Heuristic overriding Literal Fidelity + altitude-check Checkpoint 3, Carcass Purge, Green Mirage elimination, and Delta Re-Pump). Triggers: 'dialectical pump', 'run dialectical pump', 'pump perspectives', 'triadic deliberation', 'adversarial code audit', 'code audit pump', 'pre-weave audit', 'literal fidelity audit', 'contract skeleton'."
 ---
 
 # `dialectical-pump`: Grounded Multi-Persona Deliberation Engine
@@ -63,10 +63,11 @@ flowchart TD
 ## 3. Stage 1: Grounded Research & Fact-Check Gate
 
 ### Step 1.1: Research Plan Formulation
-The triadic personas inspect the assignment and agree on the empirical questions:
+The triadic personas inspect the assignment (including any locked Phase 0 **Problem Frame Packet** from [`frame-problem`](../frame-problem/SKILL.md) and its `altitude-check` Checkpoint 1 verdict) and agree on the empirical questions:
 - What are the existing invariants in the codebase?
 - What dependencies and protocols exist?
 - What test suites cover this subsystem?
+- Which sibling callers, competing writers, and failure traps were identified in `A0`, `B`, and `C`?
 
 ### Step 1.2: Codebase Exploration
 Workers read actual files, verify test suites, and map domain structures.
@@ -122,7 +123,9 @@ The Purist Auditor stress-tests the proposal against concrete failure modes:
 The DevEx Lead resolves the dialectic:
 - Eliminates unnecessary abstractions that create ergonomics drag.
 - Hardens the API contracts: specifies exact public types, headers/interfaces, exported procedure/function signatures, and contract test cases adhering to discovered idioms.
-- Enforces **Gate A (Design & Spec Anti-Heuristic Gate)**: ensures `design.md` never prescribes arbitrary "sufficiency" thresholds, magic count/score/hop cutoffs, word/substring/prefix matching to classify intent or decide control flow where structural AST/type/schema/state-machine/model evaluation belongs, hardcoded canned templates, or static word-blacklist pseudo-gates.
+- Enforces **Gate A (Design & Spec Anti-Heuristic + Altitude Gate)**:
+  - Ensures `design.md` never prescribes arbitrary "sufficiency" thresholds, magic count/score/hop cutoffs, word/substring/prefix matching to classify intent or decide control flow where structural AST/type/schema/state-machine/model evaluation belongs, hardcoded canned templates, or static word-blacklist pseudo-gates (`CRIT-HEURISTIC-SPEC`).
+  - Explicitly runs [`altitude-check`](../altitude-check/SKILL.md) (**Checkpoint 2**) against any locked [`frame-problem`](../frame-problem/SKILL.md) Problem Frame Packet: verifies the design neither settles for narrow single-caller bandaids (`CRIT-NARROW-BANDAID`) nor invents ungrounded speculative abstraction layers (`CRIT-CONVOLUTED-BLOAT`).
 - Produces the ratified **`design.md`**.
 
 ---
@@ -130,9 +133,9 @@ The DevEx Lead resolves the dialectic:
 ## 5. Stage 3: Adversarial Review & Audit Report
 
 ### Step 3.1: Forensic Audit Inspection
-An Auditor persona performs a line-by-line inspection of `design.md` against single-source truth, ISO standards, and **Gate A (Anti-Heuristic Design & Spec Gate)**, generating **`audit_report.md`**:
-- Defect codes: `CRIT-01`, `CRIT-HEURISTIC-SPEC`, `WARN-02`, `DOC-03`.
-- Any design section, contract, or task spec that prescribes heuristic hand-waves (`CRIT-HEURISTIC-SPEC`) is rejected back to Stage 2 before entering Stage 3.5 or Stage 4.
+An Auditor persona performs a line-by-line inspection of `design.md` against single-source truth, ISO standards, and **Gate A (Anti-Heuristic & Altitude Design/Spec Gate)**, generating **`audit_report.md`**:
+- Defect codes: `CRIT-01`, `CRIT-HEURISTIC-SPEC`, `CRIT-WRONG-ALTITUDE` (`CRIT-NARROW-BANDAID` | `CRIT-CONVOLUTED-BLOAT`), `WARN-02`, `DOC-03`.
+- Any design section, contract, or task spec that prescribes heuristic hand-waves (`CRIT-HEURISTIC-SPEC`) or fails `altitude-check` Checkpoint 2 (`CRIT-NARROW-BANDAID` or `CRIT-CONVOLUTED-BLOAT`) is rejected back to Stage 2 before entering Stage 3.5 or Stage 4.
 - Root cause analysis.
 - Specific non-prescriptive recommendation options.
 
@@ -225,10 +228,16 @@ The Thesis in a code review is neither a raw dump of files nor vague conversatio
 - Conditional Branches / Classifiers / Stopping Conditions: Every new branch, classifier, state transition, or loop exit added in this strand
 - Structural / Invariant Mechanism: Exact AST/type/schema/state-machine/model evaluation backing each decision (confirming zero arbitrary "sufficiency" cutoffs, magic count thresholds, word/substring control-flow matching, canned templates, or static word-blacklist pseudo-gates)
 
+## 2.6. Altitude Framing (Balanced Equilibrium Disclosure — Gate B / Checkpoint 3)
+- Target Seam & Lifecycle Invariant: Shared owner / invariant chosen (referencing any locked `frame-problem` Problem Frame Packet)
+- Sibling Callers Checked (Anti-Bandaid): Alternate callers or inputs verified against `CRIT-NARROW-BANDAID`
+- Restraint Justification (Anti-Bloat): Why no speculative wrappers, registries, or ungrounded abstractions were added (`CRIT-CONVOLUTED-BLOAT`)
+
 ## 3. Test Evidence & Assertion Rigor
 - Test Suite Executed: Exact command and execution time
 - Assertion Style: Complete structural equality (`assert actual == expected`) or tripwire snapshots
 - Negative Controls: List of tests asserting failure under invalid/adversarial inputs
+- Break-It Verification: Result of running any Phase 0 `frame-problem` Break-It Test Recipe against the live entry point
 
 ## 4. Changelog & Release Discipline
 - Changelog Target: Path to changelog (`CHANGELOG.md`) or explicitly marked bypass (`--allow-no-changelog`)
@@ -284,15 +293,18 @@ Assertion Rigor & Anti-Green-Mirage Mandate:
 4. Zero Happy-Path-Only Testing: Boundary values (empty, 0, 1, max, unicode, timeout, disconnection) must be explicitly exercised.
 </CRITICAL>
 
-#### Pillar 6: Anti-Heuristic & Non-Arbitrary Decision Logic (Gate C — Overrides Pillar 3 Literal Fidelity)
+#### Pillar 6: Anti-Heuristic, Non-Arbitrary Decision Logic & Altitude Framing (Gate C — Overrides Pillar 3 Literal Fidelity)
 <CRITICAL>
-Anti-Heuristic Quality Gate (Pillar 6 Overrides Pillar 3 Literal Fidelity):
-Reject (`CRIT-HEURISTIC-HANDWAVE` for unrequested heuristics; `CRIT-HEURISTIC-SPEC` when a task prompt, design spec, or addendum itself prescribed a heuristic) any strand diff that relies on:
-1. **Arbitrary "Sufficiency" Concepts & Magic Thresholds**: Magic count, score, or hop cutoffs (`count >= N`, `score > X`, `hasSufficient...`) used as a proxy for structural or semantic completeness.
-2. **Word / Substring / Prefix Matching as Control-Flow Decision Logic**: Using `contains`, `startsWith`, regex keyword bags, or static keyword lists to classify intent, infer state, or route execution where structural AST/type/schema/state-machine/model evaluation belongs.
-3. **Hardcoded Canned Templates or Domain/Benchmark Spoofing**: Emitting static canned templates or domain-specific bypass branches instead of genuine data-driven synthesis.
-4. **Static Word-Blacklist Pseudo-Gates**: Hardcoded keyword blacklists masquerading as semantic quality verification.
-Workers who discover a spec violates Gate A / Pillar 6 MUST halt or escalate via `[DESIGN ADDENDUM]` rather than implementing the heuristic verbatim.
+Anti-Heuristic & Altitude Framing Quality Gate (Pillar 6 Overrides Pillar 3 Literal Fidelity):
+1. **Anti-Heuristic Gate**: Reject (`CRIT-HEURISTIC-HANDWAVE` for unrequested heuristics; `CRIT-HEURISTIC-SPEC` when a task prompt, design spec, or addendum itself prescribed a heuristic) any strand diff that relies on:
+   - **Arbitrary "Sufficiency" Concepts & Magic Thresholds**: Magic count, score, or hop cutoffs (`count >= N`, `score > X`, `hasSufficient...`) used as a proxy for structural or semantic completeness.
+   - **Word / Substring / Prefix Matching as Control-Flow Decision Logic**: Using `contains`, `startsWith`, regex keyword bags, or static keyword lists to classify intent, infer state, or route execution where structural AST/type/schema/state-machine/model evaluation belongs.
+   - **Hardcoded Canned Templates or Domain/Benchmark Spoofing**: Emitting static canned templates or domain-specific bypass branches instead of genuine data-driven synthesis.
+   - **Static Word-Blacklist Pseudo-Gates**: Hardcoded keyword blacklists masquerading as semantic quality verification.
+2. **Altitude Framing Check ([`altitude-check`](../altitude-check/SKILL.md) Checkpoint 3)**: Actively inspect both code-level and design-level diffs against `CRIT-WRONG-ALTITUDE`, verifying Gate B `Altitude Framing` disclosure and any Phase 0 [`frame-problem`](../frame-problem/SKILL.md) Break-It Test Recipe:
+   - **`CRIT-NARROW-BANDAID`**: Reject tunnel-vision symptom patches at one call-site/flag when sibling callers or a shared lifecycle invariant remain broken.
+   - **`CRIT-CONVOLUTED-BLOAT`**: Reject speculative premature abstractions, registries, or wrappers serving hypothetical future callers rather than verified present callers.
+Workers who discover a spec violates Gate A / Pillar 6 / `altitude-check` MUST halt or escalate via `[DESIGN ADDENDUM]` rather than implementing a heuristic or wrong-altitude patch verbatim.
 </CRITICAL>
 
 #### Contract Immutability & Anti-Drift Invariant

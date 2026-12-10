@@ -36,12 +36,13 @@ flowchart TD
     subgraph Layer3["Layer 3: Garden (Methodology, Ceremonies & Swarms)"]
         direction TB
         GardenSkill["garden (Master Entrypoint)"]
+        P0["frame-problem (Phase 0 Premise Audit & Alignment)"]
         P1["choose-personas (Team & Models)"]
         P2["launch-workers (Prompt-Based Session Bootstrapping)"]
-        P3["dialectical-pump (Research ➔ Design ➔ Audit)"]
+        P3["dialectical-pump (Research ➔ Design ➔ Audit + Gate A altitude-check)"]
         P4["plan-implementation (Locks & Strands)"]
-        P5["orchestrate-swarm (Dispatch & Weave)"]
-        GardenSkill --> P1 --> P2 --> P3 --> P4 --> P5
+        P5["orchestrate-swarm (Dispatch, Gate B/C altitude-check & Weave)"]
+        GardenSkill --> P0 --> P1 --> P2 --> P3 --> P4 --> P5
     end
 
     subgraph Layer2["Layer 2: Vine (Workstream Integrator)"]
@@ -63,13 +64,15 @@ flowchart TD
 
 ---
 
-## The 5 Core Skills (+ Master Entrypoint)
+## The 7 Core Skills (+ Master Entrypoint)
 
 Garden is organized into a clean, batteries-included catalog of self-explanatory skills:
 
 | Skill | Role | Description |
 | :--- | :--- | :--- |
 | **[`garden`](skills/garden/SKILL.md)** | **Master Entrypoint** | The sovereign ceremony director. Guides orchestrator and operator step-by-step across all phases from initial task to woven code. |
+| **[`frame-problem`](skills/frame-problem/SKILL.md)** | **Phase 0 Premise Audit** | Silent multi-source codebase/git/seed evidence pass, `A0, A–D` plain-English walkthrough, Q1 `A0` alignment, and Problem Frame Packet lock before planning or swarming. |
+| **[`altitude-check`](skills/altitude-check/SKILL.md)** | **3-Checkpoint Framing Gate** | Macro-invariant vs. micro-mechanism equilibrium gate enforcing Checkpoints 1–3 across Phase 0, Gate A, Gate B, and Gate C (`CRIT-NARROW-BANDAID` / `CRIT-CONVOLUTED-BLOAT`). |
 | **[`choose-personas`](skills/choose-personas/SKILL.md)** | **Team Calibration** | Formulates a balanced triad of specialized personas (e.g. Architect, Auditor, DevEx Lead) with explicitly recommended **coding harnesses** and **model tiers**, confirmed interactively with the operator. |
 | **[`launch-workers`](skills/launch-workers/SKILL.md)** | **Session Bootstrapping** | Generates self-contained, 10-backtick raw markdown prompt cards for pasting into separate terminal sessions (Claude Code, OpenCode, Antigravity, Pi). Configures environment variables, registers identities via `rhizo open`, and arms single-shot listeners. |
 | **[`dialectical-pump`](skills/dialectical-pump/SKILL.md)** | **Empirical Deliberation** | Drives multi-perspective thesis/antithesis/synthesis debates. Strictly prohibits theatrical roleplay: every turn requires tool execution (reading files, running tests, checking ASTs). Produces `understanding.md`, `design.md`, and `audit_report.md`. |
@@ -108,7 +111,7 @@ npx skills add -g axiomantic/garden
 
 *(Each skill automatically self-bootstraps its native CLI binary if it is not already installed on your system).*
 
-To install only Garden (includes the 6 Garden skills):
+To install only Garden (includes the 8 Garden skills):
 ```bash
 npx skills add -g axiomantic/garden
 ```
@@ -168,9 +171,11 @@ In your primary AI coding assistant (Antigravity, Claude Code, OpenCode):
 User: "garden: Implement high-throughput batch claim leases with Redis pipeline support"
 ```
 
-### 2. Project Intake & Calibration (Phase 0)
+### 2. Phase 0 Premise Audit (`frame-problem`) & Project Intake Calibration
 
-Garden utilizes the **Active Swarm Fast-Path (First-Look Invariant)**:
+Before swarming or planning non-trivial work, Garden runs **[`frame-problem`](skills/frame-problem/SKILL.md)** (and [`altitude-check`](skills/altitude-check/SKILL.md) Checkpoint 1) to verify premises against `HEAD`, present the plain-English `A0, A–D` walkthrough, confirm `A0` disposition one question at a time, and lock a Problem Frame Packet (bypassed only for pure doc/cosmetic 1-line edits).
+
+Garden also utilizes the **Active Swarm Fast-Path (First-Look Invariant)**:
 - **Existing Cluster Online**: Before asking intake questions, Garden runs `rhizo who --all --json`. If active, healthy standing top-level/`tmux` workers already exist on the cluster (`prompts` / `tmux` mode), Garden skips setup questions and prompt cards, automatically attaching to the active standing workers to proceed straight to task planning or execution! (In `subagents` mode, completed task subagents are NEVER recycled across tasks — Garden always spawns a fresh subagent per task and per Key 3 audit.)
 - **Cold Start (Zero Active Workers)**: If no workers are online, the Orchestrator auto-detects the active coding harness (`ANTIGRAVITY_APP_DIR`, `CLAUDE_CODE`, `OPENCODE_SESSION_ID`, `CODEX_SESSION_ID`, `PI_SESSION_ID`) and conducts a **single-question intake interview**:
   1. **Execution Mode & Swarm Shape in <Detected Harness>**: Multi-Agent Swarm (Balanced Triad or Focused Duo in the detected harness) vs Single-Agent Inline.

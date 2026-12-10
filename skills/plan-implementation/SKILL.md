@@ -1,6 +1,6 @@
 ---
 name: plan-implementation
-description: "Generates the ceremonial master implementation plan from a ratified design document. Maps exact task distributions across swarm personas, concurrency and distributed locking schedules using Rhizo monotonic fencing tokens, and workspace virtualization using Vine strands. Establishes dynamic progress tracking via markdown task checklists, synchronization with native coding harness To-Do tools, and the Emergent Design Addendum Protocol. Triggers: 'plan implementation', 'create implementation plan', 'schedule swarm work', 'build execution plan'."
+description: "Generates the ceremonial master implementation plan from a ratified design document and locked Phase 0 frame-problem Problem Frame Packet. Maps exact task distributions across swarm personas, binds altitude-check Checkpoints 1–3 (CRIT-NARROW-BANDAID / CRIT-CONVOLUTED-BLOAT), concurrency and distributed locking schedules using Rhizo monotonic fencing tokens, and workspace virtualization using Vine strands. Establishes dynamic progress tracking via markdown task checklists, synchronization with native coding harness To-Do tools, and the Emergent Design Addendum Protocol. Triggers: 'plan implementation', 'create implementation plan', 'schedule swarm work', 'build execution plan'."
 ---
 
 # `plan-implementation`: Ceremonial Implementation Planning & Locking Schedules
@@ -24,7 +24,9 @@ The Orchestrator authors `implementation_plan.md` adhering to four core invarian
 5. **Auditor Merge-Clerk Decoupling & Inverted Effort Gradient**: The independent Adversarial Auditor ONLY inspects and ratifies Key 3 (`vine audit inspect` + `vine audit approve/reject`). Rejection is the fast path for any defect (`vine audit reject`); approval requires `--evidence "..."` citing changed files, call-sites, and negative controls. Using `--force` on audit approvals is strictly prohibited. The Auditor NEVER runs `vine weave`, NEVER edits `ROADMAP.md`, and NEVER resolves `CHANGELOG.md` merge conflicts on behalf of workers. Weaving is strictly the Lead Orchestrator's role.
 6. **Zero Silent Architectural Drift**: If an implementer encounters an unforeseen constraint during coding, it cannot unilaterally alter the architecture. It must submit a formal design addendum.
 7. **Closed-Circuit Two-Point Diff & Holistic Integration**: Every task specification must declare both the **Provider** (new capability) and the active **Consumer Call-Site** (runtime entrypoint, router, UI canvas, or CLI loop). Modules tested only by isolated unit tests are strictly prohibited as incomplete shelfware. The implementation must holistically integrate with real application state and live events (no toys, stubs, mocks, or hollow approximations). Any code intended to be replaced must be explicitly scheduled for **immediate deletion** in the same strand—never kept as a vestigial fallback or commented-out logic.
-8. **Gate A: Anti-Heuristic Task-Spec & Addendum Gate (`CRIT-HEURISTIC-SPEC`)**: Every task specification and emergent design addendum in `implementation_plan.md` must specify structural AST/type/schema/state-machine/model invariants rather than arbitrary "sufficiency" concepts, magic count/score/hop thresholds, word/substring/prefix matching to decide control flow, hardcoded canned templates, or static word-blacklist pseudo-gates. Workers must disclose every new decision/transition mechanism in their Claim Bundle (Gate B), and Pillar 6 overrides Literal Fidelity at Key 3 if any spec prescribes a heuristic (Gate C).
+8. **Gate A: Anti-Heuristic & Altitude Framing Task-Spec Gate (`CRIT-HEURISTIC-SPEC` & `CRIT-WRONG-ALTITUDE`)**: Every task specification and emergent design addendum in `implementation_plan.md` must:
+   - Specify structural AST/type/schema/state-machine/model invariants rather than arbitrary "sufficiency" concepts, magic count/score/hop thresholds, word/substring/prefix matching to decide control flow, hardcoded canned templates, or static word-blacklist pseudo-gates (`CRIT-HEURISTIC-SPEC`).
+   - Bind the locked Phase 0 [`frame-problem`](../frame-problem/SKILL.md) Problem Frame Packet (target seam, failure matrix, 4-trap guards, and Break-It Verification Target) and satisfy [`altitude-check`](../altitude-check/SKILL.md) Checkpoints 1–3: Checkpoint 1 seam locked before planning, Checkpoint 2 (`Gate A`) rejecting narrow single-caller bandaids (`CRIT-NARROW-BANDAID`) or speculative premature bloat (`CRIT-CONVOLUTED-BLOAT`), and Checkpoint 3 requiring `Altitude Framing` disclosure in worker Claim Bundles (`Gate B`) and Key 3 audit verification alongside Pillar 6 (`Gate C`).
 
 ---
 
@@ -110,6 +112,7 @@ For all parallel development tracks:
   - *Consumer / Call-Site*: Wire into `src/parser.nim` parse loop and `src/eval.nim`
   - *Replacement Deletion*: Delete deprecated ad-hoc string tuples in `src/legacy_types.nim`
   - *Decision / Transition Invariant*: Structural AST/state-machine transitions only (no arbitrary count cutoffs or word/substring matching; disclose in Claim Bundle Section 2.5)
+  - *Altitude Framing & Break-It Target*: <Target seam / sibling paths covered per Problem Frame Packet; disclose in Claim Bundle Section 2.6 (`altitude-check` Checkpoints 1–3) and verify Break-It Test Recipe>
   - *Holistic Verification*: Real AST nodes evaluate in full parser pipeline (no dummy mocks)
   - *Weave*: `garden trellis check --own "src/types.nim,src/parser.nim,tests/test_core.nim" && vine submit && vine audit inspect task-core-ds && vine audit approve && vine weave && rhizo unlock file:src/types.nim`
 
@@ -150,7 +153,7 @@ If a worker discovers that an assumption in `design.md` is flawed or impossible 
    - *Proposed Deviation*: Exact technical changes.
    - *Tradeoff Analysis*: Performance, ergonomics, backwards compatibility.
 3. Submit notification to Orchestrator via `rhizo send --to orchestrator --subject "Design Addendum: <topic>"`.
-4. Orchestrator reviews the addendum against **Gate A (Anti-Heuristic Spec Gate)** (`CRIT-HEURISTIC-SPEC`), ratifies if clean, updates `design.md`, updates `implementation_plan.md`, and replies with approval before implementation resumes.
+4. Orchestrator reviews the addendum against **Gate A (Anti-Heuristic & Altitude Spec Gate)** (`CRIT-HEURISTIC-SPEC` and `CRIT-WRONG-ALTITUDE`: `CRIT-NARROW-BANDAID` | `CRIT-CONVOLUTED-BLOAT`), ratifies if clean, updates `design.md`, updates `implementation_plan.md`, and replies with approval before implementation resumes.
 ```
 
 ---
@@ -161,4 +164,5 @@ Before handing off to [`orchestrate-swarm`](../orchestrate-swarm/SKILL.md):
 1. Assert that every task names a concrete persona owner.
 2. Assert that all shared files have fencing locks scheduled.
 3. Assert that all tasks requiring branch isolation specify `vine new`, `vine submit`, and `vine audit approve`.
-4. Save file to `implementation_plan.md` in the project root.
+4. Assert alignment with any locked Phase 0 [`frame-problem`](../frame-problem/SKILL.md) Problem Frame Packet and [`altitude-check`](../altitude-check/SKILL.md) Checkpoints 1–3 (Gate A cleared with zero `CRIT-NARROW-BANDAID` or `CRIT-CONVOLUTED-BLOAT` specs, and Break-It Verification Targets assigned).
+5. Save file to `implementation_plan.md` in the project root.
