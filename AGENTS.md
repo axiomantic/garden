@@ -309,7 +309,8 @@ vine gate -- <custom-test-command>
 ```
 *Never bypass this gate. `git merge-tree` only verifies text mergeability, not compilation or semantic correctness.*
 * **Changelog Validation**: If a changelog file exists in the repository, `vine gate` verifies that it is modified under the `## [Unreleased]` section. Update it via `vine changelog "Description of changes"` or use `vine changelog --ensure-unreleased` to scaffold the section. For non-user-facing or test-only tasks, pass `--allow-no-changelog`.
-* **Contract Skeleton Mode**: For pre-plan contract skeleton strands (`strand/task-<slug>-skeleton`), pass `--skeleton` to `vine gate` or `vine submit`. Allows interface stubs without consumers and permits `UNIMPLEMENTED_CONTRACT` in tests while enforcing compilation.
+* **Contract Skeleton Mode (`--skeleton`)**: For pre-plan contract skeleton strands (`strand/task-<slug>-skeleton` on `--parent epic/<slug>`), pass `--skeleton` to `vine gate` or `vine submit`. Exempts interface skeletons from Two-Point Diff checks and enforces **Two-Phase Red-Before-Green**: Phase 1 build/compile (`--build-command` or `[contracts].build_command`) must exit `0`, and Phase 2 test execution must exit non-zero with `UNIMPLEMENTED_CONTRACT` present and zero passing (`[OK]`/`PASSED`) or skipped (`SKIPPED`) cases (`ExitGateRedMirage = 12` otherwise). Passing `--skeleton` automatically records SHA-256 seals of `--seal` / `[contracts].sealed_paths` and added contract/test files in Redis for the parent epic.
+* **Disjoint Path Ownership (`--own`) & Contract Sealing (`--seal`)**: Child strands may declare disjoint write-sets via `--own <pattern>` (or `vine.toml` `[ownership]`) and immutable contract files via `--seal <pattern>` (or `[contracts].sealed_paths`). Sibling write-set overlaps on the same `--parent` are rejected at `vine new`, out-of-scope modifications/renames/symlink escapes fail `vine gate` with `ExitGateOwnershipViolation = 9` (changelogs exempted), sealed-file edits fail with `ExitGateContractTampered = 8`, and upstream parent seal amendments fail with `ExitGateStaleContract = 10` until `vine sync` refreshes `intended_merge_base`. Missing `epic/*` `--parent` branches are auto-created from `primary_branch`.
 
 #### Key 3: Pre-Weave Adversarial Code Audit Pump
 Execute the Six-Pillar adversarial code audit under the presumption of guilt (rubric printed automatically by `vine audit inspect`):
@@ -324,7 +325,7 @@ Remediate findings through the **Delta Re-Pump Loop** until 0 defects remain.
 * **Strict Ticket Verification**: When an audit ticket is set, `--ticket <hex>` is strictly required on `vine audit approve` and cannot be bypassed with `--force`.
 * **Evidence-Bound Approval**: `vine audit approve` strictly requires `--evidence "<text>"` (>= 20 characters citing at least one actual changed file from the diff, e.g. `vine audit approve <task_id> --auditor <name> --ticket <hex> --evidence "Verified <file>:<symbol> and test <test_file>"`). Generic rubber-stamps without specific file citations are rejected (`ExitGateAuditViolation = 6`). The Auditor only ratifies Key 3; the Lead Orchestrator executes `vine weave` (the Auditor is NEVER a merge clerk).
 
-#### Step 3: Weave into Canonical Trunk
+#### Step 3: Weave into Canonical Trunk (or Epic Parent)
 Once Key 1, Key 2, and Key 3 pass 100% green:
 ```bash
 cd "$CANONICAL_REPO"
@@ -333,6 +334,7 @@ git fetch "$STRAND_DIR" <branch>:<branch>
 # Fast-forward merge
 git merge --ff-only <branch>
 ```
+* **In-Place Epic Weaving & Epic-to-Main Integration Gate**: When weaving a child strand into an `epic/*` `--base` branch that is not checked out in canonical trunk, `vine weave` fast-forwards `refs/heads/epic/*` in-place while leaving canonical trunk untouched on `main` and marks the epic `needs_full_gate`. Weaving `epic/*` into `main`/`master` enforces the **Epic-to-Main Integration Gate** (`ExitGateEpicIntegration = 13`): all child strands on that epic must be `WOVEN`, zero `UNIMPLEMENTED_CONTRACT` markers may remain, scoped `--test-command`/`--allow-no-tests` overrides are ignored, and the full repository test suite must pass in isolation before fast-forwarding trunk.
 * **Post-Push CI Verification (Loose Guideline)**: After weaving and pushing (`git push`) when remote CI is running, if your coding harness supports timers/scheduling (e.g. `schedule`), set a periodic timer to check CI status (`gh run list`) — defaulting to every **5 minutes** for a maximum of **12 checks (1 hour total)**, cancelling early once CI completes.
 
 #### Step 4: Prune & Cleanup
@@ -548,6 +550,9 @@ Agents and human engineers operating in this repository must consult the dedicat
 | **Dialectical Pump Protocol** | [`docs/dialectical_pump_protocol.md`](docs/dialectical_pump_protocol.md) | Grounded multi-perspective debate, Stage 1-3 deliverables, and the Addendum Protocol. |
 | **CLI Reference Manual** | [`docs/cli_reference.md`](docs/cli_reference.md) | Complete catalog of Garden commands (`init`, `prompts`, `launch`, `status`, `teardown`). |
 | **Configuration Architecture** | [`docs/configuration.md`](docs/configuration.md) | Project-level configuration, strand options, and test runner configurations. |
+
+
+
 
 
 

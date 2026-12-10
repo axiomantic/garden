@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.37] - 2026-12-10
+
 ### Added
 - **Polyglot Contract-First Trellis Capability Discovery & Verification (`src/trellis.nim`, `garden trellis`, `tests/test_trellis.nim`)**:
   - Added `src/trellis.nim` exporting `ContractCapabilities`, `toJson`, `discoverContractCapabilities`, `initTrellisVineConfig`, `formatTrellisGuidanceSection`, `resolveGardenContractFirst`, `resolveVineExe`, `PlainJsBuildCmd`, and `doTrellis` supporting `garden trellis discover`, `garden trellis init`, `garden trellis check`, and `garden trellis status` (with `--dir`, `--force`, `--task`, `--base`, `--seal`, `--own`, `--skeleton`, `--json`, `--help`, and strict unknown-flag exit `2`).
@@ -18,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Contract-First Trellis Default Mode Across Ceremonies, Prompts, Guides & Skills (`src/garden.nim`, `src/germinate.nim`, `src/guide.nim`, `AGENTS.md`, `skills/*/SKILL.md`, `SKILL.md`, `docs/cli_reference.md`, `tests/test_garden.nim`)**:
   - Enabled Contract-First Trellis by default (`contract_first = true`, opt-out via `--no-trellis` or `[swarm] contract_first = false` for trivial single-file tweaks) across `garden init`, `garden germinate <dispatch|prompt|inline|status>`, `garden prompts`, `garden launch`, and `garden status`.
   - Bumped `GuideVersion` from `v2.7` to `v2.8`, synced `AGENTS.md` via `garden guide install AGENTS.md`, and updated `skills/garden/SKILL.md` (with byte-identical root `SKILL.md`), `skills/dialectical-pump/SKILL.md`, `skills/plan-implementation/SKILL.md`, `skills/orchestrate-swarm/SKILL.md`, and `docs/cli_reference.md` to mandate Stage 1.5 capability discovery, Stage 3.5 Contract Skeleton Strands on `epic/<slug>` (`vine submit --skeleton --seal`), disjoint `--own` ownership globs, and Contract Immutability.
+- **Release Alignment & Guide Sync (`AGENTS.md`, `garden.nimble`, `package.json`, `package-lock.json`, `src/garden.nim`, `tests/test_garden.nim`)**:
+  - Synced cross-installed guide blocks in `AGENTS.md` (`VINE GUIDE [v1.8]` updated; `RHIZO GUIDE [v2.0]` and `GARDEN GUIDE [v2.8]` verified).
+  - Bumped release version to `0.2.37` across `garden.nimble`, `package.json`, `package-lock.json`, `src/garden.nim`, and `tests/test_garden.nim`.
 
 ## [0.2.36] - 2026-12-03
 
