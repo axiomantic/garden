@@ -1757,6 +1757,32 @@ proc parseJsonOrRaw(raw: string): JsonNode =
       discard
   return %trimmed
 
+proc resolveVineExe*(): string =
+  ## Resolves the host `vine` binary from PATH, preferring native/global installs
+  ## over local `node_modules/.bin/vine` npm shims that may wrap older releases
+  ## when Garden or its tests run inside `npm test`.
+  let exts = when defined(windows): @[".exe", ".cmd", ".bat"] else: @[""]
+  let rawPath = getEnv("PATH", "")
+  for dir in rawPath.split(PathSep):
+    let cleanDir = dir.strip()
+    if cleanDir.len == 0:
+      continue
+    let normDir = cleanDir.replace('\\', '/')
+    if normDir.endsWith("/node_modules/.bin") or normDir.contains("/node_modules/"):
+      continue
+    for ext in exts:
+      let cand = cleanDir / ("vine" & ext)
+      if fileExists(cand):
+        when defined(posix):
+          try:
+            if fpUserExec in getFilePermissions(cand) or fpGroupExec in getFilePermissions(cand) or fpOthersExec in getFilePermissions(cand):
+              return cand
+          except CatchableError:
+            discard
+        else:
+          return cand
+  return findExe("vine")
+
 proc doTrellisCheck(
   dirArg: string,
   taskId: string,
@@ -1768,8 +1794,9 @@ proc doTrellisCheck(
 ): int =
   let targetDir = if dirArg.len > 0: canonicalizePath(dirArg) else: findProjectRoot()
   let caps = discoverContractCapabilities(targetDir)
+  let vineBin = resolveVineExe()
 
-  if findExe("vine").len == 0:
+  if vineBin.len == 0:
     let errMsg = "BLOCKER: MISSING_DEPENDENCY: 'vine' executable not found on PATH."
     if jsonOutput:
       echo pretty(%*{
@@ -1784,7 +1811,7 @@ proc doTrellisCheck(
       stderr.writeLine("[garden trellis check] Error: " & errMsg)
     return 1
 
-  var gateArgs: seq[string] = @["vine", "gate"]
+  var gateArgs: seq[string] = @[quoteShell(vineBin), "gate"]
   if taskId.len > 0:
     gateArgs.add("--task")
     gateArgs.add(quoteShell(taskId))
@@ -1807,7 +1834,7 @@ proc doTrellisCheck(
   let gateJson = parseJsonOrRaw(gateOut)
 
   let repoRoot = resolveRepoRootForCollisions(targetDir)
-  let colCmd = "vine collisions --repo " & quoteShell(repoRoot) & " --json"
+  let colCmd = quoteShell(vineBin) & " collisions --repo " & quoteShell(repoRoot) & " --json"
   let (colOut, colCode) = execCmdEx(colCmd)
   let colJson = parseJsonOrRaw(colOut)
 
@@ -1875,8 +1902,9 @@ proc doTrellisStatus(dirArg: string, jsonOutput: bool): int =
   let repoRoot = resolveRepoRootForCollisions(targetDir)
 
   var vineStrands: JsonNode = newJNull()
-  if findExe("vine").len > 0:
-    let (vOut, vCode) = execCmdEx("vine list --repo " & quoteShell(repoRoot) & " --json")
+  let vineBin = resolveVineExe()
+  if vineBin.len > 0:
+    let (vOut, vCode) = execCmdEx(quoteShell(vineBin) & " list --repo " & quoteShell(repoRoot) & " --json")
     if vCode == 0:
       let parsed = parseJsonOrRaw(vOut)
       if parsed.kind in {JObject, JArray}:

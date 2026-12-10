@@ -489,7 +489,8 @@ suite "Contract-First Trellis Default Mode & --no-trellis Negative Controls":
 
 suite "Trellis End-to-End Vine Integration Suite":
   test "garden trellis check & status catch Red Mirage (exit 12), sibling --own collisions (exit 9), and pass valid skeleton":
-    if findExe("vine").len == 0:
+    let vineBin = resolveVineExe()
+    if vineBin.len == 0:
       skip()
     else:
       let rootTmp = makeTempRepoDir("vine_e2e")
@@ -541,7 +542,7 @@ suite "Trellis End-to-End Vine Integration Suite":
 
         # Spawn Skeleton Strand via vine new off epic/demo
         let skelTaskId = "task-trellis-skel-" & $getCurrentProcessId()
-        let newCmd = cleanEnvPrefixCmd() & "vine new " & skelTaskId & " --repo " & quoteShell(repo) &
+        let newCmd = cleanEnvPrefixCmd() & quoteShell(vineBin) & " new " & skelTaskId & " --repo " & quoteShell(repo) &
                      " --parent epic/demo --own " & quoteShell("src/contracts.py,tests/test_contract_api.py,CHANGELOG.md")
         let (vNewOut, vNewCode) = execCmdEx(newCmd)
         check vNewCode == 0
@@ -593,7 +594,7 @@ class ContractTest(unittest.TestCase):
         check jOkSkel["clean"].getBool() == true
         check jOkSkel["has_collisions"].getBool() == false
 
-        let subCmd = cleanEnvPrefixCmd() & "vine submit " & skelTaskId & " --dir " & quoteShell(skelDir) &
+        let subCmd = cleanEnvPrefixCmd() & quoteShell(vineBin) & " submit " & skelTaskId & " --dir " & quoteShell(skelDir) &
                      " --base epic/demo --author garden-trellis-tester --no-notify --skeleton --seal " & quoteShell("src/contracts.py") & " --json"
         let (subOut, subCode) = execCmdEx(subCmd)
         check subCode == 0
@@ -611,13 +612,13 @@ class ContractTest(unittest.TestCase):
         # Case 4 (Negative Control): Sibling --own collision between two active strands on main -> Exit 9 Ownership Violation
         let sibA = "task-trellis-sib-a-" & $getCurrentProcessId()
         let sibB = "task-trellis-sib-b-" & $getCurrentProcessId()
-        let (newAOut, newACode) = execCmdEx(cleanEnvPrefixCmd() & "vine new " & sibA & " --repo " & quoteShell(repo) & " --parent main --own " & quoteShell("src/contracts.py"))
+        let (newAOut, newACode) = execCmdEx(cleanEnvPrefixCmd() & quoteShell(vineBin) & " new " & sibA & " --repo " & quoteShell(repo) & " --parent main --own " & quoteShell("src/contracts.py"))
         check newACode == 0
         let dirA = parseJson(newAOut)["strand_path"].getStr()
         commitTestFile(dirA, "src/contracts.py", "def verify_token(tok: str) -> bool:\n    return tok == 'ok'\n", "sib A edit")
         commitTestFile(dirA, "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n- sib A\n", "sib A changelog")
 
-        let (newBOut, newBCode) = execCmdEx(cleanEnvPrefixCmd() & "vine new " & sibB & " --repo " & quoteShell(repo) & " --parent main --own " & quoteShell("src/consumer.py"))
+        let (newBOut, newBCode) = execCmdEx(cleanEnvPrefixCmd() & quoteShell(vineBin) & " new " & sibB & " --repo " & quoteShell(repo) & " --parent main --own " & quoteShell("src/consumer.py"))
         check newBCode == 0
         let dirB = parseJson(newBOut)["strand_path"].getStr()
         commitTestFile(dirB, "src/consumer.py", "from contracts import verify_token\n\ndef handle(tok: str) -> bool:\n    return bool(verify_token(tok))\n", "sib B edit")
