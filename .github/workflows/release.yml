@@ -121,45 +121,9 @@ jobs:
             dist/garden-darwin-arm64.tar.gz
             dist/garden-darwin-amd64.tar.gz
 
-  build-windows:
-    name: Build & Verify Windows Package
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Nim compiler
-        uses: jiro4989/setup-nim-action@v2
-        with:
-          nim-version: '2.2.12'
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Compile native Windows binary
-        shell: powershell
-        run: |
-          New-Item -ItemType Directory -Force -Path dist\windows-amd64
-          nim c -d:release --opt:speed -o:dist\windows-amd64\garden.exe src\garden.nim
-          Compress-Archive -Path dist\windows-amd64\* -DestinationPath dist\garden-windows-amd64.zip -Force
-
-      - name: Verify Windows zip package in clean environment
-        shell: powershell
-        run: |
-          Expand-Archive -Path "dist/garden-windows-amd64.zip" -DestinationPath "C:\clean-garden-test" -Force
-          $verOutput = & "C:\clean-garden-test\garden.exe" --version
-          Write-Host "Version: $verOutput"
-          if (-not ($verOutput -match "garden")) {
-            throw "garden.exe --version failed verification"
-          }
-
-      - name: Upload Windows artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: windows-assets
-          path: |
-            dist/garden-windows-amd64.zip
-
   publish-release:
     name: Publish GitHub Release
-    needs: [build-linux, build-macos, build-windows]
+    needs: [build-linux, build-macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -271,12 +235,6 @@ jobs:
           mkdir -p /tmp/macx64
           tar -xzf release-assets/${PKG_NAME}-darwin-amd64.tar.gz -C /tmp/macx64
           cp /tmp/macx64/${PKG_NAME} bin/binaries/${PKG_NAME}-darwin-x64
-
-          # Extract Windows x64
-          mkdir -p /tmp/win
-          unzip -o release-assets/${PKG_NAME}-windows-amd64.zip -d /tmp/win || true
-          cp /tmp/win/${PKG_NAME}.exe bin/binaries/${PKG_NAME}-win32-x64.exe
-          test -f bin/binaries/${PKG_NAME}-win32-x64.exe
 
           chmod 755 bin/binaries/* bin/*.js
           echo "Assembled fat-package binaries in bin/binaries/:"

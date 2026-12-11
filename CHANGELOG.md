@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Triad Diagnostics (`garden doctor`, `src/doctor.nim`, `src/garden.nim`)**:
+  - Added read-only health diagnostics across Redis connectivity (`rhizo ping`), installed binary versions (`garden`, `rhizo`, `vine`, `rift`), `AGENTS.md` guide blocks and version parity, active/orphaned Vine strands (`vine list --json`), and active/stale Rhizo handles (`rhizo who --all --json`), plus safe `--fix` repairs (guide re-installs and `rhizo sweep`) and `--json` output.
+- **Cross-File Release Parity & Version Bump (`garden release`, `src/release.nim`, `src/garden.nim`)**:
+  - Added `garden release <version> [--check] [--allow-dirty] [--dir <path>] [--json]` normalizing `X.Y.Z` / `vX.Y.Z`, enforcing clean git working tree checks, dynamically discovering `*.nimble`, `package.json`, `package-lock.json`, `src/*.nim` package version constants (excluding `GuideVersion`), and `CHANGELOG.md`, and atomically bumping versions while promoting `## [Unreleased]` to `## [<version>] - YYYY-MM-DD` (UTC).
+- **Session Handoff Brief (`garden status --handoff`, `src/garden.nim`)**:
+  - Added `--handoff` (with `--project-dir` and `--json` support) to `doStatus` emitting a compact handoff brief with canonical root, orchestrator leader lease (`rhizo leader status`), active strands (`vine list --json`), open seeds (`.garden/seeds`), and discovered `/tmp/vine-<project>/*/` gate/audit report paths.
+
+### Changed
+- **Decoupled `ROADMAP.md` Auto-Mutation (`src/garden.nim`, `src/review.nim`, `skills/garden/SKILL.md`, `SKILL.md`)**:
+  - Removed automatic `ROADMAP.md` disk rewrites from `doPlant` (`garden plant`) and `sowReviewFindings` (`garden review --sow`); `garden roadmap --write` / `--sync` remains the explicit generator.
+- **Layer-Scoped `AGENTS.md` Guide & Ceremony Tiers (`src/guide.nim`, `AGENTS.md`, `skills/garden/SKILL.md`, `SKILL.md`)**:
+  - Bumped `GuideVersion*` from `v2.8` to `v2.9`, tightened `CanonicalGuideContent*` to Layer 3 invariants without duplicating Rhizo/Vine rules, and documented explicit Ceremony Tiers (`light`, `standard`, `epic/trellis`).
+- **CI/Release Platform Scope (`.github/workflows/ci.yml`, `.github/workflows/release.yml`, `README.md`)**:
+  - Removed `windows-latest` / `build-windows` jobs from CI and Release workflows and documented macOS/Linux CI-tested status in `README.md`.
+
+### Tests
+- Extended `tests/test_garden.nim` and updated `tests/test_review.nim` covering `garden doctor --json` (`--fix` and Redis failure negative control), `garden release` (`--check`, atomic fixture bump, dirty-tree rejection, invalid semver), decoupled `ROADMAP.md` on `garden plant` and `garden review --sow`, `garden status --handoff`, and Guide `v2.9` Ceremony Tiers.
+
 ## [0.2.39] - 2026-12-11
 
 ### Added

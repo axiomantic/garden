@@ -477,7 +477,7 @@ suite "Garden Two-Wave Review Ceremony Suite":
     check seed1.sunlight == "blazing"
     check seed1.tags == @[proj, "review", "fix"]
     check seed1.status == "SOWN"
-    check readFile(tmpDir / "ROADMAP.md").contains("Fix lease race condition")
+    check readFile(tmpDir / "ROADMAP.md") == "# Roadmap\n"
 
     # 2. Combined --audit + --sow includes sown_seeds inside the review plan
     let (cOut, cCode) = runGardenInProcess(@[

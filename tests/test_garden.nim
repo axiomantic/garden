@@ -97,61 +97,52 @@ suite "Garden Guide Management & Marker Suite":
     check ok == false
     check msg.contains("Malformed markers")
 
-  test "Guide v2.8 incorporates Contract-First Trellis as Default Mode and v2.7 coordination mandates":
-    check GuideVersion == "v2.8"
-    check CanonicalGuideContent.contains("<!-- BEGIN GARDEN GUIDE [v2.8] -->")
-    check CanonicalGuideContent.contains("Contract-First Trellis as Default Mode")
+  test "Guide v2.9 is layer-scoped with Ceremony Tiers and coordinates Garden skills cleanly":
+    check GuideVersion == "v2.9"
+    check CanonicalGuideContent.contains("<!-- BEGIN GARDEN GUIDE [v2.9] -->")
+    check CanonicalGuideContent.contains("Layer 3")
+    check CanonicalGuideContent.contains("RHIZO GUIDE")
+    check CanonicalGuideContent.contains("VINE GUIDE")
+    check CanonicalGuideContent.contains("Ceremony Tiers (`light` | `standard` | `epic/trellis`)")
+    check CanonicalGuideContent.contains("`light`")
+    check CanonicalGuideContent.contains("`standard`")
+    check CanonicalGuideContent.contains("`epic` / `trellis`")
     check CanonicalGuideContent.contains("garden trellis discover")
     check CanonicalGuideContent.contains("--no-trellis")
-    check CanonicalGuideContent.contains("vine submit --skeleton")
-    check CanonicalGuideContent.contains("Pre-Authorized Directives & Autonomous Dispatch")
-    check CanonicalGuideContent.contains("Mandatory `ask_question` Tool Discipline")
-    check CanonicalGuideContent.contains("Project-Scoped Fleet Mandate & Anti-Hijacking Invariant")
-    check CanonicalGuideContent.contains("Orchestrator Non-Implementation Invariant")
-    check CanonicalGuideContent.contains("Dumping numbered multiple-choice lists (1, 2, 3) or raw option text directly into the chat stream is STRICTLY PROHIBITED")
-    check CanonicalGuideContent.contains("Cross-project worker poaching is strictly prohibited")
-    check CanonicalGuideContent.contains("* **Capability-Aware Harness Execution & Worker Modes**:")
-    check CanonicalGuideContent.contains("Task-Scoped Drillable Subagents (`subagents`")
-    check CanonicalGuideContent.contains("fresh unique Rhizo identity")
+    check CanonicalGuideContent.contains("vine submit --skeleton --seal")
+    check CanonicalGuideContent.contains("Orchestrator Non-Implementation")
+    check CanonicalGuideContent.contains("ask_question")
+    check CanonicalGuideContent.contains("Fresh Subagent Per Task")
+    check CanonicalGuideContent.contains("rhizo close <name>")
     check not CanonicalGuideContent.contains("Drillable Persistent Subagents")
-    check CanonicalGuideContent.contains("Automated `tmux` Pane Factory (`tmux`")
     check not CanonicalGuideContent.contains("Sovereign Sessions & Subagent Prohibition")
-    check CanonicalGuideContent.contains("Three-Checkpoint Anti-Heuristic Quality Gate & Pillar 6 Mandate")
-    check CanonicalGuideContent.contains("Gate A")
-    check CanonicalGuideContent.contains("Gate B")
-    check CanonicalGuideContent.contains("Gate C")
-    check CanonicalGuideContent.contains("CRIT-HEURISTIC-SPEC")
-    check CanonicalGuideContent.contains("CRIT-HEURISTIC-HANDWAVE")
-    check CanonicalGuideContent.contains("Six-pillar adversarial audit")
     check not CanonicalGuideContent.contains("flight game")
     check not CanonicalGuideContent.contains("ExitGateDefeatDeviceViolation")
-    check CanonicalGuideContent.contains("Fresh Subagent Per Task Invariant (Zero Cross-Task Reuse — Context Hygiene)")
-    check CanonicalGuideContent.contains("NEVER reuse a subagent across different tasks or across different Key 3 strand audits")
-    check CanonicalGuideContent.contains("Use `send_message` ONLY for same-task follow-ups")
-    check CanonicalGuideContent.contains("rhizo close <name>")
-    check CanonicalGuideContent.contains("prior-task subagents must NEVER be recycled")
-    check CanonicalGuideContent.contains("Phase 0 Premise Audit & Design Alignment (`frame-problem` Skill)")
-    check CanonicalGuideContent.contains("Problem Frame Packet")
-    check CanonicalGuideContent.contains("Three-Checkpoint Altitude Framing Gate (`altitude-check` Skill)")
+    check not CanonicalGuideContent.contains("Never Hijack or Kill Another Session's Active Listener")
+    check not CanonicalGuideContent.contains("Unbootstrapped Session Identity Invariant")
+    check CanonicalGuideContent.contains("frame-problem")
+    check CanonicalGuideContent.contains("altitude-check")
+    check CanonicalGuideContent.contains("prune-changeset")
+    check CanonicalGuideContent.contains("orchestrate-swarm")
     check CanonicalGuideContent.contains("CRIT-WRONG-ALTITUDE")
     check CanonicalGuideContent.contains("CRIT-NARROW-BANDAID")
     check CanonicalGuideContent.contains("CRIT-CONVOLUTED-BLOAT")
-    check CanonicalGuideContent.contains("Altitude Framing")
-    check CanonicalGuideContent.contains("Pre-Submit Changeset Pruning & Sibling Idiom Gate (`prune-changeset` Skill)")
     check CanonicalGuideContent.contains("CRIT-INVENTED-PATTERN")
     check CanonicalGuideContent.contains("CRIT-UNNECESSARY-HUNK")
     check CanonicalGuideContent.contains("CRIT-SIDE-EFFECT-BLOAT")
     check CanonicalGuideContent.contains("CRIT-TEST-BLOAT")
     check CanonicalGuideContent.contains("CRIT-HYGIENE-DRIFT")
     check CanonicalGuideContent.contains("Audit-Resolution Guard")
+    check CanonicalGuideContent.contains("CRIT-HEURISTIC-SPEC")
+    check CanonicalGuideContent.contains("CRIT-HEURISTIC-HANDWAVE")
     check CanonicalGuideContent.contains("git add <file>")
-    check CanonicalGuideContent.contains("`frame-problem`, `altitude-check`, `orchestrate-swarm`, `prune-changeset`, `rhizo`, `vine`")
-    check CanonicalGuideContent.contains("* **Operator Status Update & `Logs:` Format**:")
+    check CanonicalGuideContent.contains("without auto-mutating `ROADMAP.md`")
+    check CanonicalGuideContent.contains("Operator Status Update & `Logs:` Format")
     check CanonicalGuideContent.contains("[@agent](conversation://<uuid>)")
     check CanonicalGuideContent.contains("[file:line](file:///")
     check readFile(getCurrentDir() / "AGENTS.md").replace("\r\n", "\n").contains(CanonicalGuideContent.strip().replace("\r\n", "\n"))
-    check readFile(getCurrentDir() / "AGENTS.md").contains("Fresh Subagent Per Task Invariant (Zero Cross-Task Reuse — Context Hygiene)")
-    check readFile(getCurrentDir() / "AGENTS.md").contains("Pre-Submit Changeset Pruning & Sibling Idiom Gate (`prune-changeset` Skill)")
+    check readFile(getCurrentDir() / "skills" / "garden" / "SKILL.md").contains("Ceremony Tiers (`light` | `standard` | `epic/trellis`)")
+    check readFile(getCurrentDir() / "SKILL.md") == readFile(getCurrentDir() / "skills" / "garden" / "SKILL.md")
 
 suite "Garden CLI Compilation & Telemetry Suite":
 
@@ -1013,7 +1004,7 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     check not hasHelpFlag(@["some", "--other"])
 
   test "garden binary handles --help on subcommands without executing them":
-    let subcmds = @["init", "plant", "roadmap", "germinate", "repurpose", "prompts", "launch", "review", "status", "trellis", "guide", "update"]
+    let subcmds = @["init", "plant", "roadmap", "germinate", "repurpose", "prompts", "launch", "review", "status", "doctor", "release", "trellis", "guide", "update"]
     for s in subcmds:
       let (outp, code) = runGardenInProcess(@[s, "--help"])
       check code == 0
@@ -1115,7 +1106,7 @@ suite "Strict Unknown Flag Rejection & Intuitive Synonyms Suite":
   test "Strict Unknown Flag Rejection (exit code 2) across all subcommands":
     let subcmds = @[
       "plant", "roadmap", "germinate", "repurpose", "prompts",
-      "launch", "review", "init", "status", "trellis", "teardown", "roster-guard",
+      "launch", "review", "init", "status", "doctor", "release", "trellis", "teardown", "roster-guard",
       "session", "guide", "update"
     ]
     for subcmd in subcmds:
@@ -1767,6 +1758,253 @@ suite "Garden frame-problem, altitude-check & prune-changeset Skills & Scrub Sui
       let words = lowerBody.split({' ', '\t', '\n', '\r', '`', '*', '_', '"', '\'', '(', ')', '[', ']', '{', '}', ',', '.', ':', ';', '/', '\\', '-', '|', '<', '>', '!', '?'})
       for tok in forbiddenExactTokens:
         check tok notin words
+
+suite "Garden Doctor, Release, Decoupled Roadmap & Handoff Suite":
+
+  test "garden plant does NOT auto-mutate ROADMAP.md while garden roadmap --write syncs explicitly":
+    let tmpDir = getTempDir() / ("garden_decoupled_roadmap_" & $getCurrentProcessId())
+    removeDir(tmpDir)
+    createDir(tmpDir)
+    defer: removeDir(tmpDir)
+
+    let origRoadmap = "# Custom Roadmap\n\nKeep intact on plant.\n"
+    writeFile(tmpDir / "ROADMAP.md", origRoadmap)
+
+    let (pOut, pCode) = runGardenInProcess(@["plant", "Decoupled Seed Feature", "--season", "v0.4.0", "--sunlight", "high", "--project-dir", tmpDir, "--json"])
+    check pCode == 0
+    let pj = parseJson(pOut.strip())
+    check pj["id"].getStr() == "decoupled-seed-feature"
+    check readFile(tmpDir / "ROADMAP.md") == origRoadmap
+
+    let (_, rCode) = runGardenInProcess(@["roadmap", "--write", "--project-dir", tmpDir])
+    check rCode == 0
+    let synced = readFile(tmpDir / "ROADMAP.md")
+    check synced.contains("Decoupled Seed Feature")
+    check synced.contains("v0.4.0")
+
+  test "garden status --handoff outputs compact brief and structured JSON":
+    let pidStr = $getCurrentProcessId()
+    let tmpDir = getTempDir() / ("garden_handoff_repo_" & pidStr)
+    let mockBin = getTempDir() / ("garden_handoff_bin_" & pidStr)
+    let repoName = "garden_handoff_repo_" & pidStr
+    let tmpVineBase = (if dirExists("/tmp"): "/tmp" else: getTempDir()) / ("vine-" & repoName)
+    removeDir(tmpDir)
+    removeDir(mockBin)
+    removeDir(tmpVineBase)
+    createDir(tmpDir)
+    createDir(mockBin)
+    createDir(tmpVineBase / "task-alpha")
+    defer:
+      removeDir(tmpDir)
+      removeDir(mockBin)
+      removeDir(tmpVineBase)
+
+    for cmd in [
+      "git -C " & quoteShell(tmpDir) & " init -q -b main",
+      "git -C " & quoteShell(tmpDir) & " config core.autocrlf false",
+      "git -C " & quoteShell(tmpDir) & " config user.email handoff@example.com",
+      "git -C " & quoteShell(tmpDir) & " config user.name HandoffTester"
+    ]:
+      let (_, rc) = execCmdEx(cmd)
+      check rc == 0
+
+    let (_, plCode) = runGardenInProcess(@["plant", "Open Handoff Task", "--season", "v0.4.0", "--sunlight", "high", "--project-dir", tmpDir, "--json"])
+    check plCode == 0
+    writeFile(tmpVineBase / "task-alpha" / "gate-latest.md", "# Gate\n")
+    writeFile(tmpVineBase / "task-alpha" / "audit-round-1.md", "# Audit\n")
+
+    writeFile(mockBin / "rhizo", "#!/bin/sh\nif [ \"$1\" = \"leader\" ] && [ \"$2\" = \"status\" ]; then\n  echo '{\"status\":\"active\",\"leader\":\"garden-lead\",\"ttl\":3600}'\n  exit 0\nfi\nexit 0\n")
+    writeFile(mockBin / "vine", "#!/bin/sh\nif [ \"$1\" = \"list\" ]; then\n  echo '{\"count\":1,\"strands\":[{\"task_id\":\"task-alpha\",\"lifecycle_state\":\"SUBMITTED\",\"strand_path\":\"/tmp/strand/alpha\"}]}'\n  exit 0\nfi\nexit 0\n")
+    setFilePermissions(mockBin / "rhizo", {fpUserRead, fpUserWrite, fpUserExec})
+    setFilePermissions(mockBin / "vine", {fpUserRead, fpUserWrite, fpUserExec})
+
+    let origPath = getEnv("PATH")
+    putEnv("PATH", mockBin & PathSep & origPath)
+    defer: putEnv("PATH", origPath)
+
+    let (hOut, hCode) = runGardenInProcess(@["status", "--handoff", "--project-dir", tmpDir])
+    check hCode == 0
+    check hOut.contains("# Session Handoff Brief: " & repoName)
+    check hOut.contains("@garden-lead")
+    check hOut.contains("task-alpha")
+    check hOut.contains("open-handoff-task")
+    check hOut.contains(tmpVineBase / "task-alpha" / "gate-latest.md")
+    check hOut.contains(tmpVineBase / "task-alpha" / "audit-round-1.md")
+
+    let (jOut, jCode) = runGardenInProcess(@["status", "--handoff", "--json", "--project-dir", tmpDir])
+    check jCode == 0
+    let j = parseJson(jOut.strip())
+    check j["project"].getStr() == repoName
+    check j["leader"]["leader"].getStr() == "garden-lead"
+    check j["active_strands"].len == 1
+    check j["active_strands"][0]["task_id"].getStr() == "task-alpha"
+    check j["open_seeds"].len == 1
+    check j["open_seeds"][0]["id"].getStr() == "open-handoff-task"
+    check j["reports"].len == 2
+
+  test "garden doctor --json checks health, supports --fix, and fails closed when Redis is unreachable":
+    let pidStr = $getCurrentProcessId()
+    let tmpRepo = getTempDir() / ("garden_doctor_repo_" & pidStr)
+    let mockBin = getTempDir() / ("garden_doctor_bin_" & pidStr)
+    let logFile = mockBin / "invocations.log"
+    removeDir(tmpRepo)
+    removeDir(mockBin)
+    createDir(tmpRepo)
+    createDir(mockBin)
+    defer:
+      removeDir(tmpRepo)
+      removeDir(mockBin)
+
+    writeFile(tmpRepo / "garden.toml", "[project]\nname = \"doc-proj\"\n")
+    writeFile(tmpRepo / "AGENTS.md", "# AGENTS.md\n\n<!-- BEGIN GARDEN GUIDE [v1.0] -->\nOld guide\n<!-- END GARDEN GUIDE -->\n\n<!-- BEGIN RHIZO GUIDE [v2.0] -->\nok\n<!-- END RHIZO GUIDE -->\n\n<!-- BEGIN VINE GUIDE [v1.8] -->\nok\n<!-- END VINE GUIDE -->\n")
+
+    writeFile(mockBin / "who.json", "[{\"agent\":\"active-w\",\"status\":\"ACTIVE\",\"listener\":\"LISTENING\"},{\"agent\":\"stale-w\",\"status\":\"STALE\",\"listener\":\"NO_LISTENER\"}]")
+    writeFile(mockBin / "ping.exit", "0")
+    writeFile(mockBin / "rhizo",
+      "#!/bin/sh\n" &
+      "echo \"rhizo $*\" >> " & quoteShell(logFile) & "\n" &
+      "if [ \"$1\" = \"--version\" ]; then echo \"rhizo 0.2.39\"; exit 0; fi\n" &
+      "if [ \"$1\" = \"ping\" ]; then\n" &
+      "  rc=$(cat " & quoteShell(mockBin / "ping.exit") & ")\n" &
+      "  if [ \"$rc\" = \"0\" ]; then echo \"PONG\"; exit 0; else echo \"ERR connection refused\"; exit 1; fi\n" &
+      "fi\n" &
+      "if [ \"$1\" = \"who\" ]; then cat " & quoteShell(mockBin / "who.json") & "; exit 0; fi\n" &
+      "if [ \"$1\" = \"sweep\" ]; then\n" &
+      "  echo '[{\"agent\":\"active-w\",\"status\":\"ACTIVE\",\"listener\":\"LISTENING\"}]' > " & quoteShell(mockBin / "who.json") & "\n" &
+      "  echo \"Swept 1 stale listener\"\n" &
+      "  exit 0\n" &
+      "fi\n" &
+      "if [ \"$1\" = \"guide\" ]; then echo \"[INSTALLED] Rhizo Guide\"; exit 0; fi\n" &
+      "exit 0\n"
+    )
+    writeFile(mockBin / "vine",
+      "#!/bin/sh\n" &
+      "if [ \"$1\" = \"--version\" ]; then echo \"vine 0.2.30\"; exit 0; fi\n" &
+      "if [ \"$1\" = \"list\" ]; then echo '{\"count\":0,\"strands\":[]}'; exit 0; fi\n" &
+      "if [ \"$1\" = \"guide\" ]; then echo \"[INSTALLED] Vine Guide\"; exit 0; fi\n" &
+      "exit 0\n"
+    )
+    writeFile(mockBin / "rift",
+      "#!/bin/sh\n" &
+      "if [ \"$1\" = \"--version\" ]; then exit 2; fi\n" &
+      "if [ \"$1\" = \"--help\" ]; then echo \"Usage: rift\"; exit 0; fi\n" &
+      "exit 0\n"
+    )
+    writeFile(mockBin / "garden",
+      "#!/bin/sh\n" &
+      "if [ \"$1\" = \"--version\" ]; then echo \"garden v0.2.39\"; exit 0; fi\n" &
+      "exit 0\n"
+    )
+    for b in ["rhizo", "vine", "rift", "garden"]:
+      setFilePermissions(mockBin / b, {fpUserRead, fpUserWrite, fpUserExec})
+
+    let origPath = getEnv("PATH")
+    putEnv("PATH", mockBin & PathSep & origPath)
+    defer: putEnv("PATH", origPath)
+
+    # 1. Read-only check detects outdated Garden Guide + stale Rhizo handle
+    let (dOut1, dCode1) = runGardenInProcess(@["doctor", "--dir", tmpRepo, "--json"])
+    check dCode1 == 1
+    let j1 = parseJson(dOut1.strip())
+    check j1["ok"].getBool() == false
+    check j1["checks"]["redis"]["status"].getStr() == "ok"
+    check j1["checks"]["binaries"]["status"].getStr() == "ok"
+    check j1["checks"]["binaries"]["tools"]["rift"]["installed"].getBool() == true
+    check j1["checks"]["guides"]["blocks"]["garden"]["status"].getStr() == "fail"
+    check j1["checks"]["rhizo_handles"]["status"].getStr() == "warn"
+    check j1["checks"]["rhizo_handles"]["stale"].getInt() == 1
+
+    # 2. --fix repairs guide block and runs rhizo sweep
+    let (dOut2, dCode2) = runGardenInProcess(@["doctor", "--fix", "--dir", tmpRepo, "--json"])
+    check dCode2 == 0
+    let j2 = parseJson(dOut2.strip())
+    check j2["ok"].getBool() == true
+    check j2["status"].getStr() == "ok"
+    check j2["checks"]["guides"]["blocks"]["garden"]["in_sync"].getBool() == true
+    check j2["checks"]["rhizo_handles"]["stale"].getInt() == 0
+    check j2["fixes"].len == 2
+    check readFile(logFile).contains("rhizo sweep")
+
+    # 3. Negative control: Redis unreachable fails doctor with exit code 1
+    writeFile(mockBin / "ping.exit", "1")
+    let (dOut3, dCode3) = runGardenInProcess(@["doctor", "--dir", tmpRepo, "--json"])
+    check dCode3 == 1
+    let j3 = parseJson(dOut3.strip())
+    check j3["ok"].getBool() == false
+    check j3["checks"]["redis"]["status"].getStr() == "fail"
+
+  test "garden release --check, atomic version bump, and dirty-tree rejection negative control":
+    let pidStr = $getCurrentProcessId()
+    let tmpRepo = getTempDir() / ("garden_release_fixture_" & pidStr)
+    removeDir(tmpRepo)
+    createDir(tmpRepo / "src")
+    defer: removeDir(tmpRepo)
+
+    writeFile(tmpRepo / "sample.nimble", "version       = \"0.1.0\"\nauthor = \"Test\"\n")
+    writeFile(tmpRepo / "package.json", "{\n  \"name\": \"sample\",\n  \"version\": \"0.1.0\",\n  \"dependencies\": {\n    \"dep\": \"^1.2.3\"\n  }\n}\n")
+    writeFile(tmpRepo / "package-lock.json", "{\n  \"name\": \"sample\",\n  \"version\": \"0.1.0\",\n  \"lockfileVersion\": 3,\n  \"packages\": {\n    \"\": {\n      \"name\": \"sample\",\n      \"version\": \"0.1.0\"\n    },\n    \"node_modules/dep\": {\n      \"version\": \"1.2.3\"\n    }\n  }\n}\n")
+    writeFile(tmpRepo / "src" / "sample.nim", "const\n  SampleVersion* = \"0.1.0\"\n")
+    writeFile(tmpRepo / "src" / "guide.nim", "const\n  GuideVersion* = \"v2.9\"\n")
+    writeFile(tmpRepo / "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n### Added\n- Added release command\n\n## [0.1.0] - 2026-10-01\n- Initial\n")
+
+    for cmd in [
+      "git -C " & quoteShell(tmpRepo) & " init -q -b main",
+      "git -C " & quoteShell(tmpRepo) & " config core.autocrlf false",
+      "git -C " & quoteShell(tmpRepo) & " config user.email rel@example.com",
+      "git -C " & quoteShell(tmpRepo) & " config user.name ReleaseTester",
+      "git -C " & quoteShell(tmpRepo) & " add .",
+      "git -C " & quoteShell(tmpRepo) & " commit -q -m init"
+    ]:
+      let (_, rc) = execCmdEx(cmd)
+      check rc == 0
+
+    # 1. --check on clean repo reports mismatch + unreleased entries without mutating
+    let (chkOut, chkCode) = runGardenInProcess(@["release", "v0.1.1", "--check", "--dir", tmpRepo, "--json"])
+    check chkCode == 0
+    let cj = parseJson(chkOut.strip())
+    check cj["target_version"].getStr() == "0.1.1"
+    check cj["target_tag"].getStr() == "v0.1.1"
+    check cj["clean"].getBool() == true
+    check cj["all_match_target"].getBool() == false
+    check cj["changelog"]["has_unreleased_entries"].getBool() == true
+    check cj["files"].len == 5
+
+    # 2. Negative control: dirty tree refuses mutation without --allow-dirty
+    writeFile(tmpRepo / "README.md", "dirty\n")
+    let (dirtyOut, dirtyCode) = runGardenInProcess(@["release", "0.1.1", "--dir", tmpRepo, "--json"])
+    check dirtyCode == 1
+    let dj = parseJson(dirtyOut.strip())
+    check dj["ok"].getBool() == false
+    check dj["clean"].getBool() == false
+    check readFile(tmpRepo / "sample.nimble").contains("\"0.1.0\"")
+    removeFile(tmpRepo / "README.md")
+
+    # 3. Clean apply bumps all 5 targets atomically, leaves GuideVersion and dep untouched, promotes CHANGELOG
+    let (appOut, appCode) = runGardenInProcess(@["release", "v0.1.1", "--dir", tmpRepo, "--json"])
+    check appCode == 0
+    let aj = parseJson(appOut.strip())
+    check aj["ok"].getBool() == true
+    check aj["all_match_target"].getBool() == true
+    check aj["changelog"]["updated"].getBool() == true
+
+    check readFile(tmpRepo / "sample.nimble").contains("version       = \"0.1.1\"")
+    let pkgAfter = parseJson(readFile(tmpRepo / "package.json"))
+    check pkgAfter["version"].getStr() == "0.1.1"
+    check pkgAfter["dependencies"]["dep"].getStr() == "^1.2.3"
+    let lockAfter = parseJson(readFile(tmpRepo / "package-lock.json"))
+    check lockAfter["version"].getStr() == "0.1.1"
+    check lockAfter["packages"][""]["version"].getStr() == "0.1.1"
+    check lockAfter["packages"]["node_modules/dep"]["version"].getStr() == "1.2.3"
+    check readFile(tmpRepo / "src" / "sample.nim").contains("SampleVersion* = \"0.1.1\"")
+    check readFile(tmpRepo / "src" / "guide.nim").contains("GuideVersion* = \"v2.9\"")
+    let clAfter = readFile(tmpRepo / "CHANGELOG.md")
+    check clAfter.contains("## [Unreleased]\n\n## [0.1.1] - ")
+    check clAfter.contains("- Added release command")
+
+    # 4. Negative control: invalid semver fails with exit 1
+    let (_, badVerCode) = runGardenInProcess(@["release", "not-a-semver", "--dir", tmpRepo, "--json"])
+    check badVerCode == 1
+
 
 
 

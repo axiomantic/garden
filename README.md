@@ -144,6 +144,9 @@ Install the Garden multi-agent swarm coordination protocol directly into any pro
 garden guide install
 ```
 
+> [!NOTE]
+> **Platform Support**: Garden is CI-tested on **macOS** and **Linux**. Windows is untested / best-effort.
+
 ---
 
 ## System Prerequisites
@@ -222,7 +225,9 @@ The main chat orchestrator dispatches work over Redis. Workers code in isolated 
 | `garden germinate` | `<dispatch|prompt|inline|status> <seed_id>` | Deterministically germinate a seed via Rhizo work queues, prompt cards, inline pump, or status query. |
 | `garden prompts` | `[--worker <name>] [--inline] [--write [file]] [--json] [--project-dir <dir>] [--swarm-file <file>]` | Generate bootstrap prompt cards (written to /tmp/garden-<project>/ by default; pass --inline for stdout). |
 | `garden launch` | `[--worker <name>] [--inline] [--write [file]] [--json] [--project-dir <dir>] [--swarm-file <file>]` | Bootstrap swarm worker sessions (writes prompt cards to /tmp/garden-<project>/). |
-| `garden status` | `[--json]` | Telemetry query across active Rhizo agents, listener status, and Vine strands. |
+| `garden status` | `[--handoff] [--project-dir <dir>] [--json]` | Telemetry query across active Rhizo agents, listener status, Vine strands, or copy-pasteable `--handoff` brief. |
+| `garden doctor` | `[--fix] [--dir <path>] [--json]` | Read-only health checks across Redis, triad binaries, `AGENTS.md` guides, strands, and Rhizo handles (`--fix` for safe repairs). |
+| `garden release` | `<version> [--check] [--allow-dirty] [--dir <path>] [--json]` | Discover version files dynamically, check parity, and atomically bump versions + promote `CHANGELOG.md`. |
 | `garden init` | `[<target_dir>] [--force]` | Initialize `garden.toml`, docs scaffold, and install guide in `AGENTS.md`. |
 | `garden teardown`| `[--swarm-file <file>]` | Gracefully close registered swarm agents on the Redis bus. |
 | `garden guide` | `<install|check|uninstall> [path]` | Install or manage Garden Multi-Agent Swarm Guide in `AGENTS.md`. |

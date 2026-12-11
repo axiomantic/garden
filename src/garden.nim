@@ -1,7 +1,7 @@
 # /Users/eek/Development/garden/src/garden.nim
 # The Garden Multi-Agent Swarm Orchestration Engine CLI.
 
-import std/[os, osproc, strutils, json, times, random]
+import std/[os, osproc, strutils, json, times, random, algorithm]
 import guide
 import seed
 import germinate
@@ -9,6 +9,8 @@ import update
 import roadmap
 import review
 import trellis
+import doctor
+import release
 
 when defined(inProcessTest):
   template quit(code: int = 0) = testQuit(code)
@@ -68,7 +70,9 @@ Subcommands:
   launch [options]         Bootstrap swarm worker sessions (generates prompts by default)
   trellis <act> [opts]     Polyglot contract discovery, vine.toml init, check & status
   review [target] [opts]   Two-wave adversarial code review & 5-gate meta-triage ceremony
-  status [options]         Unified cluster telemetry (Rhizo heartbeats, Vine strands, Trellis)
+  status [options]         Unified cluster telemetry (Rhizo heartbeats, Vine strands, Trellis, --handoff)
+  doctor [options]         Read-only health diagnostics across Redis, binaries, guides, strands & handles
+  release <ver> [options]  Discover version files, check parity, and bump release versions atomically
   guide <action> [path]    Manage Garden Coordination Guide (install, check, uninstall)
   roster-guard <sender>    Validate inbound message sender against swarm roster
   session <action>         Manage compaction-immune session state (save, load, clear)
@@ -188,7 +192,21 @@ Options for 'session':
   (Note: on-disk session.json is eliminated; state is dynamic via Redis/environment)
 
 Options for 'status':
+  --handoff                Emit a compact, copy-pasteable session handoff brief
+  --project-dir, -p <dir>  Target project directory
   --json                   Output telemetry as JSON
+
+Options for 'doctor':
+  --fix, -f                Run safe mechanical cleanups (re-install guides, rhizo sweep)
+  --dir, --project-dir <dir> Target project directory
+  --json, -j               Output structured health report as JSON
+
+Options for 'release':
+  <version>                Target semver (e.g. 0.2.40 or v0.2.40)
+  --check, -c              Read-only parity report (versions, dirty tree, CHANGELOG Unreleased)
+  --allow-dirty            Allow version bump even if git working tree has uncommitted changes
+  --dir, --project-dir <dir> Target project directory
+  --json, -j               Output structured release report as JSON
 
 Options for 'teardown':
   Tears down all active project workers registered in Redis
@@ -2077,10 +2095,145 @@ contract_first = """ & contractFirstStr & "\n"
   echo "[garden] Initialization complete for " & root
   return 0
 
-proc doStatus*(jsonOutput: bool): int =
+proc collectVineReportPaths(projBase: string): seq[string] =
+  result = @[]
+  var searchRoots: seq[string] = @[]
+  if dirExists("/tmp"):
+    searchRoots.add("/tmp" / ("vine-" & projBase))
+  let sysTmp = getTempDir() / ("vine-" & projBase)
+  if sysTmp notin searchRoots:
+    searchRoots.add(sysTmp)
+
+  for vineTmp in searchRoots:
+    if not dirExists(vineTmp):
+      continue
+    var taskDirs: seq[string] = @[]
+    for kind, path in walkDir(vineTmp):
+      if kind == pcDir:
+        taskDirs.add(path)
+    taskDirs.sort()
+    for tdir in taskDirs:
+      var files: seq[string] = @[]
+      for kind, fpath in walkDir(tdir):
+        if kind == pcFile:
+          let fname = fpath.extractFilename()
+          if fname == "gate-latest.md" or fname == "audit-latest.md" or
+             (fname.startsWith("audit-round-") and fname.endsWith(".md")):
+            files.add(fpath)
+      files.sort()
+      for f in files:
+        if f notin result:
+          result.add(f)
+
+proc resolveCanonicalRoot(root: string): string =
+  result = root
   try:
-    let root = findProjectRoot()
+    let (gOut, gCode) = execShellCmdEx("git -C " & quoteShell(root) & " rev-parse --git-common-dir")
+    let common = gOut.strip()
+    if gCode == 0 and common.len > 0 and common != ".git":
+      let absCommon = if common.isAbsolute(): common else: canonicalizePath(root / common)
+      if absCommon.extractFilename() == ".git":
+        let cand = absCommon.parentDir()
+        if dirExists(cand):
+          return canonicalizePath(cand)
+  except CatchableError:
+    discard
+
+proc buildHandoffTelemetry(root, projBase: string): JsonNode =
+  let canonicalRoot = resolveCanonicalRoot(root)
+  let effProj = canonicalRoot.lastPathPart.toLowerAscii().replace(" ", "-")
+  var leaderObj = newJNull()
+  if findExe("rhizo").len > 0:
+    try:
+      let (lOut, lCode) = execShellCmdEx("rhizo leader status " & quoteShell("orchestrator:" & effProj))
+      let lt = lOut.strip()
+      if lCode == 0 and lt.startsWith("{"):
+        leaderObj = parseJson(lt)
+    except CatchableError:
+      discard
+
+  var strandsArr = newJArray()
+  if findExe("vine").len > 0:
+    try:
+      let (vOut, vCode) = execShellCmdEx("vine list --repo " & quoteShell(canonicalRoot) & " --json")
+      let vt = vOut.strip()
+      if vCode == 0 and (vt.startsWith("{") or vt.startsWith("[")):
+        let vj = parseJson(vt)
+        if vj.kind == JObject and vj.hasKey("strands") and vj["strands"].kind == JArray:
+          strandsArr = vj["strands"]
+        elif vj.kind == JArray:
+          strandsArr = vj
+    except CatchableError:
+      discard
+
+  var openSeedsArr = newJArray()
+  for s in listSeeds(root):
+    if not isCompletedStatus(s.status):
+      openSeedsArr.add(s.toJson())
+
+  let reportPaths = collectVineReportPaths(effProj)
+
+  var mdLines: seq[string] = @[]
+  mdLines.add("# Session Handoff Brief: " & effProj)
+  mdLines.add("- **Project**: `" & effProj & "`")
+  mdLines.add("- **Canonical Root**: `" & canonicalRoot & "`")
+  if leaderObj.kind == JObject and leaderObj.hasKey("leader"):
+    let ldr = leaderObj["leader"].getStr()
+    let lst = if leaderObj.hasKey("status"): leaderObj["status"].getStr() else: "active"
+    let ttl = if leaderObj.hasKey("ttl"): $leaderObj["ttl"].getInt() & "s" else: "unknown"
+    mdLines.add("- **Orchestrator Leader**: `@" & ldr & "` (" & lst & ", ttl " & ttl & ")")
+  else:
+    mdLines.add("- **Orchestrator Leader**: none")
+
+  mdLines.add("- **Active Strands (" & $strandsArr.len & ")**:")
+  if strandsArr.len == 0:
+    mdLines.add("  - none")
+  else:
+    for s in strandsArr:
+      let tid = if s.hasKey("task_id"): s["task_id"].getStr()
+                elif s.hasKey("id"): s["id"].getStr() else: "unknown"
+      let st = if s.hasKey("lifecycle_state"): s["lifecycle_state"].getStr()
+               elif s.hasKey("status"): s["status"].getStr() else: ""
+      let spath = if s.hasKey("strand_path"): s["strand_path"].getStr() else: ""
+      mdLines.add("  - `" & tid & "` [" & st & "]" & (if spath.len > 0: " (`" & spath & "`)" else: ""))
+
+  mdLines.add("- **Open Seeds (" & $openSeedsArr.len & ")**:")
+  if openSeedsArr.len == 0:
+    mdLines.add("  - none")
+  else:
+    for sj in openSeedsArr:
+      mdLines.add("  - `" & sj["id"].getStr() & "` [" & sj["status"].getStr() & "] — " & sj["title"].getStr() &
+                  " (season: " & sj["season"].getStr() & ", sunlight: " & sj["sunlight"].getStr() & ")")
+
+  mdLines.add("- **Gate & Audit Reports (" & $reportPaths.len & ")**:")
+  if reportPaths.len == 0:
+    mdLines.add("  - none")
+  else:
+    for rp in reportPaths:
+      mdLines.add("  - `" & rp & "`")
+
+  result = %*{
+    "project": effProj,
+    "canonical_root": canonicalRoot,
+    "leader": leaderObj,
+    "active_strands": strandsArr,
+    "open_seeds": openSeedsArr,
+    "reports": reportPaths,
+    "handoff_brief": mdLines.join("\n") & "\n"
+  }
+
+proc doStatus*(jsonOutput: bool, handoff: bool = false, projectDir: string = ""): int =
+  try:
+    let root = if projectDir.len > 0: canonicalizePath(projectDir) else: findProjectRoot()
     let projBase = root.lastPathPart.toLowerAscii().replace(" ", "-")
+
+    if handoff:
+      let handoffObj = buildHandoffTelemetry(root, projBase)
+      if jsonOutput:
+        echo pretty(handoffObj)
+      else:
+        stdout.write(handoffObj["handoff_brief"].getStr())
+      return 0
 
     var statusObj = newJObject()
     statusObj["project"] = %root
@@ -2492,14 +2645,6 @@ proc doPlant*(
         echo "  Tags:     " & seed.tags.join(", ")
       echo "  File:     " & seed.filePath
 
-    # Auto-sync ROADMAP.md from botanical seeds if present
-    try:
-      let rm = buildRoadmap(root)
-      if fileExists(root / "ROADMAP.md"):
-        discard saveRoadmap(rm, root, writeMarkdown = true)
-    except CatchableError:
-      discard
-
     return 0
   except CatchableError as e:
     stderr.writeLine("[garden] Error planting seed: " & e.msg)
@@ -2626,7 +2771,25 @@ proc printSubcommandHelp*(subcmd: string, args: seq[string] = @[]): bool =
     printTrellisHelp()
     return true
   of "status":
-    echo "Usage: garden status [--json]"
+    echo "Usage: garden status [--handoff] [--project-dir <dir>] [--json]"
+    return true
+  of "doctor":
+    echo "Usage: garden doctor [--fix] [--dir <path>] [--json]"
+    echo ""
+    echo "Options:"
+    echo "  --fix, -f                Run safe mechanical cleanups (re-install guides, rhizo sweep)"
+    echo "  --dir, --project-dir <dir> Target project directory"
+    echo "  --json, -j               Output structured health report as JSON"
+    return true
+  of "release":
+    echo "Usage: garden release <version> [--check] [--allow-dirty] [--dir <path>] [--json]"
+    echo ""
+    echo "Options:"
+    echo "  <version>                Target semver (e.g. 0.2.40 or v0.2.40)"
+    echo "  --check, -c              Read-only parity report without modifying files"
+    echo "  --allow-dirty            Allow version bump on dirty git working tree"
+    echo "  --dir, --project-dir <dir> Target project directory"
+    echo "  --json, -j               Output structured release report as JSON"
     return true
   of "guide":
     echo "Usage: garden guide <install|check|uninstall> [path]"
@@ -3145,25 +3308,107 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
       quit(doPrompts(projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput, optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount, optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun, explicitForcePrompts, noTrellis = noTrellis))
   of "status":
     var jsonOutput = false
-    const statValidOpts = "--json, -j"
-    const statUsage = "garden status [--json]"
+    var handoff = false
+    var projectDir = getEnv("GARDEN_PROJECT_DIR", "")
+    const statValidOpts = "--handoff, --project-dir, -p, --json, -j"
+    const statUsage = "garden status [--handoff] [--project-dir <dir>] [--json]"
     var i = 1
     while i < params.len:
       let a = params[i]
       if a in ["--help", "-h"]:
-        printHelp()
+        discard printSubcommandHelp("status")
         quit(0)
       elif a in ["--json", "-j"]:
         jsonOutput = true
+      elif a == "--handoff":
+        handoff = true
+      elif a in ["--project-dir", "-p"] and i + 1 < params.len:
+        inc i; projectDir = params[i]
+      elif a.startsWith("--project-dir="):
+        projectDir = a[14..^1]
+      elif a in ["--project-dir", "-p"]:
+        stderr.writeLine("[garden status] Error: Missing required value for " & a)
+        quit(1)
       elif a.startsWith("-"):
         unknownOptionError("status", a, statValidOpts, statUsage)
       inc i
-    let code = doStatus(jsonOutput)
-    if not jsonOutput:
+    let code = doStatus(jsonOutput, handoff = handoff, projectDir = projectDir)
+    if not jsonOutput and not handoff:
       let rider = getUpdatePromptRider(GardenVersion)
       if rider.len > 0:
         echo "\n" & rider
     quit(code)
+  of "doctor":
+    var fix = false
+    var jsonOutput = false
+    var projectDir = getEnv("GARDEN_PROJECT_DIR", "")
+    const docValidOpts = "--fix, -f, --dir, -d, --project-dir, -p, --json, -j"
+    const docUsage = "garden doctor [--fix] [--dir <path>] [--json]"
+    var i = 1
+    while i < params.len:
+      let a = params[i]
+      if a in ["--help", "-h"]:
+        discard printSubcommandHelp("doctor")
+        quit(0)
+      elif a in ["--fix", "-f"]:
+        fix = true
+      elif a in ["--json", "-j"]:
+        jsonOutput = true
+      elif (a in ["--dir", "-d", "--project-dir", "-p"]) and i + 1 < params.len:
+        inc i; projectDir = params[i]
+      elif a.startsWith("--dir="): projectDir = a[6..^1]
+      elif a.startsWith("-d="): projectDir = a[3..^1]
+      elif a.startsWith("--project-dir="): projectDir = a[14..^1]
+      elif a in ["--dir", "-d", "--project-dir", "-p"]:
+        stderr.writeLine("[garden doctor] Error: Missing required value for " & a)
+        quit(1)
+      elif a.startsWith("-"):
+        unknownOptionError("doctor", a, docValidOpts, docUsage)
+      elif projectDir.len == 0:
+        projectDir = a
+      inc i
+    quit(doDoctor(projectDir = projectDir, fix = fix, jsonOutput = jsonOutput, gardenVersion = GardenVersion))
+  of "release":
+    var targetVer = ""
+    var checkOnly = false
+    var allowDirty = false
+    var jsonOutput = false
+    var projectDir = getEnv("GARDEN_PROJECT_DIR", "")
+    const relValidOpts = "--check, -c, --allow-dirty, --dir, -d, --project-dir, -p, --json, -j"
+    const relUsage = "garden release <version> [--check] [--allow-dirty] [--dir <path>] [--json]"
+    var i = 1
+    while i < params.len:
+      let a = params[i]
+      if a in ["--help", "-h"]:
+        discard printSubcommandHelp("release")
+        quit(0)
+      elif a in ["--check", "-c"]:
+        checkOnly = true
+      elif a == "--allow-dirty":
+        allowDirty = true
+      elif a in ["--json", "-j"]:
+        jsonOutput = true
+      elif (a in ["--dir", "-d", "--project-dir", "-p"]) and i + 1 < params.len:
+        inc i; projectDir = params[i]
+      elif a.startsWith("--dir="): projectDir = a[6..^1]
+      elif a.startsWith("-d="): projectDir = a[3..^1]
+      elif a.startsWith("--project-dir="): projectDir = a[14..^1]
+      elif a in ["--dir", "-d", "--project-dir", "-p"]:
+        stderr.writeLine("[garden release] Error: Missing required value for " & a)
+        quit(1)
+      elif a.startsWith("-"):
+        unknownOptionError("release", a, relValidOpts, relUsage)
+      elif targetVer.len == 0:
+        targetVer = a
+      inc i
+    if targetVer.strip().len == 0:
+      if jsonOutput:
+        echo $(%*{"ok": false, "error": "Missing required <version> argument."})
+      else:
+        stderr.writeLine("[garden release] Error: Missing required <version> argument.")
+        stderr.writeLine("Usage: " & relUsage)
+      quit(1)
+    quit(doRelease(targetVer, checkOnly = checkOnly, allowDirty = allowDirty, jsonOutput = jsonOutput, projectDir = projectDir))
   of "update", "upgrade":
     let code = doUpdateCommand(params[1..^1], GardenVersion)
     quit(code)

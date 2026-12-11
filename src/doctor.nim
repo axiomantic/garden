@@ -1,0 +1,579 @@
+# src/doctor.nim
+# Read-only health diagnostics (and safe mechanical --fix) for the Garden/Rhizo/Vine triad.
+
+import std/[os, osproc, strutils, json]
+import seed
+import guide
+import update
+
+type
+  DoctorToolCheck* = object
+    name*: string
+    installed*: bool
+    path*: string
+    version*: string
+
+  DoctorGuideBlock* = object
+    tool*: string
+    present*: bool
+    malformed*: bool
+    version*: string
+    expected*: string
+    inSync*: bool
+    status*: string
+    detail*: string
+
+  DoctorReport* = object
+    projectDir*: string
+    fixApplied*: bool
+    redisStatus*: string
+    redisMessage*: string
+    binariesStatus*: string
+    tools*: seq[DoctorToolCheck]
+    guidesStatus*: string
+    agentsMdPath*: string
+    agentsMdExists*: bool
+    guideBlocks*: seq[DoctorGuideBlock]
+    siblingGuides*: seq[tuple[repo: string, path: string, status: string, detail: string]]
+    strandsStatus*: string
+    strandsTotal*: int
+    strandsActive*: int
+    strandsOrphaned*: int
+    orphanedTasks*: seq[string]
+    strandsDetail*: string
+    handlesStatus*: string
+    handlesTotal*: int
+    handlesActive*: int
+    handlesStale*: int
+    staleAgents*: seq[string]
+    handlesDetail*: string
+    fixes*: seq[string]
+    okCount*: int
+    warnCount*: int
+    failCount*: int
+    overallStatus*: string
+    ok*: bool
+
+proc parseJsonOutput(raw: string): JsonNode =
+  let trimmed = raw.strip()
+  if trimmed.len == 0:
+    return nil
+  if trimmed.startsWith("{") or trimmed.startsWith("["):
+    return parseJson(trimmed)
+  for line in trimmed.splitLines():
+    let t = line.strip()
+    if t.startsWith("{") or t.startsWith("["):
+      return parseJson(t)
+  return nil
+
+proc firstLineTrimmed(s: string): string =
+  for line in s.splitLines():
+    let t = line.strip()
+    if t.len > 0:
+      return t
+  return ""
+
+proc checkRedis(): tuple[status: string, message: string] =
+  if findExe("rhizo").len == 0:
+    return ("fail", "rhizo binary not found on PATH")
+  try:
+    let (outp, code) = execShellCmdEx("rhizo ping")
+    let trimmed = outp.strip()
+    if code == 0 and trimmed.toUpperAscii().contains("PONG"):
+      return ("ok", "PONG")
+    let msg = if trimmed.len > 0: trimmed else: "rhizo ping exited with code " & $code
+    return ("fail", msg)
+  except CatchableError as e:
+    return ("fail", e.msg)
+
+proc checkBinaries(gardenVersion: string): tuple[status: string, tools: seq[DoctorToolCheck]] =
+  var tools: seq[DoctorToolCheck] = @[]
+  var allInstalled = true
+  for name in ["garden", "rhizo", "vine", "rift"]:
+    let exePath = findExe(name)
+    if exePath.len == 0:
+      allInstalled = false
+      tools.add(DoctorToolCheck(name: name, installed: false, path: "", version: ""))
+      continue
+
+    var ver = ""
+    if name == "rift":
+      let (vOut, vCode) = try: execShellCmdEx(quoteShell(exePath) & " --version") except CatchableError: ("", 1)
+      if vCode == 0 and firstLineTrimmed(vOut).len > 0:
+        ver = firstLineTrimmed(vOut)
+      else:
+        let (_, hCode) = try: execShellCmdEx(quoteShell(exePath) & " --help") except CatchableError: ("", 1)
+        ver = if hCode == 0: "installed" else: "installed (help exit " & $hCode & ")"
+    else:
+      let (vOut, vCode) = try: execShellCmdEx(quoteShell(exePath) & " --version") except CatchableError: ("", 1)
+      if vCode == 0 and firstLineTrimmed(vOut).len > 0:
+        ver = firstLineTrimmed(vOut)
+      elif name == "garden":
+        ver = "garden v" & gardenVersion
+      else:
+        ver = "installed (version exit " & $vCode & ")"
+
+    tools.add(DoctorToolCheck(name: name, installed: true, path: exePath, version: ver))
+
+  let resStatus = if allInstalled: "ok" else: "fail"
+  result = (resStatus, tools)
+
+proc parseGuideMarker*(content: string, toolUpper: string): tuple[present: bool, malformed: bool, version: string] =
+  let prefix = "<!-- BEGIN " & toolUpper & " GUIDE"
+  let endMarker = "<!-- END " & toolUpper & " GUIDE -->"
+  let hasBegin = content.contains(prefix)
+  let hasEnd = content.contains(endMarker)
+  if hasBegin xor hasEnd:
+    return (false, true, "")
+  if not hasBegin:
+    return (false, false, "")
+  var ver = ""
+  for line in content.splitLines():
+    if line.contains(prefix):
+      let lb = line.find('[')
+      let rb = if lb >= 0: line.find(']', lb + 1) else: -1
+      if lb >= 0 and rb > lb:
+        ver = line[lb + 1 ..< rb].strip()
+      break
+  return (true, false, ver)
+
+proc checkAgentsGuides(root: string): tuple[
+  status: string,
+  agentsPath: string,
+  exists: bool,
+  blocks: seq[DoctorGuideBlock],
+  siblings: seq[tuple[repo: string, path: string, status: string, detail: string]]
+] =
+  let agentsPath = root / "AGENTS.md"
+  let exists = fileExists(agentsPath)
+  let hasGardenToml = fileExists(root / "garden.toml")
+  var blocks: seq[DoctorGuideBlock] = @[]
+  var siblings: seq[tuple[repo: string, path: string, status: string, detail: string]] = @[]
+
+  let content = if exists: readFile(agentsPath) else: ""
+
+  # Garden guide check
+  if not exists:
+    blocks.add(DoctorGuideBlock(
+      tool: "garden",
+      present: false,
+      malformed: false,
+      version: "",
+      expected: GuideVersion,
+      inSync: false,
+      status: if hasGardenToml: "fail" else: "warn",
+      detail: "AGENTS.md not found"
+    ))
+  else:
+    let st = checkGuide(agentsPath)
+    let gm = parseGuideMarker(content, "GARDEN")
+    case st
+    of gsMalformed:
+      blocks.add(DoctorGuideBlock(
+        tool: "garden", present: false, malformed: true, version: gm.version,
+        expected: GuideVersion, inSync: false, status: "fail",
+        detail: "Malformed GARDEN GUIDE markers"
+      ))
+    of gsNotFound:
+      blocks.add(DoctorGuideBlock(
+        tool: "garden", present: false, malformed: false, version: "",
+        expected: GuideVersion, inSync: false,
+        status: if hasGardenToml: "fail" else: "warn",
+        detail: "GARDEN GUIDE block missing"
+      ))
+    of gsInstalled:
+      let matchesCanonical = content.contains(CanonicalGuideContent.strip())
+      let verOk = (gm.version == GuideVersion) and matchesCanonical
+      blocks.add(DoctorGuideBlock(
+        tool: "garden", present: true, malformed: false, version: gm.version,
+        expected: GuideVersion, inSync: verOk,
+        status: if verOk: "ok" else: "fail",
+        detail: if verOk: "in sync (" & GuideVersion & ")"
+                else: "outdated or modified (found " & (if gm.version.len > 0: gm.version else: "unknown") & ", expected " & GuideVersion & ")"
+      ))
+    of gsFileMissing:
+      discard
+
+  # Rhizo and Vine guide checks
+  for tool in ["rhizo", "vine"]:
+    let upper = tool.toUpperAscii()
+    if not exists:
+      blocks.add(DoctorGuideBlock(
+        tool: tool, present: false, malformed: false, version: "",
+        expected: "", inSync: false, status: "warn", detail: "AGENTS.md not found"
+      ))
+      continue
+
+    let m = parseGuideMarker(content, upper)
+    if m.malformed:
+      blocks.add(DoctorGuideBlock(
+        tool: tool, present: false, malformed: true, version: m.version,
+        expected: "", inSync: false, status: "fail",
+        detail: "Malformed " & upper & " GUIDE markers"
+      ))
+    elif not m.present:
+      blocks.add(DoctorGuideBlock(
+        tool: tool, present: false, malformed: false, version: "",
+        expected: "", inSync: false, status: "warn",
+        detail: upper & " GUIDE block not present"
+      ))
+    else:
+      var inSync = true
+      var status = "ok"
+      var detail = "present (" & (if m.version.len > 0: m.version else: "unknown") & ")"
+      if findExe(tool).len > 0:
+        try:
+          let (cOut, cCode) = execShellCmdEx(tool & " guide check " & quoteShell(agentsPath))
+          let upOut = cOut.toUpperAscii()
+          if cCode != 0 or upOut.contains("[OUTDATED]") or upOut.contains("[MALFORMED]") or upOut.contains("[NOT FOUND]"):
+            inSync = false
+            status = "fail"
+            detail = firstLineTrimmed(cOut)
+            if detail.len == 0:
+              detail = tool & " guide check exited with code " & $cCode
+        except CatchableError:
+          discard
+      blocks.add(DoctorGuideBlock(
+        tool: tool, present: true, malformed: false, version: m.version,
+        expected: "", inSync: inSync, status: status, detail: detail
+      ))
+
+  # Sibling repos guide presence/parity (read-only)
+  let parentDir = root.parentDir()
+  if parentDir.len > 0 and dirExists(parentDir):
+    for sib in ["garden", "rhizo", "vine"]:
+      let sibDir = parentDir / sib
+      let sibAgents = sibDir / "AGENTS.md"
+      if sibDir != root and dirExists(sibDir) and fileExists(sibAgents):
+        let sibContent = readFile(sibAgents)
+        let gm = parseGuideMarker(sibContent, "GARDEN")
+        let rm = parseGuideMarker(sibContent, "RHIZO")
+        let vm = parseGuideMarker(sibContent, "VINE")
+        if gm.malformed or rm.malformed or vm.malformed:
+          siblings.add((sib, sibAgents, "warn", "malformed guide marker(s)"))
+        elif not gm.present or not rm.present or not vm.present:
+          siblings.add((sib, sibAgents, "warn", "missing one or more triad guide blocks"))
+        else:
+          let gMatch = gm.version == GuideVersion
+          siblings.add((
+            sib,
+            sibAgents,
+            if gMatch: "ok" else: "warn",
+            "garden=" & gm.version & ", rhizo=" & rm.version & ", vine=" & vm.version
+          ))
+
+  var overall = "ok"
+  for b in blocks:
+    if b.status == "fail":
+      overall = "fail"
+      break
+    elif b.status == "warn":
+      overall = "warn"
+  if overall == "ok":
+    for s in siblings:
+      if s.status == "warn":
+        overall = "warn"
+        break
+
+  result = (overall, agentsPath, exists, blocks, siblings)
+
+proc checkStrands(root: string): tuple[
+  status: string, total: int, active: int, orphaned: int,
+  orphanedTasks: seq[string], detail: string
+] =
+  if findExe("vine").len == 0:
+    return ("warn", 0, 0, 0, @[], "vine binary not found on PATH")
+  try:
+    let (vOut, vCode) = execShellCmdEx("vine list --repo " & quoteShell(root) & " --json")
+    if vCode != 0:
+      let msg = firstLineTrimmed(vOut)
+      return ("warn", 0, 0, 0, @[], if msg.len > 0: msg else: "vine list exited with code " & $vCode)
+    let j = parseJsonOutput(vOut)
+    if j.isNil:
+      return ("warn", 0, 0, 0, @[], "Unable to parse vine list JSON output")
+
+    var strandsArr: JsonNode = nil
+    if j.kind == JObject and j.hasKey("strands") and j["strands"].kind == JArray:
+      strandsArr = j["strands"]
+    elif j.kind == JArray:
+      strandsArr = j
+
+    if strandsArr.isNil:
+      return ("ok", 0, 0, 0, @[], "0 strands")
+
+    var total = strandsArr.len
+    var active = 0
+    var orphaned = 0
+    var orphanedTasks: seq[string] = @[]
+    for s in strandsArr:
+      let tid = if s.hasKey("task_id"): s["task_id"].getStr()
+                elif s.hasKey("id"): s["id"].getStr()
+                else: "unknown"
+      let spath = if s.hasKey("strand_path"): s["strand_path"].getStr() else: ""
+      let st = if s.hasKey("lifecycle_state"): s["lifecycle_state"].getStr().toUpperAscii()
+               elif s.hasKey("status"): s["status"].getStr().toUpperAscii()
+               else: ""
+      if spath.len > 0 and not dirExists(spath) and st notin ["WOVEN", "PRUNED", "ARCHIVED"]:
+        inc orphaned
+        orphanedTasks.add(tid)
+      else:
+        inc active
+
+    let status = if orphaned > 0: "warn" else: "ok"
+    let detail = $active & " active, " & $orphaned & " orphaned"
+    return (status, total, active, orphaned, orphanedTasks, detail)
+  except CatchableError as e:
+    return ("warn", 0, 0, 0, @[], e.msg)
+
+proc checkRhizoHandles(): tuple[
+  status: string, total: int, active: int, stale: int,
+  staleAgents: seq[string], detail: string
+] =
+  if findExe("rhizo").len == 0:
+    return ("warn", 0, 0, 0, @[], "rhizo binary not found on PATH")
+  try:
+    let (wOut, wCode) = execShellCmdEx("rhizo who --all --json")
+    if wCode != 0:
+      let msg = firstLineTrimmed(wOut)
+      return ("warn", 0, 0, 0, @[], if msg.len > 0: msg else: "rhizo who exited with code " & $wCode)
+    let j = parseJsonOutput(wOut)
+    if j.isNil:
+      return ("warn", 0, 0, 0, @[], "Unable to parse rhizo who JSON output")
+
+    var agentsArr: JsonNode = nil
+    if j.kind == JArray:
+      agentsArr = j
+    elif j.kind == JObject and j.hasKey("agents") and j["agents"].kind == JArray:
+      agentsArr = j["agents"]
+
+    if agentsArr.isNil:
+      return ("ok", 0, 0, 0, @[], "0 handles")
+
+    var active = 0
+    var stale = 0
+    var staleAgents: seq[string] = @[]
+    for a in agentsArr:
+      let name = if a.hasKey("agent"): a["agent"].getStr()
+                 elif a.hasKey("name"): a["name"].getStr()
+                 else: "unknown"
+      let st = if a.hasKey("status"): a["status"].getStr().toUpperAscii() else: "ACTIVE"
+      let listener = if a.hasKey("listener"): a["listener"].getStr().toUpperAscii() else: ""
+      if st == "STALE" or listener == "NO_LISTENER":
+        inc stale
+        staleAgents.add(name)
+      else:
+        inc active
+
+    let status = if stale > 0: "warn" else: "ok"
+    let detail = $active & " active, " & $stale & " stale"
+    return (status, agentsArr.len, active, stale, staleAgents, detail)
+  except CatchableError as e:
+    return ("warn", 0, 0, 0, @[], e.msg)
+
+proc runDoctor*(projectDir: string = "", fix: bool = false, gardenVersion: string = "0.2.39"): DoctorReport =
+  ## Run read-only health diagnostics across Redis, binaries, AGENTS.md guides,
+  ## Vine strands, and Rhizo handles; when `fix` is true, perform safe mechanical
+  ## cleanups (guide re-installs and `rhizo sweep` for stale handles).
+  let root = if projectDir.len > 0: canonicalizePath(projectDir) else: findProjectRoot()
+  result.projectDir = root
+  result.fixApplied = fix
+  result.fixes = @[]
+
+  let rCheck = checkRedis()
+  result.redisStatus = rCheck.status
+  result.redisMessage = rCheck.message
+
+  let bCheck = checkBinaries(gardenVersion)
+  result.binariesStatus = bCheck.status
+  result.tools = bCheck.tools
+
+  var gCheck = checkAgentsGuides(root)
+  var hCheck = checkRhizoHandles()
+
+  if fix:
+    # Safe mechanical fix 1: re-install guides if AGENTS.md exists or garden.toml exists
+    let agentsPath = root / "AGENTS.md"
+    if fileExists(agentsPath) or fileExists(root / "garden.toml"):
+      for blk in gCheck.blocks:
+        if blk.malformed:
+          continue
+        if blk.tool == "garden" and (not blk.present or not blk.inSync):
+          let (ok, msg) = installGuide(agentsPath)
+          if ok:
+            result.fixes.add("garden guide install: " & msg)
+        elif blk.tool in ["rhizo", "vine"] and blk.present and not blk.inSync and findExe(blk.tool).len > 0:
+          let (fOut, fCode) = execShellCmdEx(blk.tool & " guide install " & quoteShell(agentsPath))
+          if fCode == 0:
+            let m = firstLineTrimmed(fOut)
+            result.fixes.add(blk.tool & " guide install: " & (if m.len > 0: m else: "updated " & agentsPath))
+
+    # Safe mechanical fix 2: sweep dead listeners if stale handles exist
+    if hCheck.stale > 0 and findExe("rhizo").len > 0:
+      let (sOut, sCode) = execShellCmdEx("rhizo sweep")
+      if sCode == 0:
+        let m = firstLineTrimmed(sOut)
+        result.fixes.add("rhizo sweep: " & (if m.len > 0: m else: "swept stale listener(s)"))
+
+    if result.fixes.len > 0:
+      gCheck = checkAgentsGuides(root)
+      hCheck = checkRhizoHandles()
+
+  result.guidesStatus = gCheck.status
+  result.agentsMdPath = gCheck.agentsPath
+  result.agentsMdExists = gCheck.exists
+  result.guideBlocks = gCheck.blocks
+  result.siblingGuides = gCheck.siblings
+
+  let sCheck = checkStrands(root)
+  result.strandsStatus = sCheck.status
+  result.strandsTotal = sCheck.total
+  result.strandsActive = sCheck.active
+  result.strandsOrphaned = sCheck.orphaned
+  result.orphanedTasks = sCheck.orphanedTasks
+  result.strandsDetail = sCheck.detail
+
+  result.handlesStatus = hCheck.status
+  result.handlesTotal = hCheck.total
+  result.handlesActive = hCheck.active
+  result.handlesStale = hCheck.stale
+  result.staleAgents = hCheck.staleAgents
+  result.handlesDetail = hCheck.detail
+
+  for st in [result.redisStatus, result.binariesStatus, result.guidesStatus, result.strandsStatus, result.handlesStatus]:
+    case st
+    of "ok": inc result.okCount
+    of "warn": inc result.warnCount
+    else: inc result.failCount
+
+  result.overallStatus = if result.failCount > 0: "fail"
+                         elif result.warnCount > 0: "warn"
+                         else: "ok"
+  result.ok = (result.failCount == 0)
+
+proc toJson*(rep: DoctorReport): JsonNode =
+  var toolsObj = newJObject()
+  for t in rep.tools:
+    toolsObj[t.name] = %*{
+      "installed": t.installed,
+      "path": t.path,
+      "version": t.version
+    }
+
+  var blocksObj = newJObject()
+  for b in rep.guideBlocks:
+    blocksObj[b.tool] = %*{
+      "present": b.present,
+      "malformed": b.malformed,
+      "version": b.version,
+      "expected": b.expected,
+      "in_sync": b.inSync,
+      "status": b.status,
+      "detail": b.detail
+    }
+
+  var sibArr = newJArray()
+  for s in rep.siblingGuides:
+    sibArr.add(%*{
+      "repo": s.repo,
+      "path": s.path,
+      "status": s.status,
+      "detail": s.detail
+    })
+
+  result = %*{
+    "ok": rep.ok,
+    "status": rep.overallStatus,
+    "project_dir": rep.projectDir,
+    "fix_applied": rep.fixApplied,
+    "summary": {
+      "ok": rep.okCount,
+      "warn": rep.warnCount,
+      "fail": rep.failCount
+    },
+    "checks": {
+      "redis": {
+        "status": rep.redisStatus,
+        "message": rep.redisMessage
+      },
+      "binaries": {
+        "status": rep.binariesStatus,
+        "tools": toolsObj
+      },
+      "guides": {
+        "status": rep.guidesStatus,
+        "agents_md": rep.agentsMdPath,
+        "exists": rep.agentsMdExists,
+        "blocks": blocksObj,
+        "siblings": sibArr
+      },
+      "strands": {
+        "status": rep.strandsStatus,
+        "total": rep.strandsTotal,
+        "active": rep.strandsActive,
+        "orphaned": rep.strandsOrphaned,
+        "orphaned_tasks": rep.orphanedTasks,
+        "detail": rep.strandsDetail
+      },
+      "rhizo_handles": {
+        "status": rep.handlesStatus,
+        "total": rep.handlesTotal,
+        "active": rep.handlesActive,
+        "stale": rep.handlesStale,
+        "stale_agents": rep.staleAgents,
+        "detail": rep.handlesDetail
+      }
+    },
+    "fixes": rep.fixes
+  }
+
+proc statusTag(st: string): string =
+  case st
+  of "ok": "[OK]"
+  of "warn": "[WARN]"
+  else: "[FAIL]"
+
+proc doDoctor*(projectDir: string = "", fix: bool = false, jsonOutput: bool = false, gardenVersion: string = "0.2.39"): int =
+  let rep = runDoctor(projectDir = projectDir, fix = fix, gardenVersion = gardenVersion)
+  if jsonOutput:
+    echo pretty(rep.toJson())
+  else:
+    echo "=========================================================="
+    echo "  Garden Doctor: " & rep.projectDir
+    echo "=========================================================="
+    echo statusTag(rep.redisStatus) & "   Redis          : " & rep.redisMessage
+
+    var binParts: seq[string] = @[]
+    for t in rep.tools:
+      if t.installed:
+        binParts.add(t.name & "=" & t.version)
+      else:
+        binParts.add(t.name & "=MISSING")
+    echo statusTag(rep.binariesStatus) & " Binaries       : " & binParts.join(" | ")
+
+    var guideParts: seq[string] = @[]
+    for b in rep.guideBlocks:
+      guideParts.add(b.tool & ":" & b.status & " (" & b.detail & ")")
+    echo statusTag(rep.guidesStatus) & " AGENTS.md      : " & guideParts.join("; ")
+    for s in rep.siblingGuides:
+      echo "         Sibling " & s.repo.alignLeft(7) & ": " & statusTag(s.status) & " " & s.detail
+
+    echo statusTag(rep.strandsStatus) & " Vine Strands   : " & rep.strandsDetail
+    if rep.orphanedTasks.len > 0:
+      echo "         Orphaned       : " & rep.orphanedTasks.join(", ")
+
+    echo statusTag(rep.handlesStatus) & " Rhizo Handles  : " & rep.handlesDetail
+    if rep.staleAgents.len > 0:
+      echo "         Stale          : " & rep.staleAgents.join(", ")
+
+    if rep.fixes.len > 0:
+      echo "\nFixes Applied (" & $rep.fixes.len & "):"
+      for f in rep.fixes:
+        echo "  * " & f
+
+    echo "----------------------------------------------------------"
+    echo "Summary: " & $rep.okCount & " ok, " & $rep.warnCount & " warn, " & $rep.failCount & " fail (status: " & rep.overallStatus.toUpperAscii() & ")"
+    if not rep.ok and not fix:
+      echo "Tip: Run 'garden doctor --fix' for safe guide/sweep repairs."
+    echo "=========================================================="
+
+  return if rep.ok: 0 else: 1

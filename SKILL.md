@@ -73,7 +73,7 @@ Options:
 
 > [!IMPORTANT]
 > **Canonical Trunk `ROADMAP.md` Handling Rule**:
-> Both `garden plant` and `rhizo task create` (`autoSowGardenTask`) automatically mutate `ROADMAP.md` (and write `.garden/seeds/<id>.toml`) in the canonical trunk working directory. The Lead Orchestrator MUST commit updated `ROADMAP.md` (and any tracked `.garden/seeds/` files) on canonical trunk `main` **before** running `vine new` or `vine weave` so trunk stays clean and strands do not hit merge conflicts during `vine weave`. Never delegate `ROADMAP.md` updates to `@auditor`.
+> `garden plant` writes `.garden/seeds/<id>.toml` without auto-rewriting `ROADMAP.md` on disk. Use `garden roadmap --write` / `--sync` explicitly on canonical trunk `main` when regenerating `ROADMAP.md` (and commit updated `.garden/seeds/` / `ROADMAP.md` before `vine new` or `vine weave` so strands never hit merge conflicts). Never delegate `ROADMAP.md` updates to `@auditor`.
 
 ### B. Deterministic Germination (`garden germinate <subcommand> <seed>`)
 To prevent LLM tool-calling omissions, germination uses dedicated positional subcommands (with **Contract-First Trellis active by default**; pass `--no-trellis` only to opt out for trivial single-file tweaks):
@@ -123,7 +123,16 @@ garden review --sow "Fix race condition in lease renewal" --season v0.3.0 --sunl
 
 ## 3. The End-to-End Ceremony Workflow
 
-Execute phases sequentially. Never skip phases or invert the order.
+### Ceremony Tiers (`light` | `standard` | `epic/trellis`)
+Choose the lightest ceremony tier that matches change scope while preserving Three-Key safety:
+
+| Tier | Scope | Ceremony & Execution Flow |
+| :--- | :--- | :--- |
+| **`light`** | Small 1-file fixes, release bumps, doc/config updates | Lightweight `frame-problem` (or 1-line doc/cosmetic bypass), single worker in 1 Vine strand (`--no-trellis`), Gate B self-prune + Gate C Key 3 audit; skip RFD/RFC pump & epic skeleton. |
+| **`standard`** | Multi-file features or bugfixes | Phase 0 `frame-problem` + `altitude-check` Checkpoint 1, single or duo workers, `garden trellis discover`/`init`, Gate A/B/C, and `prune-changeset`. |
+| **`epic` / `trellis`** | Architectural shifts, new subsystems, cross-cutting migrations | Full Dialectical Pump (RFD/RFC/Audit), Stage 3.5 Contract Skeleton Strand on `epic/<slug>` (`vine submit --skeleton --seal`), parallel child strands with disjoint `--own` globs, Three-Key Gate + `vine weave`. |
+
+Execute phases sequentially within the selected tier. Never skip phases or invert the order.
 
 | Phase | Sub-Skill / Step | Action | Quality Gate to Proceed |
 | :--- | :--- | :--- | :--- |

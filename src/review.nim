@@ -3,7 +3,6 @@
 
 import std/[os, osproc, strutils, json, times, algorithm, tables]
 import seed
-import roadmap
 
 const
   ReviewPromptFence10* = "``````````"
@@ -1467,13 +1466,6 @@ proc sowReviewFindings(
       tags = @[projectName, "review", "fix"]
     )
     result.add(s)
-
-  if result.len > 0 and fileExists(projectRoot / "ROADMAP.md"):
-    try:
-      let rm = buildRoadmap(projectRoot)
-      discard saveRoadmap(rm, projectRoot, writeMarkdown = true)
-    except CatchableError:
-      discard
 
 proc doReview*(
   projectDir: string = "",
