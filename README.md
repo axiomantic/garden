@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="https://raw.githubusercontent.com/axiomantic/garden/main/plugin/assets/logo.svg" alt="Garden logo" width="96" height="96" />
+
 # Garden
 
 **Multi-Agent Swarm Orchestration, Empirical Dialectics & Ceremonies on top of Rhizo & Vine**
@@ -142,6 +144,13 @@ npm install -g @axiomantic/rhizo @axiomantic/vine @axiomantic/garden rift-snapsh
 Install the Garden multi-agent swarm coordination protocol directly into any project's `AGENTS.md`:
 ```bash
 garden guide install
+```
+
+### 4. Antigravity Plugin
+
+Install the Garden Antigravity plugin directly from GitHub:
+```bash
+agy plugin install https://github.com/axiomantic/garden/tree/main/plugin
 ```
 
 > [!NOTE]

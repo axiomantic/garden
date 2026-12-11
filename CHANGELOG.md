@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Logo Alignment & GitHub Plugin Install Docs (`plugin/assets/logo.svg`, `README.md`, `plugin/README.md`)**: Adjusted the `plugin/assets/logo.svg` stem (`M64 41V88`, `stroke-linecap="butt"`) to end flush at `y=88`, placed the logo above `# Garden` in `README.md`, and added `agy plugin install https://github.com/axiomantic/garden/tree/main/plugin` instructions to `README.md` and `plugin/README.md`.
+
 ## [0.2.40] - 2026-12-11
 
 ### Added

@@ -44,9 +44,10 @@ On multi-part features, `garden trellis` detects the repo's type checker and sch
 
 ## Setup
 
-Targets macOS and Linux (Windows is untested). Requires Node 20 or newer and a running Redis or Valkey server. Installing `@axiomantic/garden` installs `garden`, `rhizo`, `vine`, and `rift`:
+Targets macOS and Linux (Windows is untested). Requires Node 20 or newer and a running Redis or Valkey server. Install the Antigravity plugin from GitHub and the CLI toolchain (`garden`, `rhizo`, `vine`, and `rift`):
 
 ```bash
+agy plugin install https://github.com/axiomantic/garden/tree/main/plugin
 npm install -g @axiomantic/garden
 brew services start redis
 ```
