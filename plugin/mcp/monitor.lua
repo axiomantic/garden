@@ -55,6 +55,72 @@ local function read_set_members(key)
   return {}
 end
 
+local function scan_keys_bounded(pattern, max_iters, max_keys)
+  local keys = {}
+  local seen = {}
+  local cursor = "0"
+  local iters = 0
+  repeat
+    iters = iters + 1
+    local res = redis.call("SCAN", cursor, "MATCH", pattern, "COUNT", 500)
+    cursor = res[1]
+    local batch = res[2]
+    if batch then
+      for _, k in ipairs(batch) do
+        if not seen[k] then
+          seen[k] = true
+          table.insert(keys, k)
+          if #keys >= max_keys then
+            return keys
+          end
+        end
+      end
+    end
+  until cursor == "0" or iters >= max_iters
+  return keys
+end
+
+local function strip_hash_braces(s)
+  if string.sub(s, 1, 1) == "{" and string.sub(s, -1) == "}" and #s >= 3 then
+    return string.sub(s, 2, -2)
+  end
+  return s
+end
+
+local function extract_dlq_preview(raw)
+  local task_id = ""
+  local preview = raw
+  local ok, decoded = pcall(cjson.decode, raw)
+  if ok and type(decoded) == "table" then
+    local tid = decoded["id"] or decoded["task_id"]
+    if tid ~= nil and tid ~= cjson.null then
+      task_id = tostring(tid)
+    end
+    local subj = decoded["subject"]
+    local title = decoded["title"]
+    local body = decoded["body"]
+    local payload = decoded["payload"]
+    local task_val = decoded["task"]
+    if type(subj) == "string" and subj ~= "" and type(body) == "string" and body ~= "" then
+      preview = subj .. " — " .. body
+    elseif type(subj) == "string" and subj ~= "" then
+      preview = subj
+    elseif type(title) == "string" and title ~= "" then
+      preview = title
+    elseif type(body) == "string" and body ~= "" then
+      preview = body
+    elseif type(payload) == "string" and payload ~= "" then
+      preview = payload
+    elseif type(task_val) == "string" and task_val ~= "" then
+      preview = task_val
+    end
+  end
+  if #preview > 160 then
+    preview = string.sub(preview, 1, 157) .. "..."
+  end
+  return task_id, preview
+end
+
 local seen_agents = {}
 local agent_names = {}
 for _, key in ipairs({ prefix .. "active_agents", prefix .. "agents" }) do
@@ -237,9 +303,85 @@ for _, entry in ipairs(strand_entries) do
     table.insert(strand_jsons, obj_json)
 end
 
+local seen_queues = {}
+local queue_names = {}
+local function register_queue(raw_name)
+  if not raw_name or raw_name == "" then return end
+  local qname = string.lower(strip_hash_braces(raw_name))
+  if qname ~= "" and not seen_queues[qname] then
+    seen_queues[qname] = true
+    table.insert(queue_names, qname)
+  end
+end
+
+local q_prefix = prefix .. "queue:"
+for _, key in ipairs(scan_keys_bounded(q_prefix .. "*", 50, 500)) do
+  local rest = string.sub(key, #q_prefix + 1)
+  if string.sub(rest, 1, 4) == "dlq:" then
+    rest = string.sub(rest, 5)
+  end
+  register_queue(rest)
+end
+
+local l_prefix = prefix .. "leases:"
+for _, key in ipairs(scan_keys_bounded(l_prefix .. "*", 50, 500)) do
+  register_queue(string.sub(key, #l_prefix + 1))
+end
+
+table.sort(queue_names)
+
+local queue_jsons = {}
+for _, qname in ipairs(queue_names) do
+  local queue_key = prefix .. "queue:{" .. qname .. "}"
+  local leases_key = prefix .. "leases:{" .. qname .. "}"
+  local dlq_key = prefix .. "queue:dlq:{" .. qname .. "}"
+
+  local pending = 0
+  local qt = redis.call("TYPE", queue_key)
+  if qt and qt.ok == "list" then
+    pending = tonumber(redis.call("LLEN", queue_key)) or 0
+  end
+
+  local inflight = 0
+  local lt = redis.call("TYPE", leases_key)
+  if lt and lt.ok == "zset" then
+    inflight = tonumber(redis.call("ZCARD", leases_key)) or 0
+  end
+
+  local dlq = 0
+  local dlq_item_jsons = {}
+  local dt = redis.call("TYPE", dlq_key)
+  if dt and dt.ok == "list" then
+    dlq = tonumber(redis.call("LLEN", dlq_key)) or 0
+    if dlq > 0 then
+      local raw_items = redis.call("LRANGE", dlq_key, 0, 99)
+      for _, raw in ipairs(raw_items) do
+        local task_id, preview = extract_dlq_preview(raw)
+        table.insert(dlq_item_jsons, cjson.encode({
+          task_id = task_id,
+          payload_preview = preview,
+          raw = raw
+        }))
+      end
+    end
+  end
+
+  if pending > 0 or inflight > 0 or dlq > 0 then
+    table.insert(queue_jsons, string.format(
+      '{"queue":%s,"pending":%d,"inflight":%d,"dlq":%d,"dlq_items":%s}',
+      cjson.encode(qname),
+      pending,
+      inflight,
+      dlq,
+      encode_json_object_array(dlq_item_jsons)
+    ))
+  end
+end
+
 return string.format(
-  '{"now":%d,"agents":%s,"strands":%s}',
+  '{"now":%d,"agents":%s,"strands":%s,"queues":%s}',
   now,
   encode_json_object_array(agent_jsons),
-  encode_json_object_array(strand_jsons)
+  encode_json_object_array(strand_jsons),
+  encode_json_object_array(queue_jsons)
 )

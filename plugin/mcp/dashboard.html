@@ -167,6 +167,83 @@
       font-size: 12px;
     }
 
+    .feedback-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 0;
+      border-bottom: 1px solid var(--border-primary);
+      font-size: 12px;
+    }
+
+    .feedback-bar.ok {
+      border-bottom-color: var(--accent-success);
+      color: var(--accent-success);
+    }
+
+    .feedback-bar.err {
+      border-bottom-color: var(--accent-danger);
+      color: var(--accent-danger);
+    }
+
+    .inline-send-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border-primary);
+      font-size: 12px;
+    }
+
+    .inline-send-input {
+      font: inherit;
+      font-size: 12px;
+      padding: 3px 7px;
+      border-radius: 4px;
+      border: 1px solid var(--border-primary);
+      background: var(--bg-primary);
+      color: var(--text-primary);
+    }
+
+    .inline-send-target {
+      width: 150px;
+    }
+
+    .inline-send-subject {
+      width: 160px;
+    }
+
+    .inline-send-body {
+      flex: 1 1 220px;
+      min-width: 180px;
+    }
+
+    .dlq-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .dlq-item {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 0;
+      border-bottom: 1px solid var(--border-primary);
+    }
+
+    .dlq-item:last-child {
+      border-bottom: none;
+    }
+
+    .dlq-preview {
+      flex: 1 1 160px;
+      min-width: 120px;
+    }
+
     button {
       font: inherit;
       cursor: pointer;
@@ -206,6 +283,11 @@
     button.mini-btn {
       padding: 2px 6px;
       font-size: 11px;
+    }
+
+    button.btn-danger {
+      border-color: var(--accent-danger);
+      color: var(--accent-danger);
     }
 
     .tab-bar {
@@ -485,6 +567,10 @@
     </p>
 
     <div id="warnings-bar" class="notice-bar hidden"></div>
+    <div id="feedback-bar" class="feedback-bar hidden" role="status" aria-live="polite">
+      <span id="feedback-text"></span>
+      <button id="feedback-dismiss-btn" class="mini-btn" type="button">Dismiss</button>
+    </div>
 
     <nav class="tab-bar" role="tablist" aria-label="Dashboard sections">
       <button class="tab-btn active" data-tab="workers" type="button">Workers (0)</button>
@@ -492,6 +578,7 @@
       <button class="tab-btn" data-tab="seeds" type="button">Seeds (0)</button>
       <button class="tab-btn" data-tab="reports" type="button">Reports (0)</button>
       <button class="tab-btn" data-tab="journal" type="button">Journal (0)</button>
+      <button id="queues-tab-btn" class="tab-btn hidden" data-tab="queues" type="button">Queues (0)</button>
     </nav>
 
     <div id="filter-bar" class="filter-bar">
@@ -512,6 +599,16 @@
     </div>
 
     <div id="docs-strip" class="docs-strip hidden"></div>
+
+    <form id="send-bar" class="inline-send-bar hidden">
+      <span class="muted">To:</span>
+      <input id="send-target-input" class="inline-send-input inline-send-target mono" type="text" aria-label="Message target" placeholder="agent or @project">
+      <button id="send-broadcast-btn" class="mini-btn hidden" type="button"></button>
+      <input id="send-subject-input" class="inline-send-input inline-send-subject" type="text" aria-label="Message subject" placeholder="Subject (optional)">
+      <input id="send-body-input" class="inline-send-input inline-send-body" type="text" aria-label="Message body" placeholder="Message body...">
+      <button id="send-submit-btn" class="mini-btn" type="submit">Send</button>
+      <button id="send-cancel-btn" class="mini-btn" type="button">Cancel</button>
+    </form>
 
     <section id="report-drawer" class="drawer hidden" aria-live="polite">
       <div class="drawer-header">
@@ -544,6 +641,7 @@
           { key: "host", label: "Host", defaultVisible: false, sortValue: (w) => w.host || "" },
           { key: "updated_at", label: "Updated", defaultVisible: true, sortValue: (w) => Number(w.updated_at || w.last_seen || 0) },
           { key: "session", label: "Session", defaultVisible: true, sortValue: (w) => w.conversationId || "" },
+          { key: "actions", label: "Actions", defaultVisible: true, sortValue: (w) => w.agent || "" },
         ],
         strands: [
           { key: "task_id", label: "Task", defaultVisible: true, sortValue: (s) => s.task_id || "" },
@@ -556,6 +654,7 @@
           { key: "reports", label: "Reports", defaultVisible: true, sortValue: (s) => (s.reports || []).length },
           { key: "sessionLog", label: "Session Log", defaultVisible: true, sortValue: (s) => s.authorTranscriptUri || s.auditorTranscriptUri || "" },
           { key: "updated_at", label: "Updated", defaultVisible: true, sortValue: (s) => Number(s.updated_at || s.created_at || 0) },
+          { key: "actions", label: "Actions", defaultVisible: true, sortValue: (s) => (isRowPrunable(s) ? "1" : "0") },
         ],
         seeds: [
           { key: "id", label: "Seed", defaultVisible: true, sortValue: (s) => s.id || "" },
@@ -588,7 +687,41 @@
           { key: "summary", label: "Summary", defaultVisible: true, sortValue: (j) => j.summary || "" },
           { key: "links", label: "Links", defaultVisible: true, sortValue: (j) => j.transcriptUri || j.reportUri || j.seedFileUri || "" },
         ],
+        queues: [
+          { key: "queue", label: "Queue", defaultVisible: true, sortValue: (q) => q.queue || "" },
+          { key: "pending", label: "Pending", defaultVisible: true, sortValue: (q) => Number(q.pending || 0) },
+          { key: "inflight", label: "Inflight", defaultVisible: true, sortValue: (q) => Number(q.inflight || 0) },
+          { key: "dlq", label: "DLQ", defaultVisible: true, sortValue: (q) => Number(q.dlq || 0) },
+          { key: "dlq_items", label: "DLQ Items", defaultVisible: true, sortValue: (q) => (q.dlq_items || []).length },
+        ],
       };
+
+      const PROTECTED_STRAND_STATES = new Set(["SUBMITTED", "AUDIT_RATIFIED", "RATIFIED", "READY_FOR_AUDIT"]);
+      const PRUNABLE_STRAND_STATES = new Set([
+        "CONFLICTED",
+        "WOVEN",
+        "MERGED",
+        "WEAVED",
+        "CLOSED",
+        "ABANDONED",
+        "REJECTED",
+        "AUDIT_REJECTED",
+        "GATE_FAILED",
+        "GATE_TIMEOUT",
+      ]);
+
+      function isRowPrunable(row) {
+        if (!row) return false;
+        const st = String(row.lifecycle_state || row.state || "").toUpperCase();
+        const status = String(row.status || "").toUpperCase();
+        if (PROTECTED_STRAND_STATES.has(st) || PROTECTED_STRAND_STATES.has(status)) {
+          return false;
+        }
+        if (typeof row.prunable === "boolean") {
+          return row.prunable;
+        }
+        return PRUNABLE_STRAND_STATES.has(st) || PRUNABLE_STRAND_STATES.has(status);
+      }
 
       function createTabState(tabName, defaultSortKey, defaultSortDir) {
         return {
@@ -624,6 +757,15 @@
           seeds: createTabState("seeds", "updated_at", "desc"),
           reports: createTabState("reports", "modifiedAt", "desc"),
           journal: createTabState("journal", "ts", "desc"),
+          queues: createTabState("queues", "queue", "asc"),
+        },
+        confirmAction: null,
+        feedbackTimer: null,
+        sendForm: {
+          open: false,
+          agent: "",
+          project: "",
+          busy: false,
         },
       };
 
@@ -634,6 +776,16 @@
         viewLabelInput: document.getElementById("view-label-input"),
         refreshBtn: document.getElementById("refresh-btn"),
         warningsBar: document.getElementById("warnings-bar"),
+        feedbackBar: document.getElementById("feedback-bar"),
+        feedbackText: document.getElementById("feedback-text"),
+        feedbackDismissBtn: document.getElementById("feedback-dismiss-btn"),
+        sendBar: document.getElementById("send-bar"),
+        sendTargetInput: document.getElementById("send-target-input"),
+        sendBroadcastBtn: document.getElementById("send-broadcast-btn"),
+        sendSubjectInput: document.getElementById("send-subject-input"),
+        sendBodyInput: document.getElementById("send-body-input"),
+        sendSubmitBtn: document.getElementById("send-submit-btn"),
+        sendCancelBtn: document.getElementById("send-cancel-btn"),
         searchInput: document.getElementById("search-input"),
         projectSelect: document.getElementById("project-select"),
         statusSelect: document.getElementById("status-select"),
@@ -898,12 +1050,14 @@
 
       function updateTabCounts(snapshot) {
         const s = snapshot?.summary || {};
+        const qCount = snapshot?.queueItemCount ?? s.queueItemCount ?? 0;
         const counts = {
           workers: `${s.workerCount ?? (snapshot?.workers?.length || 0)}`,
           strands: `${s.strandCount ?? (snapshot?.strands?.length || 0)}`,
           seeds: `${s.openSeedCount ?? 0}/${s.seedCount ?? (snapshot?.seeds?.length || 0)}`,
           reports: `${s.reportCount ?? (snapshot?.reports?.length || 0)}`,
           journal: `${s.journalCount ?? (snapshot?.journal?.length || 0)}`,
+          queues: `${qCount}`,
         };
         const labels = {
           workers: "Workers",
@@ -911,12 +1065,149 @@
           seeds: "Seeds",
           reports: "Reports",
           journal: "Journal",
+          queues: "Queues",
         };
         for (const btn of el.tabButtons) {
           const tab = btn.dataset.tab;
           btn.textContent = `${labels[tab]} (${counts[tab] ?? 0})`;
           btn.classList.toggle("active", tab === state.activeTab);
+          if (tab === "queues") {
+            btn.classList.toggle("hidden", !(qCount > 0 || state.activeTab === "queues"));
+          }
         }
+      }
+
+      function clearFeedback() {
+        if (state.feedbackTimer) {
+          clearTimeout(state.feedbackTimer);
+          state.feedbackTimer = null;
+        }
+        el.feedbackBar.classList.add("hidden");
+        el.feedbackBar.classList.remove("ok", "err");
+        el.feedbackText.textContent = "";
+      }
+
+      function showFeedback(message, isError = false) {
+        if (state.feedbackTimer) {
+          clearTimeout(state.feedbackTimer);
+          state.feedbackTimer = null;
+        }
+        el.feedbackText.textContent = String(message || "");
+        el.feedbackBar.classList.remove("hidden", "ok", "err");
+        el.feedbackBar.classList.add(isError ? "err" : "ok");
+        if (!isError) {
+          state.feedbackTimer = setTimeout(() => {
+            clearFeedback();
+          }, 5000);
+        }
+      }
+
+      function clearConfirm() {
+        if (state.confirmAction && state.confirmAction.timer) {
+          clearTimeout(state.confirmAction.timer);
+        }
+        state.confirmAction = null;
+      }
+
+      function armConfirm(kind, key) {
+        clearConfirm();
+        const timer = setTimeout(() => {
+          state.confirmAction = null;
+          renderActiveTable();
+        }, 4000);
+        state.confirmAction = { kind, key, timer };
+        renderActiveTable();
+      }
+
+      function isConfirmArmed(kind, key) {
+        return Boolean(
+          state.confirmAction &&
+          state.confirmAction.kind === kind &&
+          state.confirmAction.key === key
+        );
+      }
+
+      function updateSendBroadcastButton() {
+        const proj = state.sendForm.project;
+        if (!proj) {
+          el.sendBroadcastBtn.classList.add("hidden");
+          return;
+        }
+        const tag = `@${proj}`;
+        const cur = el.sendTargetInput.value.trim();
+        el.sendBroadcastBtn.classList.remove("hidden");
+        el.sendBroadcastBtn.textContent = cur === tag ? (state.sendForm.agent || "Agent") : tag;
+      }
+
+      function openSendBar(worker) {
+        state.sendForm = {
+          open: true,
+          agent: worker?.agent || "",
+          project: worker?.project || "",
+          busy: false,
+        };
+        el.sendTargetInput.value = state.sendForm.agent;
+        el.sendSubjectInput.value = "";
+        el.sendBodyInput.value = "";
+        el.sendSubmitBtn.disabled = false;
+        updateSendBroadcastButton();
+        el.sendBar.classList.remove("hidden");
+        el.sendBodyInput.focus();
+      }
+
+      function closeSendBar() {
+        state.sendForm.open = false;
+        state.sendForm.busy = false;
+        el.sendBar.classList.add("hidden");
+      }
+
+      async function invokeWriteTool(toolName, toolArgs, fallbackSuccess) {
+        try {
+          const result = await sendRequest("tools/call", {
+            name: toolName,
+            arguments: toolArgs,
+          });
+          if (result && result.isError) {
+            showFeedback(result.content?.[0]?.text || "Action failed", true);
+            return false;
+          }
+          showFeedback(result?.content?.[0]?.text || fallbackSuccess, false);
+          await refreshState();
+          return true;
+        } catch (err) {
+          showFeedback(err instanceof Error ? err.message : String(err), true);
+          return false;
+        }
+      }
+
+      function appendConfirmButtons(container, kind, key, label, onConfirm) {
+        if (isConfirmArmed(kind, key)) {
+          const confirmBtn = createTextEl("button", "mini-btn btn-danger", "Confirm?");
+          confirmBtn.type = "button";
+          confirmBtn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            clearConfirm();
+            confirmBtn.disabled = true;
+            await onConfirm();
+          });
+          const cancelBtn = createTextEl("button", "mini-btn", "Cancel");
+          cancelBtn.type = "button";
+          cancelBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            clearConfirm();
+            renderActiveTable();
+          });
+          container.appendChild(confirmBtn);
+          container.appendChild(cancelBtn);
+          return;
+        }
+        const btn = createTextEl("button", "mini-btn", label);
+        btn.type = "button";
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          armConfirm(kind, key);
+        });
+        container.appendChild(btn);
       }
 
       function renderDocsStrip(snapshot) {
@@ -954,7 +1245,13 @@
       function renderFilterBarControls() {
         const tab = state.activeTab;
         const tabState = state.tabs[tab];
-        const snapshot = state.snapshot || { workers: [], strands: [], seeds: [], reports: [], journal: [] };
+        const snapshot = state.snapshot || { workers: [], strands: [], seeds: [], reports: [], journal: [], queues: [] };
+
+        if (tab !== "workers" && state.sendForm.open) {
+          el.sendBar.classList.add("hidden");
+        } else if (tab === "workers" && state.sendForm.open) {
+          el.sendBar.classList.remove("hidden");
+        }
 
         el.searchInput.value = tabState.search;
         el.searchInput.placeholder =
@@ -966,11 +1263,13 @@
             ? "Filter seed id, title, tags..."
             : tab === "journal"
             ? "Filter event, project, task, agent, summary..."
+            : tab === "queues"
+            ? "Filter queue, task id, payload..."
             : "Filter report, task, author...";
 
         const rows = snapshot[tab] || [];
         const projects = Array.from(new Set(rows.map((r) => r.project).filter(Boolean))).sort();
-        el.projectSelect.classList.toggle("hidden", tab === "seeds");
+        el.projectSelect.classList.toggle("hidden", tab === "seeds" || tab === "queues");
         populateSelect(el.projectSelect, "All Projects", projects, tabState.project);
 
         if (tab === "workers") {
@@ -994,6 +1293,10 @@
           const events = Array.from(new Set(rows.map((r) => r.event).filter(Boolean))).sort();
           populateSelect(el.statusSelect, "All Events", events, tabState.status);
           el.statusSelect.setAttribute("aria-label", "Filter by event");
+          el.agentTypeSelect.classList.add("hidden");
+        } else if (tab === "queues") {
+          populateSelect(el.statusSelect, "All Queues", ["Has Pending", "Has Inflight", "Has DLQ"], tabState.status);
+          el.statusSelect.setAttribute("aria-label", "Filter by queue state");
           el.agentTypeSelect.classList.add("hidden");
         } else {
           const kinds = Array.from(new Set(rows.map((r) => r.kind).filter(Boolean))).sort();
@@ -1035,7 +1338,7 @@
       function filterRows(tab, rows) {
         const ts = state.tabs[tab];
         return rows.filter((row) => {
-          if (ts.project && tab !== "seeds" && (row.project || "") !== ts.project) {
+          if (ts.project && tab !== "seeds" && tab !== "queues" && (row.project || "") !== ts.project) {
             return false;
           }
           if (ts.status) {
@@ -1043,6 +1346,11 @@
             if (tab === "strands" && (row.lifecycle_state || row.state) !== ts.status) return false;
             if (tab === "reports" && row.kind !== ts.status) return false;
             if (tab === "journal" && row.event !== ts.status) return false;
+            if (tab === "queues") {
+              if (ts.status === "Has Pending" && !(row.pending > 0)) return false;
+              if (ts.status === "Has Inflight" && !(row.inflight > 0)) return false;
+              if (ts.status === "Has DLQ" && !(row.dlq > 0)) return false;
+            }
             if (tab === "seeds") {
               if (ts.status === "OPEN") {
                 if (CLOSED_SEED_STATUSES.has(String(row.status || "").toUpperCase())) return false;
@@ -1077,6 +1385,10 @@
               [row.event, row.source, row.project, row.task_id, row.seed_id, row.agent, row.auditor, row.harness, row.summary],
               ts.search
             );
+          }
+          if (tab === "queues") {
+            const dlqFields = (row.dlq_items || []).flatMap((i) => [i.task_id, i.payload_preview]);
+            return matchesQuery([row.queue, ...dlqFields], ts.search);
           }
           return matchesQuery(
             [row.name, row.kind, row.taskId, row.project, row.author, row.auditor, row.path],
@@ -1175,6 +1487,23 @@
               }
               break;
             }
+            case "actions": {
+              const rowBtns = createTextEl("div", "btn-row");
+              const sendBtn = createTextEl("button", "mini-btn", "Send");
+              sendBtn.type = "button";
+              sendBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                openSendBar(row);
+              });
+              rowBtns.appendChild(sendBtn);
+              if (row.agent) {
+                appendConfirmButtons(rowBtns, "close", row.agent, "Close", () =>
+                  invokeWriteTool("garden_close_worker", { agent: row.agent }, `Closed ${row.agent}`)
+                );
+              }
+              td.appendChild(rowBtns);
+              break;
+            }
           }
           return td;
         }
@@ -1245,6 +1574,92 @@
               td.className = "muted";
               td.textContent = formatEpochOrIso(row.updated_at || row.created_at);
               break;
+            case "actions": {
+              if (!isRowPrunable(row) || !row.task_id) {
+                td.appendChild(createTextEl("span", "muted", "-"));
+              } else {
+                const rowBtns = createTextEl("div", "btn-row");
+                appendConfirmButtons(rowBtns, "prune", row.task_id, "Prune", () =>
+                  invokeWriteTool(
+                    "garden_prune_strand",
+                    { taskId: row.task_id, projectDir: state.projectDir || undefined },
+                    `Pruned ${row.task_id}`
+                  )
+                );
+                td.appendChild(rowBtns);
+              }
+              break;
+            }
+          }
+          return td;
+        }
+
+        if (tab === "queues") {
+          switch (colKey) {
+            case "queue":
+              td.appendChild(createTextEl("div", "mono", row.queue || "-"));
+              break;
+            case "pending":
+              td.className = "mono";
+              td.textContent = String(row.pending ?? 0);
+              break;
+            case "inflight":
+              td.className = "mono";
+              td.textContent = String(row.inflight ?? 0);
+              break;
+            case "dlq":
+              td.appendChild(
+                createTextEl(
+                  "span",
+                  (row.dlq ?? 0) > 0 ? "status-text status-err" : "muted mono",
+                  String(row.dlq ?? 0)
+                )
+              );
+              break;
+            case "dlq_items": {
+              const items = Array.isArray(row.dlq_items) ? row.dlq_items : [];
+              if (items.length === 0) {
+                td.appendChild(createTextEl("span", "muted", "-"));
+              } else {
+                const listEl = createTextEl("div", "dlq-list");
+                for (const item of items) {
+                  const itemRow = createTextEl("div", "dlq-item");
+                  const itemKey = item.task_id || item.raw;
+                  itemRow.appendChild(createTextEl("span", "mono", item.task_id || "(raw)"));
+                  if (item.payload_preview) {
+                    itemRow.appendChild(createTextEl("span", "muted dlq-preview", item.payload_preview));
+                  }
+                  const btns = createTextEl("div", "btn-row");
+                  const requeueBtn = createTextEl("button", "mini-btn", "Requeue");
+                  requeueBtn.type = "button";
+                  requeueBtn.addEventListener("click", async () => {
+                    requeueBtn.disabled = true;
+                    await invokeWriteTool(
+                      "garden_dlq_action",
+                      { queue: row.queue, taskId: itemKey, action: "requeue" },
+                      `Requeued ${itemKey}`
+                    );
+                  });
+                  btns.appendChild(requeueBtn);
+                  appendConfirmButtons(
+                    btns,
+                    "drop",
+                    `${row.queue}::${itemKey}`,
+                    "Drop",
+                    () =>
+                      invokeWriteTool(
+                        "garden_dlq_action",
+                        { queue: row.queue, taskId: itemKey, action: "drop" },
+                        `Dropped ${itemKey}`
+                      )
+                  );
+                  itemRow.appendChild(btns);
+                  listEl.appendChild(itemRow);
+                }
+                td.appendChild(listEl);
+              }
+              break;
+            }
           }
           return td;
         }
@@ -1298,6 +1713,92 @@
               td.className = "muted";
               td.textContent = formatEpochOrIso(row.updated_at || row.created_at);
               break;
+            case "actions": {
+              if (!isRowPrunable(row) || !row.task_id) {
+                td.appendChild(createTextEl("span", "muted", "-"));
+              } else {
+                const rowBtns = createTextEl("div", "btn-row");
+                appendConfirmButtons(rowBtns, "prune", row.task_id, "Prune", () =>
+                  invokeWriteTool(
+                    "garden_prune_strand",
+                    { taskId: row.task_id, projectDir: state.projectDir || undefined },
+                    `Pruned ${row.task_id}`
+                  )
+                );
+                td.appendChild(rowBtns);
+              }
+              break;
+            }
+          }
+          return td;
+        }
+
+        if (tab === "queues") {
+          switch (colKey) {
+            case "queue":
+              td.appendChild(createTextEl("div", "mono", row.queue || "-"));
+              break;
+            case "pending":
+              td.className = "mono";
+              td.textContent = String(row.pending ?? 0);
+              break;
+            case "inflight":
+              td.className = "mono";
+              td.textContent = String(row.inflight ?? 0);
+              break;
+            case "dlq":
+              td.appendChild(
+                createTextEl(
+                  "span",
+                  (row.dlq ?? 0) > 0 ? "status-text status-err" : "muted mono",
+                  String(row.dlq ?? 0)
+                )
+              );
+              break;
+            case "dlq_items": {
+              const items = Array.isArray(row.dlq_items) ? row.dlq_items : [];
+              if (items.length === 0) {
+                td.appendChild(createTextEl("span", "muted", "-"));
+              } else {
+                const listEl = createTextEl("div", "dlq-list");
+                for (const item of items) {
+                  const itemRow = createTextEl("div", "dlq-item");
+                  const itemKey = item.task_id || item.raw;
+                  itemRow.appendChild(createTextEl("span", "mono", item.task_id || "(raw)"));
+                  if (item.payload_preview) {
+                    itemRow.appendChild(createTextEl("span", "muted dlq-preview", item.payload_preview));
+                  }
+                  const btns = createTextEl("div", "btn-row");
+                  const requeueBtn = createTextEl("button", "mini-btn", "Requeue");
+                  requeueBtn.type = "button";
+                  requeueBtn.addEventListener("click", async () => {
+                    requeueBtn.disabled = true;
+                    await invokeWriteTool(
+                      "garden_dlq_action",
+                      { queue: row.queue, taskId: itemKey, action: "requeue" },
+                      `Requeued ${itemKey}`
+                    );
+                  });
+                  btns.appendChild(requeueBtn);
+                  appendConfirmButtons(
+                    btns,
+                    "drop",
+                    `${row.queue}::${itemKey}`,
+                    "Drop",
+                    () =>
+                      invokeWriteTool(
+                        "garden_dlq_action",
+                        { queue: row.queue, taskId: itemKey, action: "drop" },
+                        `Dropped ${itemKey}`
+                      )
+                  );
+                  itemRow.appendChild(btns);
+                  listEl.appendChild(itemRow);
+                }
+                td.appendChild(listEl);
+              }
+              break;
+            }
           }
           return td;
         }
@@ -1358,6 +1859,23 @@
               } else {
                 td.appendChild(rowBtns);
               }
+              break;
+            }
+            case "actions": {
+              const rowBtns = createTextEl("div", "btn-row");
+              const sendBtn = createTextEl("button", "mini-btn", "Send");
+              sendBtn.type = "button";
+              sendBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                openSendBar(row);
+              });
+              rowBtns.appendChild(sendBtn);
+              if (row.agent) {
+                appendConfirmButtons(rowBtns, "close", row.agent, "Close", () =>
+                  invokeWriteTool("garden_close_worker", { agent: row.agent }, `Closed ${row.agent}`)
+                );
+              }
+              td.appendChild(rowBtns);
               break;
             }
           }
@@ -1578,6 +2096,54 @@
 
       el.drawerCloseBtn.addEventListener("click", () => {
         el.reportDrawer.classList.add("hidden");
+      });
+
+      el.feedbackDismissBtn.addEventListener("click", () => {
+        clearFeedback();
+      });
+
+      el.sendTargetInput.addEventListener("input", () => {
+        updateSendBroadcastButton();
+      });
+
+      el.sendBroadcastBtn.addEventListener("click", () => {
+        if (!state.sendForm.project) return;
+        const tag = `@${state.sendForm.project}`;
+        const cur = el.sendTargetInput.value.trim();
+        el.sendTargetInput.value = cur === tag ? state.sendForm.agent : tag;
+        updateSendBroadcastButton();
+      });
+
+      el.sendCancelBtn.addEventListener("click", () => {
+        closeSendBar();
+      });
+
+      el.sendBar.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (state.sendForm.busy) return;
+        const target = el.sendTargetInput.value.trim();
+        const subject = el.sendSubjectInput.value.trim();
+        const body = el.sendBodyInput.value.trim();
+        if (!target || !body) {
+          showFeedback("Target and message body are required.", true);
+          return;
+        }
+        state.sendForm.busy = true;
+        el.sendSubmitBtn.disabled = true;
+        const ok = await invokeWriteTool(
+          "garden_send_message",
+          {
+            target,
+            subject: subject || undefined,
+            body,
+          },
+          `Sent message to ${target}`
+        );
+        state.sendForm.busy = false;
+        el.sendSubmitBtn.disabled = false;
+        if (ok) {
+          closeSendBar();
+        }
       });
 
       el.searchInput.addEventListener("input", () => {

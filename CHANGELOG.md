@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Garden Dashboard Write Actions & Queue/DLQ Inspection (`plugin/mcp/monitor.lua`, `plugin/mcp/server.mjs`, `plugin/mcp/dashboard.html`)**:
+  - Extended `plugin/mcp/monitor.lua` with bounded `SCAN` over `{pfx}queue:*` and `{pfx}leases:*` inspecting pending, inflight, and DLQ structures (`LLEN`, `ZCARD`, `LRANGE`) and returning `queues` (`{ queue, pending, inflight, dlq, dlq_items }`), surfaced with `queueItemCount` in `collectDashboardSnapshot` and conditional `Queues:` summary lines.
+  - Added four app-only (`_meta.ui.visibility = ["app"]`) MCP write tools in `plugin/mcp/server.mjs`: `garden_close_worker`, `garden_send_message`, `garden_prune_strand` (refusing `SUBMITTED`, `AUDIT_RATIFIED`, `RATIFIED`, `READY_FOR_AUDIT`, and active on-disk strands), and atomic Lua-backed `garden_dlq_action` (`requeue` / `drop`).
+  - Added quiet flat UI controls in `plugin/mcp/dashboard.html`: Worker `Send` inline message bar (with `@<project>` toggle) and 2-click `Close` confirmation, Strand `Prune` button (prunable/orphaned strands only; zero `Approve` or `Weave` actions), conditional `Queues (N)` tab with `Requeue` and 2-click `Drop` controls, and a dismissible inline feedback banner.
 - **Global Event Journal & `garden journal` CLI (`src/journal.nim`, `src/garden.nim`, `src/release.nim`)**:
   - Added global JSONL journal module (`getJournalPath`, `appendJournalEntry`, `parseSinceDuration`, `readJournalEntries`) storing compact 1-line records at `GARDEN_JOURNAL_PATH` or `~/.local/share/garden/journal.jsonl` (guarded under `inProcessTest` unless `GARDEN_JOURNAL_PATH` or `GARDEN_JOURNAL_ENABLE` is set).
   - Added `garden journal [--project <p>] [--task <id>] [--agent <name>] [--event <type>] [--since <dur>] [--limit <n>] [--json]` with human-readable and JSON output, relative/ISO-8601/epoch `--since` parsing, and strict unknown-option exit `2`.
@@ -44,7 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Removed `windows-latest` / `build-windows` jobs from CI and Release workflows and documented macOS/Linux CI-tested status in `README.md`.
 
 ### Tests
-- Extended `tests/test_garden.nim` and `plugin/mcp/server.test.mjs` covering `garden doctor --json` (`--fix` and Redis failure negative control), `garden release` (`--check`, atomic fixture bump, dirty-tree rejection, invalid semver), `garden journal` CLI filtering/`parseSinceDuration`/`seed_planted`/`release_bumped`, `readJournalEntries` URI enrichment and Dashboard `Journal` tab checks, decoupled `ROADMAP.md` on `garden plant` and `garden review --sow`, `garden status --handoff`, and Guide `v2.9` Ceremony Tiers.
+- Extended `tests/test_garden.nim` and `plugin/mcp/server.test.mjs` covering `garden doctor --json` (`--fix` and Redis failure negative control), `garden release` (`--check`, atomic fixture bump, dirty-tree rejection, invalid semver), `garden journal` CLI filtering/`parseSinceDuration`/`seed_planted`/`release_bumped`, `readJournalEntries` URI enrichment and Dashboard `Journal` tab checks, decoupled `ROADMAP.md` on `garden plant` and `garden review --sow`, `garden status --handoff`, Guide `v2.9` Ceremony Tiers, and `monitor.lua` queue/DLQ discovery, write-action validation/strand protection, and live Redis `garden_dlq_action` / `garden_prune_strand` flows.
 
 ## [0.2.39] - 2026-12-11
 

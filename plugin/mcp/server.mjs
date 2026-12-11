@@ -1,11 +1,15 @@
 #!/usr/bin/env node
+import { execFile as execFileCb } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
+import { promisify } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { RedisClient, RedisSubscriber, resolveRedisConfig } from "./redis-client.mjs";
+
+const execFileAsync = promisify(execFileCb);
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.resolve(MODULE_DIR, "..");
@@ -141,6 +145,115 @@ export const TOOL_DEFINITIONS = [
         },
       },
       required: ["path"],
+      additionalProperties: false,
+    },
+    _meta: {
+      ui: {
+        visibility: ["app"],
+      },
+    },
+  },
+  {
+    name: "garden_close_worker",
+    title: "Close Rhizo Worker",
+    description:
+      "App-only action to close/unregister a Rhizo worker handle via rhizo close.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        agent: {
+          type: "string",
+          description: "Rhizo worker agent name to close.",
+        },
+      },
+      required: ["agent"],
+      additionalProperties: false,
+    },
+    _meta: {
+      ui: {
+        visibility: ["app"],
+      },
+    },
+  },
+  {
+    name: "garden_send_message",
+    title: "Send Rhizo Message",
+    description:
+      "App-only action to send a message to a Rhizo worker or @tag multicast target via rhizo send.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        target: {
+          type: "string",
+          description: "Target worker agent name or @tag multicast handle.",
+        },
+        subject: {
+          type: "string",
+          description: "Optional message subject (max 200 chars; defaults to Dashboard Message).",
+        },
+        body: {
+          type: "string",
+          description: "Message body (non-empty, max 4000 chars).",
+        },
+      },
+      required: ["target", "body"],
+      additionalProperties: false,
+    },
+    _meta: {
+      ui: {
+        visibility: ["app"],
+      },
+    },
+  },
+  {
+    name: "garden_prune_strand",
+    title: "Prune Vine Strand",
+    description:
+      "App-only action to prune a non-active, orphaned, conflicted, rejected, failed, or woven Vine strand.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        taskId: {
+          type: "string",
+          description: "Vine strand task ID to prune.",
+        },
+        projectDir: {
+          type: "string",
+          description: "Optional project directory to scope Redis/strand resolution.",
+        },
+      },
+      required: ["taskId"],
+      additionalProperties: false,
+    },
+    _meta: {
+      ui: {
+        visibility: ["app"],
+      },
+    },
+  },
+  {
+    name: "garden_dlq_action",
+    title: "Requeue or Drop DLQ Item",
+    description:
+      "App-only atomic action to requeue or drop an item from a Rhizo queue dead-letter list.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        queue: {
+          type: "string",
+          description: "Queue name (without queue: or dlq: prefix).",
+        },
+        taskId: {
+          type: "string",
+          description: "Task ID (or raw payload value if unparsed) of the DLQ item.",
+        },
+        action: {
+          type: "string",
+          enum: ["requeue", "drop"],
+          description: "Action to perform on the DLQ item.",
+        },
+      },
+      required: ["queue", "taskId", "action"],
       additionalProperties: false,
     },
     _meta: {
@@ -875,6 +988,477 @@ function strandStateValue(strand) {
   return String(strand?.lifecycle_state || strand?.state || strand?.status || "UNKNOWN").toUpperCase();
 }
 
+const PROTECTED_STRAND_STATES = new Set([
+  "SUBMITTED",
+  "AUDIT_RATIFIED",
+  "RATIFIED",
+  "READY_FOR_AUDIT",
+]);
+
+const PRUNABLE_STRAND_STATES = new Set([
+  "CONFLICTED",
+  "WOVEN",
+  "MERGED",
+  "WEAVED",
+  "CLOSED",
+  "ABANDONED",
+  "REJECTED",
+  "AUDIT_REJECTED",
+  "GATE_FAILED",
+  "GATE_TIMEOUT",
+]);
+
+export function evaluateStrandPrunable(strand, options = {}) {
+  const existsSyncFn = options.existsSync || fs.existsSync;
+  const stateUpper = strandStateValue(strand);
+  const statusUpper = String(strand?.status || "").toUpperCase();
+  const strandPath = String(strand?.strand_path ?? strand?.strandPath ?? "");
+  let strandDirExists = false;
+  if (strandPath) {
+    try {
+      strandDirExists = Boolean(existsSyncFn(strandPath));
+    } catch {
+      strandDirExists = false;
+    }
+  }
+
+  if (PROTECTED_STRAND_STATES.has(stateUpper) || PROTECTED_STRAND_STATES.has(statusUpper)) {
+    const label = PROTECTED_STRAND_STATES.has(stateUpper) ? stateUpper : statusUpper;
+    return {
+      prunable: false,
+      strandDirExists,
+      reason: `Refusing to prune strand in protected state ${label}.`,
+    };
+  }
+  if (PRUNABLE_STRAND_STATES.has(stateUpper) || PRUNABLE_STRAND_STATES.has(statusUpper)) {
+    return { prunable: true, strandDirExists, reason: "" };
+  }
+  if (!strandDirExists) {
+    return { prunable: true, strandDirExists, reason: "" };
+  }
+  return {
+    prunable: false,
+    strandDirExists,
+    reason: `Refusing to prune active live strand in state ${stateUpper} while workspace exists on disk (${strandPath}).`,
+  };
+}
+
+const PRUNE_STRAND_LUA = `
+local prefix = ARGV[1] or "rhizo:"
+local strand_id = string.lower(ARGV[2] or "")
+local raw_id = (ARGV[3] and ARGV[3] ~= "") and ARGV[3] or strand_id
+if strand_id == "" then
+  return redis.error_reply("ERR: Missing strand_id")
+end
+
+local is_clustered = string.find(prefix, "{", 1, true) ~= nil
+local is_test = string.sub(string.lower(prefix), 1, 5) == "test_"
+local can_mirror = (not is_clustered) and (not is_test)
+
+local function prune_for_prefix(pfx)
+  local sk = pfx .. "strand:" .. strand_id
+  if redis.call("EXISTS", sk) == 0 then
+    return false, ""
+  end
+  local meta = redis.call("HMGET", sk, "state", "project", "strand_path", "machine_id")
+  local old_state = meta[1] or ""
+  local project = meta[2] or ""
+  local old_path = meta[3] or ""
+  local old_mach = meta[4] or ""
+  if old_state ~= "" then
+    redis.call("SREM", pfx .. "strands:state:" .. string.lower(old_state), strand_id)
+  end
+  redis.call("SREM", pfx .. "strands", strand_id)
+  if project ~= "" then
+    redis.call("SREM", pfx .. "strands:project:" .. string.lower(project), strand_id)
+  end
+  if old_path ~= "" then
+    if old_mach ~= "" then
+      redis.call("HDEL", pfx .. "strands:by_path", old_mach .. ":" .. old_path)
+    end
+    redis.call("HDEL", pfx .. "strands:by_path", old_path)
+  end
+  redis.call("DEL", sk)
+  return true, project
+end
+
+local found, proj = prune_for_prefix(prefix)
+if can_mirror then
+  local alt = (prefix ~= "vine:") and "vine:" or "rhizo:"
+  local alt_found, alt_proj = prune_for_prefix(alt)
+  if alt_found then
+    found = true
+    if proj == "" then proj = alt_proj end
+  end
+end
+
+if not found then
+  return cjson.encode({ ok = false, status = "NOT_FOUND", id = raw_id })
+end
+
+redis.call("PUBLISH", prefix .. "events:monitor", cjson.encode({
+  domain = "strand",
+  action = "prune",
+  id = raw_id,
+  project = proj or "",
+  state = "PRUNED"
+}))
+
+return cjson.encode({ ok = true, status = "OK", id = raw_id, action = "pruned" })
+`;
+
+const DLQ_ACTION_LUA = `
+local dlq_key = KEYS[1]
+local queue_key = KEYS[2]
+local prefix = ARGV[1] or "rhizo:"
+local qname = string.lower(ARGV[2] or "")
+local target_id = ARGV[3] or ""
+local action = string.lower(ARGV[4] or "")
+
+if qname == "" or target_id == "" or (action ~= "requeue" and action ~= "drop") then
+  return redis.error_reply("ERR: Invalid DLQ action arguments")
+end
+
+local items = redis.call("LRANGE", dlq_key, 0, -1)
+local matched_raw = nil
+
+for _, raw in ipairs(items) do
+  local ok, decoded = pcall(cjson.decode, raw)
+  if ok and type(decoded) == "table" then
+    local item_id = decoded["id"]
+    if item_id == nil or item_id == cjson.null or item_id == "" then
+      item_id = decoded["task_id"]
+    end
+    if item_id ~= nil and item_id ~= cjson.null and tostring(item_id) == target_id then
+      matched_raw = raw
+      break
+    end
+  end
+  if raw == target_id then
+    matched_raw = raw
+    break
+  end
+end
+
+if not matched_raw then
+  return cjson.encode({ ok = false, found = false, queue = qname, task_id = target_id })
+end
+
+redis.call("LREM", dlq_key, 1, matched_raw)
+if action == "requeue" then
+  redis.call("LPUSH", queue_key, matched_raw)
+  redis.call("EXPIRE", queue_key, 604800)
+end
+
+local remaining = tonumber(redis.call("LLEN", dlq_key)) or 0
+redis.call("PUBLISH", prefix .. "events:monitor", cjson.encode({
+  domain = "queue",
+  action = action,
+  queue = qname,
+  task_id = target_id
+}))
+
+return cjson.encode({
+  ok = true,
+  found = true,
+  action = action,
+  queue = qname,
+  task_id = target_id,
+  remaining_dlq = remaining
+})
+`;
+
+const AGENT_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/;
+const TARGET_NAME_RE = /^@?[a-zA-Z0-9][a-zA-Z0-9._:-]*$/;
+const TASK_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
+const QUEUE_NAME_RE = /^[a-zA-Z0-9._:-]+$/;
+
+function toolError(message) {
+  return {
+    isError: true,
+    content: [{ type: "text", text: String(message || "Action failed") }],
+  };
+}
+
+async function withRedisClient(deps, projectDir, fn) {
+  const existing = deps.redisClient || deps.runtime?.redisClient;
+  if (existing) {
+    return fn(existing);
+  }
+  const client = new RedisClient({ projectDir, ...deps.redisConfig });
+  try {
+    return await fn(client);
+  } finally {
+    client.close();
+  }
+}
+
+function hashArrayToObject(raw) {
+  const obj = {};
+  if (!Array.isArray(raw)) return obj;
+  for (let i = 0; i + 1 < raw.length; i += 2) {
+    obj[String(raw[i])] = String(raw[i + 1] ?? "");
+  }
+  return obj;
+}
+
+async function handleCloseWorker(args, deps) {
+  const agent = args?.agent;
+  if (typeof agent !== "string" || agent.length === 0 || agent.length > 128 || !AGENT_NAME_RE.test(agent)) {
+    return toolError("Invalid worker agent name: must match ^[a-zA-Z0-9][a-zA-Z0-9._:-]*$ (max 128 chars).");
+  }
+  const effectiveDir = deps.projectDir || resolveProjectDir("");
+  const execFn = deps.execFile || execFileAsync;
+  try {
+    const res = await execFn("rhizo", ["close", agent], {
+      cwd: effectiveDir,
+      timeout: 10000,
+    });
+    const output = String(res?.stdout || res?.stderr || "").trim();
+    deps.runtime?.bumpEventSeq?.();
+    return {
+      content: [{ type: "text", text: `Closed worker ${agent}` }],
+      structuredContent: { ok: true, agent, output },
+    };
+  } catch (err) {
+    const detail = err?.stderr ? String(err.stderr).trim() : (err instanceof Error ? err.message : String(err));
+    return toolError(`Failed to close worker ${agent}: ${detail}`);
+  }
+}
+
+async function handleSendMessage(args, deps) {
+  const target = args?.target;
+  if (typeof target !== "string" || target.length === 0 || target.length > 128 || !TARGET_NAME_RE.test(target)) {
+    return toolError("Invalid target: must match ^@?[a-zA-Z0-9][a-zA-Z0-9._:-]*$ (max 128 chars).");
+  }
+  const rawBody = args?.body;
+  if (typeof rawBody !== "string" || rawBody.includes("\0")) {
+    return toolError("Invalid body: must be a non-empty string without null bytes.");
+  }
+  const body = rawBody.trim();
+  if (body.length === 0 || body.length > 4000) {
+    return toolError("Invalid body: must be 1..4000 non-whitespace characters.");
+  }
+  let subject = "Dashboard Message";
+  if (args?.subject !== undefined && args?.subject !== null) {
+    if (typeof args.subject !== "string" || args.subject.includes("\0")) {
+      return toolError("Invalid subject: must be a string without null bytes.");
+    }
+    const trimmedSubj = args.subject.trim();
+    if (trimmedSubj.length > 200) {
+      return toolError("Invalid subject: must be at most 200 characters.");
+    }
+    if (trimmedSubj.length > 0) {
+      subject = trimmedSubj;
+    }
+  }
+
+  const effectiveDir = deps.projectDir || resolveProjectDir("");
+  const execFn = deps.execFile || execFileAsync;
+  const cliArgs = ["send", "--to", target, "--subject", subject, "--body", body];
+  const envAgent = String(process.env.RHIZO_AGENT_NAME || "").trim();
+  if (!envAgent) {
+    cliArgs.push("--from", "garden-dashboard");
+  }
+  try {
+    const res = await execFn("rhizo", cliArgs, {
+      cwd: effectiveDir,
+      timeout: 10000,
+    });
+    const output = String(res?.stdout || res?.stderr || "").trim();
+    deps.runtime?.bumpEventSeq?.();
+    return {
+      content: [{ type: "text", text: `Sent message to ${target}` }],
+      structuredContent: { ok: true, target, output },
+    };
+  } catch (err) {
+    const detail = err?.stderr ? String(err.stderr).trim() : (err instanceof Error ? err.message : String(err));
+    return toolError(`Failed to send message to ${target}: ${detail}`);
+  }
+}
+
+async function handlePruneStrand(args, deps) {
+  const taskId = args?.taskId;
+  if (typeof taskId !== "string" || taskId.length === 0 || taskId.length > 128 || !TASK_ID_RE.test(taskId)) {
+    return toolError("Invalid taskId: must match ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ (max 128 chars).");
+  }
+  const effectiveDir = args?.projectDir
+    ? resolveProjectDir(args.projectDir)
+    : deps.projectDir || resolveProjectDir("");
+  const { prefix } = resolveRedisConfig({ projectDir: effectiveDir, ...deps.redisConfig });
+  const normTaskId = taskId.toLowerCase();
+  const existsSyncFn = deps.existsSync || fs.existsSync;
+  const execFn = deps.execFile || execFileAsync;
+
+  return withRedisClient(deps, effectiveDir, async (redisClient) => {
+    let strand = null;
+    try {
+      const snap = deps.runtime
+        ? await deps.runtime.getSnapshot({ projectDir: effectiveDir })
+        : await collectDashboardSnapshot({
+            projectDir: effectiveDir,
+            redisClient,
+            existsSync: existsSyncFn,
+            redisConfig: deps.redisConfig,
+          });
+      if (Array.isArray(snap?.strands)) {
+        strand = snap.strands.find(
+          (s) => String(s?.task_id || s?.id || "").toLowerCase() === normTaskId
+        ) || null;
+      }
+    } catch {
+      // Fallback to direct Redis hash lookup below.
+    }
+
+    if (!strand && typeof redisClient.command === "function") {
+      const candidatePrefixes = prefix === "rhizo:" ? ["rhizo:", "vine:"] : [prefix];
+      for (const pfx of candidatePrefixes) {
+        try {
+          const raw = await redisClient.command("HGETALL", `${pfx}strand:${normTaskId}`);
+          if (Array.isArray(raw) && raw.length > 0) {
+            strand = hashArrayToObject(raw);
+            break;
+          }
+        } catch {
+          // Try next prefix.
+        }
+      }
+    }
+
+    if (!strand) {
+      return toolError(`Strand not found: ${taskId}`);
+    }
+
+    const prunability = evaluateStrandPrunable(strand, { existsSync: existsSyncFn });
+    if (!prunability.prunable) {
+      return toolError(prunability.reason);
+    }
+
+    const strandPath = String(strand.strand_path || strand.strandPath || "");
+    const canonicalRepo = String(strand.canonical_repo || strand.canonicalRepo || "");
+    let removedDir = false;
+
+    if (strandPath && existsSyncFn(strandPath)) {
+      const resolvedStrand = path.resolve(strandPath);
+      const resolvedCanon = canonicalRepo ? path.resolve(canonicalRepo) : "";
+      const resolvedProj = path.resolve(effectiveDir);
+      if (
+        path.isAbsolute(resolvedStrand) &&
+        resolvedStrand !== "/" &&
+        resolvedStrand !== resolvedProj &&
+        (!resolvedCanon || resolvedStrand !== resolvedCanon)
+      ) {
+        if (canonicalRepo && existsSyncFn(canonicalRepo)) {
+          try {
+            await execFn("git", ["-C", canonicalRepo, "worktree", "remove", "--force", strandPath], {
+              timeout: 10000,
+            });
+          } catch {
+            // Rift CoW clones are not git worktrees; fall back to rmSync below.
+          }
+          try {
+            await execFn("git", ["-C", canonicalRepo, "worktree", "prune"], {
+              timeout: 10000,
+            });
+          } catch {
+            // Ignore prune cleanup errors.
+          }
+        }
+        if (existsSyncFn(strandPath)) {
+          fs.rmSync(strandPath, { recursive: true, force: true });
+          try {
+            fs.rmdirSync(path.dirname(strandPath));
+          } catch {
+            // Ignore non-empty parent dir.
+          }
+        }
+        removedDir = true;
+      }
+    }
+
+    try {
+      const luaRaw = await redisClient.evalScript(PRUNE_STRAND_LUA, [], [prefix, normTaskId, taskId]);
+      const luaRes = typeof luaRaw === "string" ? JSON.parse(luaRaw) : luaRaw;
+      if (luaRes && luaRes.status === "NOT_FOUND" && typeof redisClient.command === "function") {
+        await redisClient.command(
+          "PUBLISH",
+          `${prefix}events:monitor`,
+          JSON.stringify({ domain: "strand", action: "prune", id: taskId })
+        );
+      }
+    } catch (err) {
+      return toolError(`Failed to prune strand ${taskId} in Redis: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    deps.runtime?.bumpEventSeq?.();
+    return {
+      content: [{ type: "text", text: `Pruned strand ${taskId}` }],
+      structuredContent: {
+        ok: true,
+        taskId,
+        state: strandStateValue(strand),
+        removedDir,
+      },
+    };
+  });
+}
+
+async function handleDlqAction(args, deps) {
+  const action = args?.action;
+  if (action !== "requeue" && action !== "drop") {
+    return toolError("Invalid action: must be 'requeue' or 'drop'.");
+  }
+  const queue = args?.queue;
+  if (typeof queue !== "string" || queue.length === 0 || queue.length > 128 || !QUEUE_NAME_RE.test(queue)) {
+    return toolError("Invalid queue name: must match ^[a-zA-Z0-9._:-]+$ (max 128 chars).");
+  }
+  const taskId = args?.taskId;
+  if (
+    typeof taskId !== "string" ||
+    taskId.includes("\0") ||
+    taskId.trim().length === 0 ||
+    taskId.length > 4096
+  ) {
+    return toolError("Invalid taskId: must be a non-empty string.");
+  }
+
+  const effectiveDir = deps.projectDir || resolveProjectDir("");
+  const { prefix } = resolveRedisConfig({ projectDir: effectiveDir, ...deps.redisConfig });
+  const qname = queue.toLowerCase();
+  const dlqKey = `${prefix}queue:dlq:{${qname}}`;
+  const queueKey = `${prefix}queue:{${qname}}`;
+
+  return withRedisClient(deps, effectiveDir, async (redisClient) => {
+    let parsed;
+    try {
+      const raw = await redisClient.evalScript(
+        DLQ_ACTION_LUA,
+        [dlqKey, queueKey],
+        [prefix, qname, taskId, action]
+      );
+      parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    } catch (err) {
+      return toolError(`DLQ action failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    if (!parsed || !parsed.found) {
+      return toolError(`DLQ item not found in queue '${qname}': ${taskId}`);
+    }
+
+    deps.runtime?.bumpEventSeq?.();
+    return {
+      content: [{ type: "text", text: `${action === "requeue" ? "Requeued" : "Dropped"} ${taskId} in ${qname}` }],
+      structuredContent: {
+        ok: true,
+        queue: qname,
+        taskId,
+        action,
+        remainingDlq: Number(parsed.remaining_dlq) || 0,
+      },
+    };
+  });
+}
+
 export function isTempWorkspacePath(p) {
   if (typeof p !== "string") {
     return false;
@@ -943,7 +1527,7 @@ export async function collectDashboardSnapshot(options = {}) {
   const { prefix } = resolveRedisConfig({ projectDir: effectiveDir, ...options.redisConfig });
 
   let redisConnected = false;
-  let rawRedisData = { now: Math.floor(Date.now() / 1000), agents: [], strands: [] };
+  let rawRedisData = { now: Math.floor(Date.now() / 1000), agents: [], strands: [], queues: [] };
   let ownedClient = null;
   const redisClient = options.redisClient || (() => {
     ownedClient = new RedisClient({ projectDir: effectiveDir, ...options.redisConfig });
@@ -958,6 +1542,7 @@ export async function collectDashboardSnapshot(options = {}) {
         now: Number(parsed.now) || Math.floor(Date.now() / 1000),
         agents: Array.isArray(parsed.agents) ? parsed.agents : [],
         strands: Array.isArray(parsed.strands) ? parsed.strands : [],
+        queues: Array.isArray(parsed.queues) ? parsed.queues : [],
       };
       redisConnected = true;
     }
@@ -1020,6 +1605,10 @@ export async function collectDashboardSnapshot(options = {}) {
       const stateUpper = strandStateValue(st);
       const canonicalRepo = String(st?.canonical_repo ?? st?.canonicalRepo ?? "");
       const strandPath = String(st?.strand_path ?? st?.strandPath ?? "");
+      const prunability = evaluateStrandPrunable(
+        { ...st, state: stateUpper, lifecycle_state: stateUpper, strand_path: strandPath },
+        { existsSync: options.existsSync }
+      );
 
       return {
         ...st,
@@ -1029,6 +1618,8 @@ export async function collectDashboardSnapshot(options = {}) {
         strand_path: strandPath,
         state: stateUpper,
         lifecycle_state: stateUpper,
+        strandDirExists: prunability.strandDirExists,
+        prunable: prunability.prunable,
         authorTranscriptUri: authorWorker?.transcriptUri || "",
         auditorTranscriptUri: auditorWorker?.transcriptUri || "",
         reports: linkedReports,
@@ -1100,6 +1691,24 @@ export async function collectDashboardSnapshot(options = {}) {
         limit: 500,
       });
 
+  const queues = (Array.isArray(rawRedisData.queues) ? rawRedisData.queues : []).map((q) => ({
+    queue: String(q?.queue || ""),
+    pending: Number(q?.pending) || 0,
+    inflight: Number(q?.inflight) || 0,
+    dlq: Number(q?.dlq) || 0,
+    dlq_items: Array.isArray(q?.dlq_items)
+      ? q.dlq_items.map((item) => ({
+          task_id: String(item?.task_id || ""),
+          payload_preview: String(item?.payload_preview || ""),
+          raw: String(item?.raw || ""),
+        }))
+      : [],
+  }));
+  const queueItemCount = queues.reduce(
+    (acc, q) => acc + q.pending + q.inflight + q.dlq,
+    0
+  );
+
   const terminalStrandStates = new Set(["WOVEN", "ARCHIVED", "CLOSED"]);
   const summary = {
     strandCount: strands.length,
@@ -1117,6 +1726,8 @@ export async function collectDashboardSnapshot(options = {}) {
     ).length,
     reportCount: reports.length,
     journalCount: journal.length,
+    queueCount: queues.length,
+    queueItemCount,
     warningCount: warnings.length,
   };
 
@@ -1128,11 +1739,13 @@ export async function collectDashboardSnapshot(options = {}) {
     project: path.basename(effectiveDir),
     summary,
     journalCount: journal.length,
+    queueItemCount,
     workers,
     strands,
     seeds,
     reports,
     journal,
+    queues,
     docs,
     warnings,
   };
@@ -1250,6 +1863,7 @@ export function createDashboardRuntime(options = {}) {
     get eventSeq() {
       return eventSeq;
     },
+    redisClient,
     bumpEventSeq,
     getSnapshot,
     waitForEvent,
@@ -1268,6 +1882,9 @@ function formatSnapshotSummary(snapshot) {
     `Reports: ${s.reportCount} discovered`,
     `Journal: ${s.journalCount ?? 0} entries`,
   ];
+  if ((snapshot.queueItemCount ?? 0) > 0) {
+    lines.push(`Queues:  ${snapshot.queueItemCount} items (${(snapshot.queues || []).length} queues)`);
+  }
 
   if (snapshot.strands.length > 0) {
     lines.push("", "Strands:");
@@ -1470,6 +2087,22 @@ export async function handleJsonRpcMessage(msg, deps = {}) {
             content: report.content,
           },
         });
+      }
+
+      if (toolName === "garden_close_worker") {
+        return rpcResult(id, await handleCloseWorker(args, deps));
+      }
+
+      if (toolName === "garden_send_message") {
+        return rpcResult(id, await handleSendMessage(args, deps));
+      }
+
+      if (toolName === "garden_prune_strand") {
+        return rpcResult(id, await handlePruneStrand(args, deps));
+      }
+
+      if (toolName === "garden_dlq_action") {
+        return rpcResult(id, await handleDlqAction(args, deps));
       }
 
       return rpcError(id, -32602, `Unknown tool: ${String(toolName || "")}`);

@@ -391,6 +391,110 @@ test("live Redis EVALSHA monitor.lua, NOSCRIPT fallback, Pub/Sub PSUBSCRIBE wake
     assert.equal(liveLuaStrand.last_rejected_commit, "deadbeef");
     assert.equal(liveLuaStrand.last_rejection_reason, "Missing test");
     assert.equal(liveLuaStrand.canonical_repo, REPO_ROOT);
+    assert.deepEqual(luaJson.queues, []);
+
+    // Queue & DLQ inspection + garden_dlq_action live Redis verification
+    const qName = "garden:tasks";
+    const pendingKey = `${pfx}queue:{${qName}}`;
+    const leasesKey = `${pfx}leases:{${qName}}`;
+    const dlqKey = `${pfx}queue:dlq:{${qName}}`;
+    const dlqItem1 = JSON.stringify({ id: "t-dlq-1", subject: "Fix build", body: "Retry failed" });
+    const dlqItem2 = JSON.stringify({ task_id: "t-dlq-2", title: "Lint issue" });
+    await probe.command("LPUSH", pendingKey, JSON.stringify({ id: "t-pend-1", subject: "Pending task" }));
+    await probe.command("ZADD", leasesKey, String(nowSec + 120), "t-inflight-1");
+    await probe.command("LPUSH", dlqKey, dlqItem1, dlqItem2);
+
+    const qSnap = await runtime.getSnapshot({ projectDir: projDir });
+    assert.equal(qSnap.queueItemCount, 4);
+    assert.equal(qSnap.queues.length, 1);
+    assert.equal(qSnap.queues[0].queue, qName);
+    assert.equal(qSnap.queues[0].pending, 1);
+    assert.equal(qSnap.queues[0].inflight, 1);
+    assert.equal(qSnap.queues[0].dlq, 2);
+    assert.equal(qSnap.queues[0].dlq_items.length, 2);
+    assert.ok(qSnap.queues[0].dlq_items.some((i) => i.task_id === "t-dlq-1" && i.payload_preview.includes("Fix build")));
+    assert.ok(qSnap.queues[0].dlq_items.some((i) => i.task_id === "t-dlq-2" && i.payload_preview.includes("Lint issue")));
+
+    // Requeue t-dlq-1 -> moves from DLQ to pending list
+    const requeueRes = await handleJsonRpcMessage(
+      {
+        jsonrpc: "2.0",
+        id: 101,
+        method: "tools/call",
+        params: { name: "garden_dlq_action", arguments: { queue: qName, taskId: "t-dlq-1", action: "requeue" } },
+      },
+      { projectDir: projDir, runtime, redisConfig: { redisUrl: probe.redisUrl, prefix: pfx } }
+    );
+    assert.equal(requeueRes.result.isError, undefined);
+    assert.equal(requeueRes.result.structuredContent.ok, true);
+    assert.equal(requeueRes.result.structuredContent.remainingDlq, 1);
+    assert.equal(await probe.command("LLEN", pendingKey), 2);
+    assert.equal(await probe.command("LLEN", dlqKey), 1);
+
+    // Drop t-dlq-2 -> removes from DLQ without requeuing
+    const dropRes = await handleJsonRpcMessage(
+      {
+        jsonrpc: "2.0",
+        id: 102,
+        method: "tools/call",
+        params: { name: "garden_dlq_action", arguments: { queue: qName, taskId: "t-dlq-2", action: "drop" } },
+      },
+      { projectDir: projDir, runtime, redisConfig: { redisUrl: probe.redisUrl, prefix: pfx } }
+    );
+    assert.equal(dropRes.result.isError, undefined);
+    assert.equal(dropRes.result.structuredContent.remainingDlq, 0);
+    assert.equal(await probe.command("LLEN", pendingKey), 2);
+
+    // Missing DLQ item negative control
+    const missingDlqRes = await handleJsonRpcMessage(
+      {
+        jsonrpc: "2.0",
+        id: 103,
+        method: "tools/call",
+        params: { name: "garden_dlq_action", arguments: { queue: qName, taskId: "nonexistent", action: "drop" } },
+      },
+      { projectDir: projDir, runtime, redisConfig: { redisUrl: probe.redisUrl, prefix: pfx } }
+    );
+    assert.equal(missingDlqRes.result.isError, true);
+
+    // Prune REJECTED strand in live Redis; refuse SUBMITTED strand
+    const pruneSubmittedRes = await handleJsonRpcMessage(
+      {
+        jsonrpc: "2.0",
+        id: 104,
+        method: "tools/call",
+        params: { name: "garden_prune_strand", arguments: { taskId: "task-live-older", projectDir: projDir } },
+      },
+      { projectDir: projDir, runtime, redisConfig: { redisUrl: probe.redisUrl, prefix: pfx } }
+    );
+    assert.equal(pruneSubmittedRes.result.isError, true);
+
+    const pruneRejectedRes = await handleJsonRpcMessage(
+      {
+        jsonrpc: "2.0",
+        id: 105,
+        method: "tools/call",
+        params: { name: "garden_prune_strand", arguments: { taskId: "task-live-1", projectDir: projDir } },
+      },
+      { projectDir: projDir, runtime, redisConfig: { redisUrl: probe.redisUrl, prefix: pfx } }
+    );
+    assert.equal(pruneRejectedRes.result.isError, undefined);
+    assert.equal(pruneRejectedRes.result.structuredContent.ok, true);
+    assert.equal(await probe.command("EXISTS", `${pfx}strand:task-live-1`), 0);
+    // Clean queue keys before continuing
+    await probe.command("DEL", pendingKey, leasesKey, dlqKey);
+    // Re-seed task-live-1 for downstream snapshot enrichment assertions below
+    await probe.command("SADD", `${pfx}strands`, "task-live-1");
+    await probe.command(
+      "HSET",
+      `${pfx}strand:task-live-1`,
+      "id", "task-live-1", "task_id", "task-live-1", "project", "garden",
+      "state", "REJECTED", "branch", "strand/task-live-1", "parent_branch", "main",
+      "author", "worker-agy", "auditor", "worker-stale", "seed_id", "open-sown",
+      "last_rejected_commit", "deadbeef", "last_rejection_reason", "Missing test",
+      "strand_path", liveStrandPath, "canonical_repo", REPO_ROOT,
+      "created_at", String(nowSec - 10), "updated_at", String(nowSec)
+    );
 
     // Snapshot enrichment, temp-path filtering, newest-first sorting, & open seed count verification
     const snap = await runtime.getSnapshot({ projectDir: projDir });
@@ -632,7 +736,7 @@ test("live stdio JSON-RPC lifecycle, SEP-1865 metadata, dashboard invariants, an
     assert.deepEqual(pingRes.result, {});
 
     const toolsRes = await client.request("tools/list");
-    assert.equal(toolsRes.result.tools.length, 4);
+    assert.equal(toolsRes.result.tools.length, 8);
     const byName = Object.fromEntries(toolsRes.result.tools.map((t) => [t.name, t]));
 
     assert.equal(byName.garden_dashboard.title, "Garden Dashboard");
@@ -645,9 +749,17 @@ test("live stdio JSON-RPC lifecycle, SEP-1865 metadata, dashboard invariants, an
         ],
       },
     });
-    assert.deepEqual(byName.garden_refresh_state._meta, { ui: { visibility: ["app"] } });
-    assert.deepEqual(byName.garden_wait_event._meta, { ui: { visibility: ["app"] } });
-    assert.deepEqual(byName.garden_read_report._meta, { ui: { visibility: ["app"] } });
+    for (const appTool of [
+      "garden_refresh_state",
+      "garden_wait_event",
+      "garden_read_report",
+      "garden_close_worker",
+      "garden_send_message",
+      "garden_prune_strand",
+      "garden_dlq_action",
+    ]) {
+      assert.deepEqual(byName[appTool]._meta, { ui: { visibility: ["app"] } });
+    }
 
     const resList = await client.request("resources/list");
     assert.equal(resList.result.resources[0].name, "Garden Dashboard");
@@ -665,12 +777,28 @@ test("live stdio JSON-RPC lifecycle, SEP-1865 metadata, dashboard invariants, an
     assert.ok(htmlEntry.text.includes("https://github.com/axiomantic/rhizo"));
     assert.ok(htmlEntry.text.includes("https://github.com/axiomantic/vine"));
     assert.ok(htmlEntry.text.includes("garden_wait_event"));
+    assert.ok(htmlEntry.text.includes("garden_close_worker"));
+    assert.ok(htmlEntry.text.includes("garden_send_message"));
+    assert.ok(htmlEntry.text.includes("garden_prune_strand"));
+    assert.ok(htmlEntry.text.includes("garden_dlq_action"));
     assert.ok(htmlEntry.text.includes("com.google.antigravity/toggle-aux-pane"));
     assert.ok(htmlEntry.text.includes("ui/open-link"));
     assert.ok(htmlEntry.text.includes("ui/message"));
     assert.ok(htmlEntry.text.includes("Columns"));
     assert.ok(htmlEntry.text.includes("sortable"));
     assert.ok(htmlEntry.text.includes('data-tab="journal"'));
+    assert.ok(htmlEntry.text.includes('data-tab="queues"'));
+    assert.ok(htmlEntry.text.includes('qCount > 0 || state.activeTab === "queues"'));
+    assert.ok(htmlEntry.text.includes("Requeue"));
+    assert.ok(htmlEntry.text.includes('"Drop"'));
+    assert.ok(htmlEntry.text.includes('"Prune"'));
+    assert.ok(htmlEntry.text.includes('"Send"'));
+    assert.ok(htmlEntry.text.includes('"Close"'));
+    assert.equal(htmlEntry.text.includes("vine_approve"), false);
+    assert.equal(htmlEntry.text.includes("vine_weave"), false);
+    assert.equal(htmlEntry.text.includes("garden_approve"), false);
+    assert.equal(htmlEntry.text.includes("garden_weave"), false);
+    assert.equal(/>(\s*)(Approve|Weave)(\s*)</.test(htmlEntry.text), false);
     assert.ok(htmlEntry.text.includes("All Events"));
     assert.ok(htmlEntry.text.includes("All Projects"));
     assert.ok(htmlEntry.text.includes("Auditor"));
@@ -683,7 +811,10 @@ test("live stdio JSON-RPC lifecycle, SEP-1865 metadata, dashboard invariants, an
     assert.equal(dashRes.result.isError, undefined);
     assert.ok(dashRes.result.content[0].text.includes("Garden Dashboard"));
     assert.ok(dashRes.result.content[0].text.includes("Journal:"));
+    assert.equal(dashRes.result.content[0].text.includes("Queues:"), false);
     assert.equal(dashRes.result.structuredContent.redisConnected, false);
+    assert.equal(dashRes.result.structuredContent.queueItemCount, 0);
+    assert.deepEqual(dashRes.result.structuredContent.queues, []);
     assert.equal(dashRes.result.structuredContent.summary.openSeedCount, 1);
     assert.ok(Array.isArray(dashRes.result.structuredContent.journal));
     assert.equal(typeof dashRes.result.structuredContent.journalCount, "number");
@@ -787,7 +918,7 @@ test("plugin manifest, MCP config, SVG logo, and bundled Triad skills match Anti
     },
   });
 
-  assert.equal(TOOL_DEFINITIONS.length, 4);
+  assert.equal(TOOL_DEFINITIONS.length, 8);
   const skillsRoot = path.join(PLUGIN_DIR, "skills");
   for (const requiredSkill of ["garden", "frame-problem", "altitude-check", "prune-changeset", "rhizo", "vine"]) {
     const skillMd = path.join(skillsRoot, requiredSkill, "SKILL.md");
@@ -895,5 +1026,112 @@ test("readJournalEntries parses JSONL newest-first, tolerates malformed lines, e
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
     fs.rmSync(tmpScope, { recursive: true, force: true });
+  }
+});
+
+test("write action tools enforce strict validation, strand protection, execFile invocation, and queue summary", async () => {
+  const execCalls = [];
+  const stubExecFile = async (cmd, args) => {
+    execCalls.push({ cmd, args });
+    return { stdout: "ok", stderr: "" };
+  };
+
+  // 1. garden_close_worker validation & execution
+  for (const badAgent of ["", "-bad", "bad agent", "a;rm -rf", "x".repeat(129)]) {
+    const res = await handleJsonRpcMessage(
+      { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "garden_close_worker", arguments: { agent: badAgent } } },
+      { execFile: stubExecFile }
+    );
+    assert.equal(res.result.isError, true, `Expected error for agent '${badAgent}'`);
+  }
+  const closeOk = await handleJsonRpcMessage(
+    { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "garden_close_worker", arguments: { agent: "garden-oak" } } },
+    { execFile: stubExecFile }
+  );
+  assert.equal(closeOk.result.isError, undefined);
+  assert.deepEqual(closeOk.result.structuredContent, { ok: true, agent: "garden-oak", output: "ok" });
+  assert.deepEqual(execCalls[0], { cmd: "rhizo", args: ["close", "garden-oak"] });
+
+  // 2. garden_send_message validation & execution
+  for (const badArgs of [
+    { target: "", body: "hi" },
+    { target: "@bad space", body: "hi" },
+    { target: "garden-oak", body: "   " },
+    { target: "garden-oak", body: "x".repeat(4001) },
+    { target: "garden-oak", subject: "x".repeat(201), body: "hi" },
+  ]) {
+    const res = await handleJsonRpcMessage(
+      { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "garden_send_message", arguments: badArgs } },
+      { execFile: stubExecFile }
+    );
+    assert.equal(res.result.isError, true);
+  }
+  const sendOk = await handleJsonRpcMessage(
+    {
+      jsonrpc: "2.0",
+      id: 4,
+      method: "tools/call",
+      params: { name: "garden_send_message", arguments: { target: "@garden", body: "Status check" } },
+    },
+    { execFile: stubExecFile }
+  );
+  assert.equal(sendOk.result.isError, undefined);
+  assert.equal(sendOk.result.structuredContent.ok, true);
+  assert.equal(execCalls[1].cmd, "rhizo");
+  assert.deepEqual(execCalls[1].args.slice(0, 7), [
+    "send", "--to", "@garden", "--subject", "Dashboard Message", "--body", "Status check",
+  ]);
+
+  // 3. garden_prune_strand refuses SUBMITTED / AUDIT_RATIFIED / active-on-disk, allows orphaned
+  const activeDir = fs.mkdtempSync(path.join(os.tmpdir(), "garden-active-strand-"));
+  const mockStrands = [
+    { id: "t-sub", task_id: "t-sub", state: "SUBMITTED", strand_path: "/nonexistent/sub", canonical_repo: REPO_ROOT },
+    { id: "t-rat", task_id: "t-rat", state: "RATIFIED", status: "AUDIT_RATIFIED", strand_path: "/nonexistent/rat", canonical_repo: REPO_ROOT },
+    { id: "t-act", task_id: "t-act", state: "PROVISIONED", strand_path: activeDir, canonical_repo: REPO_ROOT },
+    { id: "t-orp", task_id: "t-orp", state: "PROVISIONED", strand_path: "/nonexistent/orp", canonical_repo: REPO_ROOT },
+  ];
+  const mockRedis = {
+    evalScript: async (lua) => {
+      if (lua.includes("prune_for_prefix")) {
+        return JSON.stringify({ ok: true, status: "OK", id: "t-orp", action: "pruned" });
+      }
+      return JSON.stringify({
+        now: 1700000000,
+        agents: [],
+        strands: mockStrands,
+        queues: [{ queue: "garden:tasks", pending: 2, inflight: 1, dlq: 0, dlq_items: [] }],
+      });
+    },
+  };
+  try {
+    for (const blockedId of ["t-sub", "t-rat", "t-act"]) {
+      const res = await handleJsonRpcMessage(
+        { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "garden_prune_strand", arguments: { taskId: blockedId } } },
+        { projectDir: REPO_ROOT, redisClient: mockRedis }
+      );
+      assert.equal(res.result.isError, true, `Expected prune refusal for ${blockedId}`);
+    }
+    const pruneOrphan = await handleJsonRpcMessage(
+      { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "garden_prune_strand", arguments: { taskId: "t-orp" } } },
+      { projectDir: REPO_ROOT, redisClient: mockRedis }
+    );
+    assert.equal(pruneOrphan.result.isError, undefined);
+    assert.equal(pruneOrphan.result.structuredContent.ok, true);
+
+    // 4. garden_dlq_action validation & garden_dashboard Queues summary line when queueItemCount > 0
+    const badDlq = await handleJsonRpcMessage(
+      { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "garden_dlq_action", arguments: { queue: "bad queue", taskId: "1", action: "nuke" } } },
+      { projectDir: REPO_ROOT, redisClient: mockRedis }
+    );
+    assert.equal(badDlq.result.isError, true);
+
+    const qDash = await handleJsonRpcMessage(
+      { jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "garden_dashboard", arguments: { projectDir: REPO_ROOT } } },
+      { projectDir: REPO_ROOT, redisClient: mockRedis }
+    );
+    assert.equal(qDash.result.structuredContent.queueItemCount, 3);
+    assert.ok(qDash.result.content[0].text.includes("Queues:  3 items (1 queues)"));
+  } finally {
+    fs.rmSync(activeDir, { recursive: true, force: true });
   }
 });
