@@ -66,5 +66,5 @@ if [ -n "${dangling_links}" ]; then
   exit 1
 fi
 
-echo "Synced Triad skills into ${PLUGIN_SKILLS_DIR}:"
+echo "Synced skills into ${PLUGIN_SKILLS_DIR}:"
 ls -1 "${PLUGIN_SKILLS_DIR}"
