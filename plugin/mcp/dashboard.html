@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Garden Triad Dashboard</title>
+  <title>Garden Dashboard</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -28,7 +28,7 @@
         --bg-tertiary: var(--color-background-tertiary, #1e293b);
         --text-primary: var(--color-text-primary, #f1f5f9);
         --text-secondary: var(--color-text-secondary, #94a3b8);
-        --border-primary: var(--color-border-primary, #293548);
+        --border-primary: var(--color-border-primary, #263144);
         --accent-info: var(--color-info, #38bdf8);
         --accent-success: var(--color-success, #34d399);
         --accent-warning: var(--color-warning, #fbbf24);
@@ -42,7 +42,7 @@
       --bg-tertiary: var(--color-background-tertiary, #1e293b);
       --text-primary: var(--color-text-primary, #f1f5f9);
       --text-secondary: var(--color-text-secondary, #94a3b8);
-      --border-primary: var(--color-border-primary, #293548);
+      --border-primary: var(--color-border-primary, #263144);
       --accent-info: var(--color-info, #38bdf8);
       --accent-success: var(--color-success, #34d399);
       --accent-warning: var(--color-warning, #fbbf24);
@@ -55,7 +55,7 @@
 
     body {
       margin: 0;
-      padding: 14px;
+      padding: 12px 16px 20px;
       background: var(--bg-primary);
       color: var(--text-primary);
       font-family: var(--font-body);
@@ -66,8 +66,8 @@
     .app-shell {
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      max-width: 1200px;
+      gap: 10px;
+      max-width: 1320px;
       margin: 0 auto;
     }
 
@@ -77,14 +77,14 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding-bottom: 10px;
+      padding-bottom: 8px;
       border-bottom: 1px solid var(--border-primary);
     }
 
     .title-group {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       flex-wrap: wrap;
     }
 
@@ -95,41 +95,92 @@
       letter-spacing: -0.01em;
     }
 
-    .pill {
+    .conn-indicator {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      padding: 2px 8px;
-      border-radius: 999px;
-      border: 1px solid var(--border-primary);
-      background: var(--bg-secondary);
+      gap: 5px;
+      font-size: 11.5px;
       color: var(--text-secondary);
-      font-size: 11px;
       font-weight: 500;
     }
 
-    .controls {
+    .conn-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--text-secondary);
+      display: inline-block;
+    }
+
+    .conn-indicator.online .conn-dot {
+      background: var(--accent-success);
+    }
+
+    .conn-indicator.offline .conn-dot {
+      background: var(--accent-warning);
+    }
+
+    .header-controls {
       display: flex;
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
     }
 
+    .view-label-input {
+      font: inherit;
+      font-size: 11.5px;
+      padding: 3px 7px;
+      border: 1px solid transparent;
+      border-bottom: 1px solid var(--border-primary);
+      background: transparent;
+      color: var(--text-secondary);
+      width: 120px;
+    }
+
+    .view-label-input:focus {
+      outline: none;
+      border-bottom-color: var(--accent-info);
+      color: var(--text-primary);
+    }
+
+    .intro {
+      margin: 0;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .intro a {
+      color: var(--accent-info);
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    .intro a:hover {
+      text-decoration: underline;
+    }
+
+    .notice-bar {
+      padding: 6px 0;
+      border-bottom: 1px solid var(--accent-warning);
+      color: var(--accent-warning);
+      font-size: 12px;
+    }
+
     button {
       font: inherit;
       cursor: pointer;
-      border-radius: 6px;
+      border-radius: 4px;
       border: 1px solid var(--border-primary);
-      background: var(--bg-secondary);
+      background: transparent;
       color: var(--text-primary);
-      padding: 5px 10px;
+      padding: 4px 9px;
       font-size: 12px;
       font-weight: 500;
-      transition: background 0.12s ease, border-color 0.12s ease;
     }
 
     button:hover:not(:disabled) {
-      background: var(--bg-tertiary);
+      background: var(--bg-secondary);
     }
 
     button:disabled {
@@ -137,126 +188,135 @@
       cursor: not-allowed;
     }
 
-    button.primary {
-      border-color: var(--accent-info);
+    button.link-btn {
+      border: none;
+      padding: 1px 4px;
       color: var(--accent-info);
+      background: transparent;
+      font-size: 11.5px;
+      font-weight: 500;
+      text-align: left;
     }
 
-    button.tab-btn.active {
-      background: var(--bg-tertiary);
-      border-color: var(--accent-info);
+    button.link-btn:hover:not(:disabled) {
+      text-decoration: underline;
+      background: transparent;
+    }
+
+    button.mini-btn {
+      padding: 2px 6px;
+      font-size: 11px;
+    }
+
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px;
+      border-bottom: 1px solid var(--border-primary);
+    }
+
+    .tab-btn {
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      padding: 6px 12px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+
+    .tab-btn:hover:not(:disabled) {
+      color: var(--text-primary);
+      background: transparent;
+    }
+
+    .tab-btn.active {
+      color: var(--text-primary);
+      border-bottom-color: var(--accent-info);
+      font-weight: 600;
+    }
+
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border-primary);
+    }
+
+    .search-input,
+    .filter-select {
+      font: inherit;
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      border: 1px solid var(--border-primary);
+      background: var(--bg-primary);
       color: var(--text-primary);
     }
 
-    .toggle-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 4px 8px;
+    .search-input {
+      min-width: 210px;
+      flex: 1 1 210px;
+      max-width: 340px;
+    }
+
+    .columns-dropdown {
+      position: relative;
+      margin-left: auto;
+    }
+
+    .columns-dropdown summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 4px 9px;
       border: 1px solid var(--border-primary);
-      border-radius: 6px;
-      background: var(--bg-secondary);
-      color: var(--text-secondary);
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-primary);
+      user-select: none;
+    }
+
+    .columns-dropdown summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .columns-popover {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 4px);
+      z-index: 20;
+      min-width: 170px;
+      padding: 6px 8px;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-primary);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+    }
+
+    .col-option {
+      display: flex;
+      align-items: center;
+      gap: 6px;
       font-size: 12px;
       cursor: pointer;
       user-select: none;
     }
 
-    .summary-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-      gap: 8px;
-    }
-
-    .card {
-      background: var(--bg-secondary);
-      border: 1px solid var(--border-primary);
-      border-radius: 8px;
-      padding: 10px 12px;
-    }
-
-    .card-label {
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--text-secondary);
-      margin-bottom: 4px;
-    }
-
-    .card-value {
-      font-size: 20px;
-      font-weight: 700;
-      line-height: 1.2;
-    }
-
-    .card-sub {
-      font-size: 11px;
-      color: var(--text-secondary);
-      margin-top: 2px;
-    }
-
-    .warnings-box {
-      background: var(--bg-secondary);
-      border: 1px solid var(--accent-warning);
-      border-radius: 8px;
-      padding: 8px 12px;
-    }
-
-    .warnings-title {
-      font-weight: 600;
-      color: var(--accent-warning);
-      margin-bottom: 4px;
-      font-size: 12px;
-    }
-
-    .warnings-list {
-      margin: 0;
-      padding-left: 18px;
-      color: var(--text-secondary);
-      font-size: 12px;
-    }
-
-    .toolbar {
+    .docs-strip {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      justify-content: space-between;
       gap: 8px;
-    }
-
-    .tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-
-    .search-input {
-      font: inherit;
-      padding: 5px 9px;
-      border-radius: 6px;
-      border: 1px solid var(--border-primary);
-      background: var(--bg-secondary);
-      color: var(--text-primary);
-      min-width: 190px;
-      font-size: 12px;
-    }
-
-    .section {
-      background: var(--bg-secondary);
-      border: 1px solid var(--border-primary);
-      border-radius: 8px;
-      overflow: hidden;
-    }
-
-    .section-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 9px 12px;
-      background: var(--bg-tertiary);
+      padding: 4px 0;
       border-bottom: 1px solid var(--border-primary);
-      font-weight: 600;
-      font-size: 12px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
     }
 
     .table-wrap {
@@ -270,14 +330,11 @@
       font-size: 12px;
     }
 
-    th, td {
-      padding: 8px 10px;
+    th,
+    td {
+      padding: 7px 8px;
       border-bottom: 1px solid var(--border-primary);
       vertical-align: top;
-    }
-
-    tr:last-child td {
-      border-bottom: none;
     }
 
     th {
@@ -286,6 +343,28 @@
       font-size: 11px;
       text-transform: uppercase;
       letter-spacing: 0.03em;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    th.sortable {
+      cursor: pointer;
+    }
+
+    th.sortable:hover {
+      color: var(--text-primary);
+    }
+
+    tbody tr:hover {
+      background: var(--bg-secondary);
+    }
+
+    tbody tr.clickable-row {
+      cursor: pointer;
+    }
+
+    tbody tr.selected {
+      background: var(--bg-tertiary);
     }
 
     .mono {
@@ -299,62 +378,34 @@
       font-size: 11.5px;
     }
 
-    .badge {
-      display: inline-block;
-      padding: 2px 7px;
-      border-radius: 999px;
-      font-size: 10.5px;
+    .status-text {
       font-weight: 600;
-      border: 1px solid var(--border-primary);
-      background: var(--bg-tertiary);
-      color: var(--text-primary);
+      font-size: 11px;
       white-space: nowrap;
     }
 
-    .badge-ok {
-      border-color: var(--accent-success);
-      color: var(--accent-success);
-    }
-
-    .badge-warn {
-      border-color: var(--accent-warning);
-      color: var(--accent-warning);
-    }
-
-    .badge-err {
-      border-color: var(--accent-danger);
-      color: var(--accent-danger);
-    }
-
-    .badge-info {
-      border-color: var(--accent-info);
-      color: var(--accent-info);
-    }
+    .status-ok { color: var(--accent-success); }
+    .status-info { color: var(--accent-info); }
+    .status-warn { color: var(--accent-warning); }
+    .status-err { color: var(--accent-danger); }
 
     .btn-row {
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       gap: 4px;
     }
 
-    .mini-btn {
-      padding: 2px 7px;
-      font-size: 11px;
-      border-radius: 5px;
-    }
-
     .empty-state {
-      padding: 16px 12px;
+      padding: 20px 8px;
       color: var(--text-secondary);
-      text-align: center;
       font-size: 12px;
     }
 
     .drawer {
-      border: 1px solid var(--accent-info);
-      border-radius: 8px;
-      background: var(--bg-secondary);
-      overflow: hidden;
+      border-top: 2px solid var(--accent-info);
+      border-bottom: 1px solid var(--border-primary);
+      padding: 8px 0;
     }
 
     .drawer-header {
@@ -362,54 +413,34 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 9px 12px;
-      background: var(--bg-tertiary);
+      padding-bottom: 6px;
       border-bottom: 1px solid var(--border-primary);
     }
 
     .drawer-title {
       font-weight: 600;
       font-size: 12.5px;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
 
     .drawer-body {
-      padding: 12px;
+      padding: 8px 0;
       max-height: 360px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 5px;
     }
 
-    .md-h {
-      margin: 6px 0 2px;
-      font-weight: 700;
-      color: var(--text-primary);
-    }
-
-    .md-h1 { font-size: 15px; }
-    .md-h2 { font-size: 13.5px; }
-    .md-h3 { font-size: 12.5px; }
-
-    .md-p {
-      margin: 0;
-      color: var(--text-primary);
-      white-space: pre-wrap;
-    }
-
-    .md-li {
-      margin-left: 16px;
-      color: var(--text-primary);
-      white-space: pre-wrap;
-    }
-
+    .md-h { margin: 6px 0 2px; font-weight: 700; }
+    .md-h1 { font-size: 14.5px; }
+    .md-h2 { font-size: 13px; }
+    .md-h3 { font-size: 12px; }
+    .md-p { margin: 0; white-space: pre-wrap; }
+    .md-li { margin-left: 16px; white-space: pre-wrap; }
     .md-pre {
       margin: 4px 0;
       padding: 8px;
-      border-radius: 6px;
-      background: var(--bg-primary);
+      background: var(--bg-secondary);
       border: 1px solid var(--border-primary);
       font-family: var(--font-mono);
       font-size: 11.5px;
@@ -426,41 +457,65 @@
   <div class="app-shell">
     <header class="header">
       <div class="title-group">
-        <h1 class="title">Garden Triad</h1>
-        <span id="project-pill" class="pill">project: -</span>
-        <span id="status-pill" class="pill">Connecting...</span>
+        <h1 class="title">Garden Dashboard</h1>
+        <span id="conn-indicator" class="conn-indicator offline">
+          <span class="conn-dot"></span>
+          <span id="conn-text">Offline</span>
+        </span>
+        <span id="project-meta" class="muted mono"></span>
       </div>
-      <div class="controls">
-        <label class="toggle-label">
-          <input id="auto-refresh-toggle" type="checkbox">
-          <span>Auto-refresh (10s)</span>
-        </label>
-        <button id="refresh-btn" class="primary" type="button">Refresh</button>
+      <div class="header-controls">
+        <input
+          id="view-label-input"
+          class="view-label-input"
+          type="text"
+          aria-label="Instance view label"
+          placeholder="View label..."
+        >
+        <button id="refresh-btn" type="button">Refresh</button>
       </div>
     </header>
 
-    <div id="warnings-box" class="warnings-box hidden">
-      <div class="warnings-title">Telemetry Warnings</div>
-      <ul id="warnings-list" class="warnings-list"></ul>
+    <p class="intro">
+      Live telemetry over Redis for Rhizo workers, Vine strands, Garden seeds, and Gate/Audit reports.
+      Repositories:
+      <a class="repo-link" href="https://github.com/axiomantic/garden" data-url="https://github.com/axiomantic/garden" target="_blank" rel="noopener noreferrer">Garden</a>,
+      <a class="repo-link" href="https://github.com/axiomantic/rhizo" data-url="https://github.com/axiomantic/rhizo" target="_blank" rel="noopener noreferrer">Rhizo</a>, and
+      <a class="repo-link" href="https://github.com/axiomantic/vine" data-url="https://github.com/axiomantic/vine" target="_blank" rel="noopener noreferrer">Vine</a>.
+    </p>
+
+    <div id="warnings-bar" class="notice-bar hidden"></div>
+
+    <nav class="tab-bar" role="tablist" aria-label="Dashboard sections">
+      <button class="tab-btn active" data-tab="workers" type="button">Workers (0)</button>
+      <button class="tab-btn" data-tab="strands" type="button">Strands (0)</button>
+      <button class="tab-btn" data-tab="seeds" type="button">Seeds (0)</button>
+      <button class="tab-btn" data-tab="reports" type="button">Reports (0)</button>
+    </nav>
+
+    <div id="filter-bar" class="filter-bar">
+      <input id="search-input" class="search-input" type="search" placeholder="Filter rows...">
+      <select id="project-select" class="filter-select" aria-label="Filter by project">
+        <option value="">All Projects</option>
+      </select>
+      <select id="status-select" class="filter-select" aria-label="Filter by status">
+        <option value="">All Statuses</option>
+      </select>
+      <select id="agent-type-select" class="filter-select" aria-label="Filter by agent type">
+        <option value="">All Agent Types</option>
+      </select>
+      <details id="columns-dropdown" class="columns-dropdown">
+        <summary>Columns</summary>
+        <div id="columns-popover" class="columns-popover"></div>
+      </details>
     </div>
 
-    <section id="summary-grid" class="summary-grid" aria-label="Summary metrics"></section>
-
-    <div class="toolbar">
-      <div class="tabs" role="tablist">
-        <button class="tab-btn active" data-tab="all" type="button">All</button>
-        <button class="tab-btn" data-tab="strands" type="button">Strands</button>
-        <button class="tab-btn" data-tab="workers" type="button">Workers</button>
-        <button class="tab-btn" data-tab="seeds" type="button">Seeds</button>
-        <button class="tab-btn" data-tab="reports" type="button">Reports</button>
-      </div>
-      <input id="filter-input" class="search-input" type="search" placeholder="Filter by task, worker, seed, or tag...">
-    </div>
+    <div id="docs-strip" class="docs-strip hidden"></div>
 
     <section id="report-drawer" class="drawer hidden" aria-live="polite">
       <div class="drawer-header">
         <div>
-          <div id="drawer-title" class="drawer-title">Report</div>
+          <div id="drawer-title" class="drawer-title">File Preview</div>
           <div id="drawer-path" class="muted mono"></div>
         </div>
         <button id="drawer-close-btn" type="button">Close</button>
@@ -468,78 +523,119 @@
       <div id="drawer-body" class="drawer-body"></div>
     </section>
 
-    <section id="strands-section" class="section">
-      <div class="section-header">
-        <span>Vine Strands</span>
-        <span id="strands-count" class="muted">0</span>
-      </div>
-      <div id="strands-content" class="table-wrap"></div>
-    </section>
-
-    <section id="workers-section" class="section">
-      <div class="section-header">
-        <span>Rhizo Workers</span>
-        <span id="workers-count" class="muted">0</span>
-      </div>
-      <div id="workers-content" class="table-wrap"></div>
-    </section>
-
-    <section id="seeds-section" class="section">
-      <div class="section-header">
-        <span>Garden Seeds</span>
-        <span id="seeds-count" class="muted">0</span>
-      </div>
-      <div id="seeds-content" class="table-wrap"></div>
-    </section>
-
-    <section id="reports-section" class="section">
-      <div class="section-header">
-        <span>Discovered Gate &amp; Audit Reports</span>
-        <span id="reports-count" class="muted">0</span>
-      </div>
-      <div id="reports-content" class="table-wrap"></div>
-    </section>
+    <div id="table-container" class="table-wrap"></div>
   </div>
 
   <script>
     (() => {
+      const CLOSED_SEED_STATUSES = new Set(["WOVEN", "HARVESTED", "BLOOMED", "COMPLETED", "DONE"]);
+
+      const TAB_COLUMNS = {
+        workers: [
+          { key: "agent", label: "Agent", defaultVisible: true, sortValue: (w) => w.agent || "" },
+          { key: "agentType", label: "Agent Type", defaultVisible: true, sortValue: (w) => w.agentType || "" },
+          { key: "project", label: "Project", defaultVisible: true, sortValue: (w) => w.project || "" },
+          { key: "role", label: "Role", defaultVisible: true, sortValue: (w) => w.role || "" },
+          { key: "state", label: "State", defaultVisible: true, sortValue: (w) => w.state || "" },
+          { key: "status", label: "Status", defaultVisible: false, sortValue: (w) => w.status || "" },
+          { key: "activity", label: "Activity", defaultVisible: true, sortValue: (w) => w.activity || "" },
+          { key: "tags", label: "Tags", defaultVisible: false, sortValue: (w) => (w.tags || []).join(",") },
+          { key: "host", label: "Host", defaultVisible: false, sortValue: (w) => w.host || "" },
+          { key: "updated_at", label: "Updated", defaultVisible: true, sortValue: (w) => Number(w.updated_at || w.last_seen || 0) },
+          { key: "session", label: "Session", defaultVisible: true, sortValue: (w) => w.conversationId || "" },
+        ],
+        strands: [
+          { key: "task_id", label: "Task", defaultVisible: true, sortValue: (s) => s.task_id || "" },
+          { key: "project", label: "Project", defaultVisible: true, sortValue: (s) => s.project || "" },
+          { key: "state", label: "State", defaultVisible: true, sortValue: (s) => s.lifecycle_state || s.state || "" },
+          { key: "branch", label: "Branch", defaultVisible: true, sortValue: (s) => s.branch || "" },
+          { key: "author", label: "Author", defaultVisible: true, sortValue: (s) => s.author || "" },
+          { key: "auditor", label: "Auditor", defaultVisible: false, sortValue: (s) => s.auditor || "" },
+          { key: "seed_id", label: "Seed", defaultVisible: false, sortValue: (s) => s.seed_id || "" },
+          { key: "reports", label: "Reports", defaultVisible: true, sortValue: (s) => (s.reports || []).length },
+          { key: "sessionLog", label: "Session Log", defaultVisible: true, sortValue: (s) => s.authorTranscriptUri || s.auditorTranscriptUri || "" },
+          { key: "updated_at", label: "Updated", defaultVisible: true, sortValue: (s) => Number(s.updated_at || s.created_at || 0) },
+        ],
+        seeds: [
+          { key: "id", label: "Seed", defaultVisible: true, sortValue: (s) => s.id || "" },
+          { key: "title", label: "Title", defaultVisible: true, sortValue: (s) => s.title || "" },
+          { key: "status", label: "Status", defaultVisible: true, sortValue: (s) => s.status || "" },
+          { key: "season", label: "Season", defaultVisible: false, sortValue: (s) => s.season || "" },
+          { key: "sunlight", label: "Sunlight", defaultVisible: true, sortValue: (s) => s.sunlight || "" },
+          { key: "tags", label: "Tags", defaultVisible: false, sortValue: (s) => (s.tags || []).join(",") },
+          { key: "strandId", label: "Strand", defaultVisible: true, sortValue: (s) => s.strandId || "" },
+          { key: "sessionLog", label: "Session Log", defaultVisible: true, sortValue: (s) => s.transcriptUri || "" },
+          { key: "updated_at", label: "Updated", defaultVisible: true, sortValue: (s) => s.updated_at || s.created_at || "" },
+        ],
+        reports: [
+          { key: "name", label: "Report", defaultVisible: true, sortValue: (r) => r.name || "" },
+          { key: "kind", label: "Kind", defaultVisible: true, sortValue: (r) => r.kind || "" },
+          { key: "taskId", label: "Task", defaultVisible: true, sortValue: (r) => r.taskId || "" },
+          { key: "project", label: "Project", defaultVisible: true, sortValue: (r) => r.project || "" },
+          { key: "author", label: "Author", defaultVisible: true, sortValue: (r) => r.author || "" },
+          { key: "auditor", label: "Auditor", defaultVisible: false, sortValue: (r) => r.auditor || "" },
+          { key: "sessionLog", label: "Session Log", defaultVisible: true, sortValue: (r) => r.authorTranscriptUri || r.auditorTranscriptUri || "" },
+          { key: "modifiedAt", label: "Modified", defaultVisible: true, sortValue: (r) => r.modifiedAt || "" },
+        ],
+      };
+
+      function createTabState(tabName, defaultSortKey, defaultSortDir) {
+        return {
+          search: "",
+          project: "",
+          status: "",
+          agentType: "",
+          sortKey: defaultSortKey,
+          sortDir: defaultSortDir,
+          visibleCols: new Set(
+            TAB_COLUMNS[tabName].filter((c) => c.defaultVisible).map((c) => c.key)
+          ),
+        };
+      }
+
+      // Strictly per-instance in-memory state (zero cross-instance browser storage).
       const state = {
         snapshot: null,
         projectDir: "",
-        activeTab: "all",
-        filterText: "",
+        viewLabel: "",
+        activeTab: "workers",
+        selectedWorkerAgent: "",
+        eventSeq: 0,
+        hostCapabilities: {},
         isRefreshing: false,
-        autoRefreshTimer: null,
+        loopStarted: false,
+        stopped: false,
         nextId: 1,
         pending: new Map(),
+        tabs: {
+          workers: createTabState("workers", "agent", "asc"),
+          strands: createTabState("strands", "updated_at", "desc"),
+          seeds: createTabState("seeds", "updated_at", "desc"),
+          reports: createTabState("reports", "modifiedAt", "desc"),
+        },
       };
 
       const el = {
-        projectPill: document.getElementById("project-pill"),
-        statusPill: document.getElementById("status-pill"),
-        autoRefresh: document.getElementById("auto-refresh-toggle"),
+        connIndicator: document.getElementById("conn-indicator"),
+        connText: document.getElementById("conn-text"),
+        projectMeta: document.getElementById("project-meta"),
+        viewLabelInput: document.getElementById("view-label-input"),
         refreshBtn: document.getElementById("refresh-btn"),
-        warningsBox: document.getElementById("warnings-box"),
-        warningsList: document.getElementById("warnings-list"),
-        summaryGrid: document.getElementById("summary-grid"),
-        filterInput: document.getElementById("filter-input"),
+        warningsBar: document.getElementById("warnings-bar"),
+        searchInput: document.getElementById("search-input"),
+        projectSelect: document.getElementById("project-select"),
+        statusSelect: document.getElementById("status-select"),
+        agentTypeSelect: document.getElementById("agent-type-select"),
+        columnsDropdown: document.getElementById("columns-dropdown"),
+        columnsPopover: document.getElementById("columns-popover"),
+        docsStrip: document.getElementById("docs-strip"),
         reportDrawer: document.getElementById("report-drawer"),
         drawerTitle: document.getElementById("drawer-title"),
         drawerPath: document.getElementById("drawer-path"),
         drawerBody: document.getElementById("drawer-body"),
         drawerCloseBtn: document.getElementById("drawer-close-btn"),
-        strandsSection: document.getElementById("strands-section"),
-        strandsCount: document.getElementById("strands-count"),
-        strandsContent: document.getElementById("strands-content"),
-        workersSection: document.getElementById("workers-section"),
-        workersCount: document.getElementById("workers-count"),
-        workersContent: document.getElementById("workers-content"),
-        seedsSection: document.getElementById("seeds-section"),
-        seedsCount: document.getElementById("seeds-count"),
-        seedsContent: document.getElementById("seeds-content"),
-        reportsSection: document.getElementById("reports-section"),
-        reportsCount: document.getElementById("reports-count"),
-        reportsContent: document.getElementById("reports-content"),
+        tableContainer: document.getElementById("table-container"),
+        tabButtons: Array.from(document.querySelectorAll(".tab-btn")),
       };
 
       function clearNode(node) {
@@ -583,315 +679,108 @@
         window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
       }
 
-      function badgeClassForStrand(lifecycle) {
-        const v = String(lifecycle || "").toUpperCase();
-        if (v === "RATIFIED" || v === "WOVEN" || v === "AUDIT_RATIFIED") return "badge badge-ok";
-        if (v === "SUBMITTED" || v === "PROVISIONED") return "badge badge-info";
-        if (v === "REJECTED" || v === "FAILED") return "badge badge-err";
-        return "badge";
-      }
-
-      function badgeClassForWorker(worker) {
-        const status = String(worker?.status || "").toUpperCase();
-        if (status === "ACTIVE") return "badge badge-ok";
-        if (status === "STALE") return "badge badge-warn";
-        return "badge";
-      }
-
-      function badgeClassForSeed(status) {
-        const v = String(status || "").toUpperCase();
-        if (v === "COMPLETED" || v === "HARVESTED" || v === "DONE") return "badge badge-ok";
-        if (v === "GERMINATING" || v === "ACTIVE" || v === "IN_PROGRESS") return "badge badge-info";
-        return "badge";
-      }
-
-      function matchesFilter(fields) {
-        const q = state.filterText.trim().toLowerCase();
-        if (!q) return true;
-        return fields.some((f) => String(f || "").toLowerCase().includes(q));
-      }
-
-      function renderSummary(snapshot) {
-        clearNode(el.summaryGrid);
-        const s = snapshot?.summary || {};
-        const cards = [
-          {
-            label: "Strands",
-            value: String(s.activeStrandCount ?? 0),
-            sub: `${s.strandCount ?? 0} total · ${s.submittedStrandCount ?? 0} submitted`,
-          },
-          {
-            label: "Workers",
-            value: String(s.activeWorkerCount ?? 0),
-            sub: `${s.listeningWorkerCount ?? 0} listening · ${s.workerCount ?? 0} total`,
-          },
-          {
-            label: "Seeds",
-            value: String(s.openSeedCount ?? 0),
-            sub: `${s.seedCount ?? 0} total sown`,
-          },
-          {
-            label: "Reports",
-            value: String(s.reportCount ?? 0),
-            sub: `${s.warningCount ?? 0} warning(s)`,
-          },
-        ];
-
-        for (const item of cards) {
-          const card = createTextEl("div", "card");
-          card.appendChild(createTextEl("div", "card-label", item.label));
-          card.appendChild(createTextEl("div", "card-value", item.value));
-          card.appendChild(createTextEl("div", "card-sub", item.sub));
-          el.summaryGrid.appendChild(card);
+      function formatEpochOrIso(value) {
+        if (!value) return "-";
+        let date;
+        if (typeof value === "number" || /^\d+$/.test(String(value))) {
+          const num = Number(value);
+          if (!num) return "-";
+          date = new Date(num > 1e12 ? num : num * 1000);
+        } else {
+          date = new Date(String(value));
         }
+        if (Number.isNaN(date.getTime())) return String(value);
+        return date.toLocaleString(undefined, {
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        });
       }
 
-      function renderWarnings(warnings) {
-        clearNode(el.warningsList);
-        if (!Array.isArray(warnings) || warnings.length === 0) {
-          el.warningsBox.classList.add("hidden");
-          return;
-        }
-        el.warningsBox.classList.remove("hidden");
-        for (const w of warnings) {
-          el.warningsList.appendChild(createTextEl("li", "", w));
-        }
+      function statusClassForStrand(val) {
+        const v = String(val || "").toUpperCase();
+        if (v === "RATIFIED" || v === "WOVEN") return "status-text status-ok";
+        if (v === "SUBMITTED" || v === "PROVISIONED" || v === "GATE_PASSED") return "status-text status-info";
+        if (v === "REJECTED" || v === "FAILED") return "status-text status-err";
+        return "status-text";
       }
 
-      function renderStrands(strands) {
-        clearNode(el.strandsContent);
-        const filtered = (strands || []).filter((st) =>
-          matchesFilter([st.task_id, st.lifecycle_state, st.author, st.worker, st.branch])
-        );
-        el.strandsCount.textContent = `${filtered.length} shown`;
+      function statusClassForWorker(val) {
+        const v = String(val || "").toUpperCase();
+        if (v === "ACTIVE") return "status-text status-ok";
+        if (v === "STALE") return "status-text status-warn";
+        return "status-text";
+      }
 
-        if (filtered.length === 0) {
-          el.strandsContent.appendChild(createTextEl("div", "empty-state", "No matching Vine strands."));
-          return;
-        }
+      function statusClassForSeed(val) {
+        const v = String(val || "").toUpperCase();
+        if (CLOSED_SEED_STATUSES.has(v)) return "status-text status-ok";
+        if (v === "GERMINATED" || v === "SPROUTED" || v === "ACTIVE") return "status-text status-info";
+        return "status-text";
+      }
 
-        const table = document.createElement("table");
-        const thead = document.createElement("thead");
-        const hr = document.createElement("tr");
-        for (const h of ["Task / Strand", "State", "Author / Branch", "Reports"]) {
-          hr.appendChild(createTextEl("th", "", h));
-        }
-        thead.appendChild(hr);
-        table.appendChild(thead);
-
-        const tbody = document.createElement("tbody");
-        for (const st of filtered) {
-          const tr = document.createElement("tr");
-
-          const tdTask = document.createElement("td");
-          tdTask.appendChild(createTextEl("div", "mono", st.task_id || st.id || "-"));
-          if (st.strand_path) {
-            tdTask.appendChild(createTextEl("div", "muted mono", st.strand_path));
+      async function openExternalLink(url) {
+        if (!url) return;
+        if (state.hostCapabilities && state.hostCapabilities.openLinks) {
+          try {
+            await sendRequest("ui/open-link", { url });
+            return;
+          } catch {
+            // Fall through to anchor/window fallback.
           }
-          tr.appendChild(tdTask);
+        }
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
 
-          const tdState = document.createElement("td");
-          tdState.appendChild(createTextEl("span", badgeClassForStrand(st.lifecycle_state), st.lifecycle_state || "UNKNOWN"));
-          tr.appendChild(tdState);
-
-          const tdMeta = document.createElement("td");
-          tdMeta.appendChild(createTextEl("div", "", st.author || st.worker || "unassigned"));
-          if (st.branch) {
-            tdMeta.appendChild(createTextEl("div", "muted mono", st.branch));
-          }
-          tr.appendChild(tdMeta);
-
-          const tdRep = document.createElement("td");
-          const reports = Array.isArray(st.reports) ? st.reports : [];
-          if (reports.length === 0) {
-            tdRep.appendChild(createTextEl("span", "muted", "None"));
-          } else {
-            const btnRow = createTextEl("div", "btn-row");
-            for (const rep of reports) {
-              const btn = createTextEl("button", "mini-btn", rep.name || rep.kind || "Report");
-              btn.type = "button";
-              btn.addEventListener("click", () => openReport(rep.path, rep.name));
-              btnRow.appendChild(btn);
+      async function openFileInAuxPane(uri, fallbackPath, fallbackTitle) {
+        if (uri) {
+          try {
+            const res = await sendRequest("com.google.antigravity/toggle-aux-pane", {
+              tabType: "fileView",
+              uri,
+            });
+            if (!res || !res.isError) {
+              return true;
             }
-            tdRep.appendChild(btnRow);
+          } catch {
+            // Host does not support toggle-aux-pane; fallback if file path is allowed.
           }
-          tr.appendChild(tdRep);
-
-          tbody.appendChild(tr);
         }
-        table.appendChild(tbody);
-        el.strandsContent.appendChild(table);
+        if (fallbackPath) {
+          await openInlinePreview(fallbackPath, fallbackTitle || fallbackPath);
+          return true;
+        }
+        return false;
       }
 
-      function renderWorkers(workers) {
-        clearNode(el.workersContent);
-        const filtered = (workers || []).filter((w) =>
-          matchesFilter([
-            w.agent,
-            w.project,
-            w.status,
-            w.listener,
-            Array.isArray(w.tags) ? w.tags.join(" ") : "",
-            w.activity,
-          ])
-        );
-        el.workersCount.textContent = `${filtered.length} shown`;
-
-        if (filtered.length === 0) {
-          el.workersContent.appendChild(createTextEl("div", "empty-state", "No matching Rhizo workers."));
-          return;
+      async function chatWithWorker(worker) {
+        if (!state.hostCapabilities || !state.hostCapabilities.message) return;
+        const target = worker.conversationUri || `@${worker.agent}`;
+        try {
+          await sendRequest("ui/message", {
+            role: "user",
+            content: [{ type: "text", text: `Inspect worker @${worker.agent} (${target})` }],
+          });
+        } catch (err) {
+          renderWarnings([`Chat message failed: ${err instanceof Error ? err.message : String(err)}`]);
         }
+      }
 
-        const table = document.createElement("table");
-        const thead = document.createElement("thead");
-        const hr = document.createElement("tr");
-        for (const h of ["Agent", "Project", "Status", "Listener", "Activity"]) {
-          hr.appendChild(createTextEl("th", "", h));
-        }
-        thead.appendChild(hr);
-        table.appendChild(thead);
-
-        const tbody = document.createElement("tbody");
-        for (const w of filtered) {
-          const tr = document.createElement("tr");
-
-          const tdAgent = document.createElement("td");
-          tdAgent.appendChild(createTextEl("div", "mono", w.agent || "-"));
-          if (Array.isArray(w.tags) && w.tags.length > 0) {
-            tdAgent.appendChild(createTextEl("div", "muted", w.tags.join(", ")));
+      async function copyText(text, btn) {
+        if (!text) return;
+        try {
+          await navigator.clipboard.writeText(text);
+          if (btn) {
+            const prev = btn.textContent;
+            btn.textContent = "Copied";
+            setTimeout(() => {
+              btn.textContent = prev;
+            }, 1200);
           }
-          tr.appendChild(tdAgent);
-
-          tr.appendChild(createTextEl("td", "", w.project || "-"));
-
-          const tdStatus = document.createElement("td");
-          tdStatus.appendChild(createTextEl("span", badgeClassForWorker(w), w.status || "UNKNOWN"));
-          tr.appendChild(tdStatus);
-
-          const tdListener = document.createElement("td");
-          const listenerVal = String(w.listener || "NO_LISTENER");
-          tdListener.appendChild(
-            createTextEl(
-              "span",
-              listenerVal === "LISTENING" ? "badge badge-ok" : "badge",
-              listenerVal
-            )
-          );
-          tr.appendChild(tdListener);
-
-          tr.appendChild(createTextEl("td", "muted", w.activity || w.state || "-"));
-          tbody.appendChild(tr);
+        } catch {
+          // Clipboard may be restricted in some sandboxed contexts.
         }
-        table.appendChild(tbody);
-        el.workersContent.appendChild(table);
-      }
-
-      function renderSeeds(seeds) {
-        clearNode(el.seedsContent);
-        const filtered = (seeds || []).filter((s) =>
-          matchesFilter([
-            s.id,
-            s.title,
-            s.status,
-            s.season,
-            s.sunlight,
-            Array.isArray(s.tags) ? s.tags.join(" ") : "",
-          ])
-        );
-        el.seedsCount.textContent = `${filtered.length} shown`;
-
-        if (filtered.length === 0) {
-          el.seedsContent.appendChild(createTextEl("div", "empty-state", "No matching Garden seeds."));
-          return;
-        }
-
-        const table = document.createElement("table");
-        const thead = document.createElement("thead");
-        const hr = document.createElement("tr");
-        for (const h of ["Seed", "Status", "Season / Sunlight", "Tags"]) {
-          hr.appendChild(createTextEl("th", "", h));
-        }
-        thead.appendChild(hr);
-        table.appendChild(thead);
-
-        const tbody = document.createElement("tbody");
-        for (const s of filtered) {
-          const tr = document.createElement("tr");
-
-          const tdSeed = document.createElement("td");
-          tdSeed.appendChild(createTextEl("div", "", s.title || s.id || "-"));
-          tdSeed.appendChild(createTextEl("div", "muted mono", s.id || ""));
-          tr.appendChild(tdSeed);
-
-          const tdStatus = document.createElement("td");
-          tdStatus.appendChild(createTextEl("span", badgeClassForSeed(s.status), s.status || "SOWN"));
-          tr.appendChild(tdStatus);
-
-          tr.appendChild(createTextEl("td", "", `${s.season || "-"} / ${s.sunlight || "-"}`));
-          tr.appendChild(
-            createTextEl("td", "muted", Array.isArray(s.tags) && s.tags.length > 0 ? s.tags.join(", ") : "-")
-          );
-          tbody.appendChild(tr);
-        }
-        table.appendChild(tbody);
-        el.seedsContent.appendChild(table);
-      }
-
-      function renderReports(reports) {
-        clearNode(el.reportsContent);
-        const filtered = (reports || []).filter((r) =>
-          matchesFilter([r.name, r.taskId, r.scope, r.path, r.kind])
-        );
-        el.reportsCount.textContent = `${filtered.length} shown`;
-
-        if (filtered.length === 0) {
-          el.reportsContent.appendChild(
-            createTextEl("div", "empty-state", "No Gate or Audit reports found in /tmp/vine-* or /tmp/garden-*.")
-          );
-          return;
-        }
-
-        const table = document.createElement("table");
-        const thead = document.createElement("thead");
-        const hr = document.createElement("tr");
-        for (const h of ["Report", "Task / Scope", "Action"]) {
-          hr.appendChild(createTextEl("th", "", h));
-        }
-        thead.appendChild(hr);
-        table.appendChild(thead);
-
-        const tbody = document.createElement("tbody");
-        for (const r of filtered) {
-          const tr = document.createElement("tr");
-
-          const tdName = document.createElement("td");
-          tdName.appendChild(createTextEl("span", r.kind === "gate" ? "badge badge-info" : "badge badge-warn", r.name || "report"));
-          tr.appendChild(tdName);
-
-          const tdScope = document.createElement("td");
-          tdScope.appendChild(createTextEl("div", "mono", r.taskId || r.scope || "-"));
-          tdScope.appendChild(createTextEl("div", "muted mono", r.path || ""));
-          tr.appendChild(tdScope);
-
-          const tdAction = document.createElement("td");
-          const btn = createTextEl("button", "mini-btn primary", "Inspect");
-          btn.type = "button";
-          btn.addEventListener("click", () => openReport(r.path, r.name));
-          tdAction.appendChild(btn);
-          tr.appendChild(tdAction);
-
-          tbody.appendChild(tr);
-        }
-        table.appendChild(tbody);
-        el.reportsContent.appendChild(table);
-      }
-
-      function applyTabVisibility() {
-        const tab = state.activeTab;
-        el.strandsSection.classList.toggle("hidden", tab !== "all" && tab !== "strands");
-        el.workersSection.classList.toggle("hidden", tab !== "all" && tab !== "workers");
-        el.seedsSection.classList.toggle("hidden", tab !== "all" && tab !== "seeds");
-        el.reportsSection.classList.toggle("hidden", tab !== "all" && tab !== "reports");
       }
 
       function renderMarkdownSafe(container, markdown) {
@@ -938,124 +827,695 @@
         flushFence();
       }
 
+      async function openInlinePreview(filePath, title) {
+        if (!filePath) return;
+        el.reportDrawer.classList.remove("hidden");
+        el.drawerTitle.textContent = title || "File Preview";
+        el.drawerPath.textContent = filePath;
+        clearNode(el.drawerBody);
+        el.drawerBody.appendChild(createTextEl("div", "muted", "Loading..."));
+        try {
+          const result = await sendRequest("tools/call", {
+            name: "garden_read_report",
+            arguments: {
+              path: filePath,
+              projectDir: state.projectDir || undefined,
+            },
+          });
+          if (result && result.isError) {
+            clearNode(el.drawerBody);
+            el.drawerBody.appendChild(
+              createTextEl("div", "status-text status-err", result.content?.[0]?.text || "Failed to read file")
+            );
+            return;
+          }
+          const content = result?.structuredContent?.content ?? result?.content?.[0]?.text ?? "";
+          renderMarkdownSafe(el.drawerBody, content);
+        } catch (err) {
+          clearNode(el.drawerBody);
+          el.drawerBody.appendChild(
+            createTextEl("div", "status-text status-err", `Error: ${err instanceof Error ? err.message : String(err)}`)
+          );
+        }
+      }
+
+      function renderWarnings(warnings) {
+        if (!Array.isArray(warnings) || warnings.length === 0) {
+          el.warningsBar.classList.add("hidden");
+          el.warningsBar.textContent = "";
+          return;
+        }
+        el.warningsBar.classList.remove("hidden");
+        el.warningsBar.textContent = warnings.join(" · ");
+      }
+
+      function renderConnectionAndHeader(snapshot) {
+        const online = Boolean(snapshot?.redisConnected);
+        el.connIndicator.classList.toggle("online", online);
+        el.connIndicator.classList.toggle("offline", !online);
+        el.connText.textContent = online ? "Live · Redis" : "Offline";
+        el.projectMeta.textContent = snapshot?.project ? snapshot.project : "";
+      }
+
+      function updateTabCounts(snapshot) {
+        const s = snapshot?.summary || {};
+        const counts = {
+          workers: `${s.workerCount ?? (snapshot?.workers?.length || 0)}`,
+          strands: `${s.strandCount ?? (snapshot?.strands?.length || 0)}`,
+          seeds: `${s.openSeedCount ?? 0}/${s.seedCount ?? (snapshot?.seeds?.length || 0)}`,
+          reports: `${s.reportCount ?? (snapshot?.reports?.length || 0)}`,
+        };
+        const labels = {
+          workers: "Workers",
+          strands: "Strands",
+          seeds: "Seeds",
+          reports: "Reports",
+        };
+        for (const btn of el.tabButtons) {
+          const tab = btn.dataset.tab;
+          btn.textContent = `${labels[tab]} (${counts[tab] ?? 0})`;
+          btn.classList.toggle("active", tab === state.activeTab);
+        }
+      }
+
+      function renderDocsStrip(snapshot) {
+        clearNode(el.docsStrip);
+        const docs = snapshot?.docs || [];
+        if (state.activeTab !== "seeds" || docs.length === 0) {
+          el.docsStrip.classList.add("hidden");
+          return;
+        }
+        el.docsStrip.classList.remove("hidden");
+        el.docsStrip.appendChild(createTextEl("span", "muted", "Project docs:"));
+        for (const doc of docs) {
+          const btn = createTextEl("button", "link-btn mono", doc.name);
+          btn.type = "button";
+          btn.addEventListener("click", () => openFileInAuxPane(doc.uri, doc.path, doc.name));
+          el.docsStrip.appendChild(btn);
+        }
+      }
+
+      function populateSelect(selectEl, defaultLabel, values, currentValue) {
+        clearNode(selectEl);
+        const defOpt = document.createElement("option");
+        defOpt.value = "";
+        defOpt.textContent = defaultLabel;
+        selectEl.appendChild(defOpt);
+        for (const val of values) {
+          const opt = document.createElement("option");
+          opt.value = val;
+          opt.textContent = val;
+          selectEl.appendChild(opt);
+        }
+        selectEl.value = values.includes(currentValue) ? currentValue : "";
+      }
+
+      function renderFilterBarControls() {
+        const tab = state.activeTab;
+        const tabState = state.tabs[tab];
+        const snapshot = state.snapshot || { workers: [], strands: [], seeds: [], reports: [] };
+
+        el.searchInput.value = tabState.search;
+        el.searchInput.placeholder =
+          tab === "workers"
+            ? "Filter agent, role, activity, tags..."
+            : tab === "strands"
+            ? "Filter task, branch, author, seed..."
+            : tab === "seeds"
+            ? "Filter seed id, title, tags..."
+            : "Filter report, task, author...";
+
+        const rows = snapshot[tab] || [];
+        const projects = Array.from(new Set(rows.map((r) => r.project).filter(Boolean))).sort();
+        el.projectSelect.classList.toggle("hidden", tab === "seeds");
+        populateSelect(el.projectSelect, "All Projects", projects, tabState.project);
+
+        if (tab === "workers") {
+          const statuses = Array.from(new Set(rows.map((r) => r.status).filter(Boolean))).sort();
+          populateSelect(el.statusSelect, "All Statuses", statuses, tabState.status);
+          const types = Array.from(new Set(rows.map((r) => r.agentType).filter(Boolean))).sort();
+          el.agentTypeSelect.classList.remove("hidden");
+          populateSelect(el.agentTypeSelect, "All Agent Types", types, tabState.agentType);
+        } else if (tab === "strands") {
+          const states = Array.from(new Set(rows.map((r) => r.lifecycle_state || r.state).filter(Boolean))).sort();
+          populateSelect(el.statusSelect, "All States", states, tabState.status);
+          el.agentTypeSelect.classList.add("hidden");
+        } else if (tab === "seeds") {
+          const statuses = ["OPEN", ...Array.from(new Set(rows.map((r) => r.status).filter(Boolean))).sort()];
+          populateSelect(el.statusSelect, "All Statuses", statuses, tabState.status);
+          el.agentTypeSelect.classList.add("hidden");
+        } else {
+          const kinds = Array.from(new Set(rows.map((r) => r.kind).filter(Boolean))).sort();
+          populateSelect(el.statusSelect, "All Kinds", kinds, tabState.status);
+          el.agentTypeSelect.classList.add("hidden");
+        }
+
+        clearNode(el.columnsPopover);
+        for (const col of TAB_COLUMNS[tab]) {
+          const label = document.createElement("label");
+          label.className = "col-option";
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.checked = tabState.visibleCols.has(col.key);
+          cb.addEventListener("change", () => {
+            if (cb.checked) {
+              tabState.visibleCols.add(col.key);
+            } else if (tabState.visibleCols.size > 1) {
+              tabState.visibleCols.delete(col.key);
+            } else {
+              cb.checked = true;
+              return;
+            }
+            renderActiveTable();
+          });
+          label.appendChild(cb);
+          label.appendChild(createTextEl("span", "", col.label));
+          el.columnsPopover.appendChild(label);
+        }
+      }
+
+      function matchesQuery(fields, query) {
+        const q = query.trim().toLowerCase();
+        if (!q) return true;
+        return fields.some((f) => String(f || "").toLowerCase().includes(q));
+      }
+
+      function filterRows(tab, rows) {
+        const ts = state.tabs[tab];
+        return rows.filter((row) => {
+          if (ts.project && tab !== "seeds" && (row.project || "") !== ts.project) {
+            return false;
+          }
+          if (ts.status) {
+            if (tab === "workers" && row.status !== ts.status) return false;
+            if (tab === "strands" && (row.lifecycle_state || row.state) !== ts.status) return false;
+            if (tab === "reports" && row.kind !== ts.status) return false;
+            if (tab === "seeds") {
+              if (ts.status === "OPEN") {
+                if (CLOSED_SEED_STATUSES.has(String(row.status || "").toUpperCase())) return false;
+              } else if (row.status !== ts.status) {
+                return false;
+              }
+            }
+          }
+          if (tab === "workers" && ts.agentType && row.agentType !== ts.agentType) {
+            return false;
+          }
+          if (tab === "workers") {
+            return matchesQuery(
+              [row.agent, row.agentType, row.project, row.role, row.state, row.status, row.activity, ...(row.tags || []), row.host],
+              ts.search
+            );
+          }
+          if (tab === "strands") {
+            return matchesQuery(
+              [row.task_id, row.project, row.lifecycle_state, row.branch, row.author, row.auditor, row.seed_id],
+              ts.search
+            );
+          }
+          if (tab === "seeds") {
+            return matchesQuery(
+              [row.id, row.title, row.status, row.season, row.sunlight, row.strandId, ...(row.tags || [])],
+              ts.search
+            );
+          }
+          return matchesQuery(
+            [row.name, row.kind, row.taskId, row.project, row.author, row.auditor, row.path],
+            ts.search
+          );
+        });
+      }
+
+      function sortRows(tab, rows) {
+        const ts = state.tabs[tab];
+        const colDef = TAB_COLUMNS[tab].find((c) => c.key === ts.sortKey) || TAB_COLUMNS[tab][0];
+        const dir = ts.sortDir === "desc" ? -1 : 1;
+        return [...rows].sort((a, b) => {
+          const va = colDef.sortValue(a);
+          const vb = colDef.sortValue(b);
+          if (typeof va === "number" && typeof vb === "number") {
+            return (va - vb) * dir;
+          }
+          return String(va).localeCompare(String(vb)) * dir;
+        });
+      }
+
+      function renderCell(tab, colKey, row) {
+        const td = document.createElement("td");
+
+        if (tab === "workers") {
+          switch (colKey) {
+            case "agent":
+              td.appendChild(createTextEl("div", "mono", row.agent || "-"));
+              break;
+            case "agentType":
+              td.textContent = row.agentType || "unknown";
+              break;
+            case "project":
+              td.textContent = row.project || "-";
+              break;
+            case "role":
+              td.textContent = row.role || "-";
+              break;
+            case "state":
+              td.appendChild(createTextEl("span", statusClassForWorker(row.status), row.state || "IDLE"));
+              break;
+            case "status":
+              td.appendChild(createTextEl("span", statusClassForWorker(row.status), `${row.status || "UNKNOWN"} · ${row.listener || "NO_LISTENER"}`));
+              break;
+            case "activity":
+              td.className = "muted";
+              td.textContent = row.activity || "-";
+              break;
+            case "tags":
+              td.className = "muted";
+              td.textContent = Array.isArray(row.tags) && row.tags.length > 0 ? row.tags.join(", ") : "-";
+              break;
+            case "host":
+              td.className = "muted mono";
+              td.textContent = row.host || "-";
+              break;
+            case "updated_at":
+              td.className = "muted";
+              td.textContent = formatEpochOrIso(row.updated_at || row.last_seen);
+              break;
+            case "session": {
+              const rowBtns = createTextEl("div", "btn-row");
+              if (row.transcriptUri) {
+                const openBtn = createTextEl("button", "mini-btn", "Open Log");
+                openBtn.type = "button";
+                openBtn.addEventListener("click", (e) => {
+                  e.stopPropagation();
+                  state.selectedWorkerAgent = row.agent;
+                  openFileInAuxPane(row.transcriptUri, "", `${row.agent} transcript`);
+                });
+                rowBtns.appendChild(openBtn);
+              }
+              if (state.hostCapabilities && state.hostCapabilities.message && (row.conversationUri || row.agent)) {
+                const chatBtn = createTextEl("button", "mini-btn", "Chat");
+                chatBtn.type = "button";
+                chatBtn.addEventListener("click", (e) => {
+                  e.stopPropagation();
+                  chatWithWorker(row);
+                });
+                rowBtns.appendChild(chatBtn);
+              }
+              if (row.conversationUri || row.conversationId) {
+                const copyBtn = createTextEl("button", "mini-btn", "Copy ID");
+                copyBtn.type = "button";
+                copyBtn.addEventListener("click", (e) => {
+                  e.stopPropagation();
+                  copyText(row.conversationUri || row.conversationId, copyBtn);
+                });
+                rowBtns.appendChild(copyBtn);
+              }
+              if (!rowBtns.firstChild) {
+                td.appendChild(createTextEl("span", "muted", "-"));
+              } else {
+                td.appendChild(rowBtns);
+              }
+              break;
+            }
+          }
+          return td;
+        }
+
+        if (tab === "strands") {
+          switch (colKey) {
+            case "task_id":
+              td.appendChild(createTextEl("div", "mono", row.task_id || "-"));
+              break;
+            case "project":
+              td.textContent = row.project || "-";
+              break;
+            case "state":
+              td.appendChild(createTextEl("span", statusClassForStrand(row.lifecycle_state), row.lifecycle_state || "UNKNOWN"));
+              break;
+            case "branch":
+              td.className = "mono muted";
+              td.textContent = row.branch || "-";
+              break;
+            case "author":
+              td.textContent = row.author || "-";
+              break;
+            case "auditor":
+              td.textContent = row.auditor || "-";
+              break;
+            case "seed_id":
+              td.className = "mono muted";
+              td.textContent = row.seed_id || "-";
+              break;
+            case "reports": {
+              const reps = Array.isArray(row.reports) ? row.reports : [];
+              if (reps.length === 0) {
+                td.appendChild(createTextEl("span", "muted", "-"));
+              } else {
+                const rowBtns = createTextEl("div", "btn-row");
+                for (const rep of reps) {
+                  const btn = createTextEl("button", "link-btn mono", rep.name || "report");
+                  btn.type = "button";
+                  btn.addEventListener("click", () => openFileInAuxPane(rep.reportUri, rep.path, rep.name));
+                  rowBtns.appendChild(btn);
+                }
+                td.appendChild(rowBtns);
+              }
+              break;
+            }
+            case "sessionLog": {
+              const rowBtns = createTextEl("div", "btn-row");
+              if (row.authorTranscriptUri) {
+                const aBtn = createTextEl("button", "mini-btn", "Author Log");
+                aBtn.type = "button";
+                aBtn.addEventListener("click", () => openFileInAuxPane(row.authorTranscriptUri));
+                rowBtns.appendChild(aBtn);
+              }
+              if (row.auditorTranscriptUri) {
+                const auBtn = createTextEl("button", "mini-btn", "Auditor Log");
+                auBtn.type = "button";
+                auBtn.addEventListener("click", () => openFileInAuxPane(row.auditorTranscriptUri));
+                rowBtns.appendChild(auBtn);
+              }
+              if (!rowBtns.firstChild) {
+                td.appendChild(createTextEl("span", "muted", "-"));
+              } else {
+                td.appendChild(rowBtns);
+              }
+              break;
+            }
+            case "updated_at":
+              td.className = "muted";
+              td.textContent = formatEpochOrIso(row.updated_at || row.created_at);
+              break;
+          }
+          return td;
+        }
+
+        if (tab === "seeds") {
+          switch (colKey) {
+            case "id": {
+              if (row.seedFileUri || row.seedFilePath) {
+                const btn = createTextEl("button", "link-btn mono", row.id || "-");
+                btn.type = "button";
+                btn.addEventListener("click", () =>
+                  openFileInAuxPane(row.seedFileUri, row.seedFilePath, `${row.id}.toml`)
+                );
+                td.appendChild(btn);
+              } else {
+                td.appendChild(createTextEl("span", "mono", row.id || "-"));
+              }
+              break;
+            }
+            case "title":
+              td.textContent = row.title || "-";
+              break;
+            case "status":
+              td.appendChild(createTextEl("span", statusClassForSeed(row.status), row.status || "SOWN"));
+              break;
+            case "season":
+              td.textContent = row.season || "-";
+              break;
+            case "sunlight":
+              td.textContent = row.sunlight || "-";
+              break;
+            case "tags":
+              td.className = "muted";
+              td.textContent = Array.isArray(row.tags) && row.tags.length > 0 ? row.tags.join(", ") : "-";
+              break;
+            case "strandId":
+              td.className = "mono muted";
+              td.textContent = row.strandId || "-";
+              break;
+            case "sessionLog":
+              if (row.transcriptUri) {
+                const btn = createTextEl("button", "mini-btn", "Open Log");
+                btn.type = "button";
+                btn.addEventListener("click", () => openFileInAuxPane(row.transcriptUri));
+                td.appendChild(btn);
+              } else {
+                td.appendChild(createTextEl("span", "muted", "-"));
+              }
+              break;
+            case "updated_at":
+              td.className = "muted";
+              td.textContent = formatEpochOrIso(row.updated_at || row.created_at);
+              break;
+          }
+          return td;
+        }
+
+        // reports
+        switch (colKey) {
+          case "name": {
+            const btn = createTextEl("button", "link-btn mono", row.name || "report");
+            btn.type = "button";
+            btn.addEventListener("click", () => openFileInAuxPane(row.reportUri, row.path, row.name));
+            td.appendChild(btn);
+            break;
+          }
+          case "kind":
+            td.appendChild(
+              createTextEl("span", row.kind === "gate" ? "status-text status-info" : "status-text status-warn", (row.kind || "report").toUpperCase())
+            );
+            break;
+          case "taskId":
+            td.className = "mono";
+            td.textContent = row.taskId || row.scope || "-";
+            break;
+          case "project":
+            td.textContent = row.project || "-";
+            break;
+          case "author":
+            td.textContent = row.author || "-";
+            break;
+          case "auditor":
+            td.textContent = row.auditor || "-";
+            break;
+          case "sessionLog": {
+            const rowBtns = createTextEl("div", "btn-row");
+            if (row.authorTranscriptUri) {
+              const aBtn = createTextEl("button", "mini-btn", "Author Log");
+              aBtn.type = "button";
+              aBtn.addEventListener("click", () => openFileInAuxPane(row.authorTranscriptUri));
+              rowBtns.appendChild(aBtn);
+            }
+            if (row.auditorTranscriptUri) {
+              const auBtn = createTextEl("button", "mini-btn", "Auditor Log");
+              auBtn.type = "button";
+              auBtn.addEventListener("click", () => openFileInAuxPane(row.auditorTranscriptUri));
+              rowBtns.appendChild(auBtn);
+            }
+            if (!rowBtns.firstChild) {
+              td.appendChild(createTextEl("span", "muted", "-"));
+            } else {
+              td.appendChild(rowBtns);
+            }
+            break;
+          }
+          case "modifiedAt":
+            td.className = "muted";
+            td.textContent = formatEpochOrIso(row.modifiedAt);
+            break;
+        }
+        return td;
+      }
+
+      function renderActiveTable() {
+        clearNode(el.tableContainer);
+        const tab = state.activeTab;
+        const ts = state.tabs[tab];
+        const snapshot = state.snapshot;
+        if (!snapshot) {
+          el.tableContainer.appendChild(createTextEl("div", "empty-state", "Waiting for snapshot..."));
+          return;
+        }
+
+        const rawRows = Array.isArray(snapshot[tab]) ? snapshot[tab] : [];
+        const filtered = filterRows(tab, rawRows);
+        const sorted = sortRows(tab, filtered);
+        const visibleCols = TAB_COLUMNS[tab].filter((c) => ts.visibleCols.has(c.key));
+
+        if (sorted.length === 0) {
+          el.tableContainer.appendChild(createTextEl("div", "empty-state", `No matching ${tab}.`));
+          return;
+        }
+
+        const table = document.createElement("table");
+        const thead = document.createElement("thead");
+        const hr = document.createElement("tr");
+
+        for (const col of visibleCols) {
+          const th = document.createElement("th");
+          th.className = "sortable";
+          const arrow = ts.sortKey === col.key ? (ts.sortDir === "asc" ? " ↑" : " ↓") : "";
+          th.textContent = `${col.label}${arrow}`;
+          th.addEventListener("click", () => {
+            if (ts.sortKey === col.key) {
+              ts.sortDir = ts.sortDir === "asc" ? "desc" : "asc";
+            } else {
+              ts.sortKey = col.key;
+              ts.sortDir = "asc";
+            }
+            renderActiveTable();
+          });
+          hr.appendChild(th);
+        }
+        thead.appendChild(hr);
+        table.appendChild(thead);
+
+        const tbody = document.createElement("tbody");
+        for (const row of sorted) {
+          const tr = document.createElement("tr");
+          if (tab === "workers" && row.agentType === "antigravity" && row.transcriptUri) {
+            tr.classList.add("clickable-row");
+            if (state.selectedWorkerAgent === row.agent) {
+              tr.classList.add("selected");
+            }
+            tr.title = `Open Antigravity transcript for ${row.agent}`;
+            tr.addEventListener("click", () => {
+              state.selectedWorkerAgent = row.agent;
+              renderActiveTable();
+              openFileInAuxPane(row.transcriptUri, "", `${row.agent} transcript`);
+            });
+          }
+          for (const col of visibleCols) {
+            tr.appendChild(renderCell(tab, col.key, row));
+          }
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        el.tableContainer.appendChild(table);
+      }
+
       function renderSnapshot(snapshot) {
         if (!snapshot || typeof snapshot !== "object") return;
         state.snapshot = snapshot;
         if (snapshot.projectDir) {
           state.projectDir = snapshot.projectDir;
         }
-        el.projectPill.textContent = `project: ${snapshot.project || "-"}`;
-        const stamp = snapshot.generatedAt
-          ? new Date(snapshot.generatedAt).toLocaleTimeString()
-          : "ready";
-        el.statusPill.textContent = `Updated ${stamp}`;
-
+        if (typeof snapshot.eventSeq === "number") {
+          state.eventSeq = Math.max(state.eventSeq, snapshot.eventSeq);
+        }
+        renderConnectionAndHeader(snapshot);
         renderWarnings(snapshot.warnings);
-        renderSummary(snapshot);
-        renderStrands(snapshot.strands);
-        renderWorkers(snapshot.workers);
-        renderSeeds(snapshot.seeds);
-        renderReports(snapshot.reports);
-        applyTabVisibility();
+        updateTabCounts(snapshot);
+        renderDocsStrip(snapshot);
+        renderFilterBarControls();
+        renderActiveTable();
       }
 
       async function refreshState() {
         if (state.isRefreshing) return;
         state.isRefreshing = true;
         el.refreshBtn.disabled = true;
-        el.statusPill.textContent = "Refreshing...";
         try {
-          const args = state.projectDir ? { projectDir: state.projectDir } : {};
           const result = await sendRequest("tools/call", {
             name: "garden_refresh_state",
-            arguments: args,
+            arguments: state.projectDir ? { projectDir: state.projectDir } : {},
           });
           if (result && result.structuredContent) {
             renderSnapshot(result.structuredContent);
           } else if (result && result.isError) {
-            const msg = result.content?.[0]?.text || "Refresh returned an error";
-            renderWarnings([msg]);
-            el.statusPill.textContent = "Refresh error";
+            renderWarnings([result.content?.[0]?.text || "Refresh failed"]);
           }
         } catch (err) {
           renderWarnings([`Refresh failed: ${err instanceof Error ? err.message : String(err)}`]);
-          el.statusPill.textContent = "Refresh failed";
         } finally {
           state.isRefreshing = false;
           el.refreshBtn.disabled = false;
         }
       }
 
-      async function openReport(reportPath, title) {
-        if (!reportPath) return;
-        el.reportDrawer.classList.remove("hidden");
-        el.drawerTitle.textContent = title || "Report";
-        el.drawerPath.textContent = reportPath;
-        clearNode(el.drawerBody);
-        el.drawerBody.appendChild(createTextEl("div", "muted", "Loading report..."));
-        try {
-          const result = await sendRequest("tools/call", {
-            name: "garden_read_report",
-            arguments: { path: reportPath },
-          });
-          if (result && result.isError) {
-            clearNode(el.drawerBody);
-            el.drawerBody.appendChild(
-              createTextEl("div", "badge badge-err", result.content?.[0]?.text || "Failed to read report")
-            );
-            return;
+      async function startLiveEventLoop() {
+        if (state.loopStarted || state.stopped) return;
+        state.loopStarted = true;
+        let retryMs = 1000;
+        while (!state.stopped) {
+          try {
+            const res = await sendRequest("tools/call", {
+              name: "garden_wait_event",
+              arguments: {
+                sinceSeq: state.eventSeq,
+                projectDir: state.projectDir || undefined,
+                timeoutMs: 20000,
+              },
+            });
+            retryMs = 1000;
+            if (state.stopped) break;
+            const sc = res && res.structuredContent;
+            if (sc) {
+              if (typeof sc.eventSeq === "number") {
+                state.eventSeq = Math.max(state.eventSeq, sc.eventSeq);
+              }
+              if (sc.changed && sc.snapshot) {
+                renderSnapshot(sc.snapshot);
+              }
+            }
+          } catch {
+            if (state.stopped) break;
+            await new Promise((r) => setTimeout(r, retryMs));
+            retryMs = Math.min(5000, retryMs * 2);
           }
-          const markdown = result?.structuredContent?.content ?? result?.content?.[0]?.text ?? "";
-          renderMarkdownSafe(el.drawerBody, markdown);
-        } catch (err) {
-          clearNode(el.drawerBody);
-          el.drawerBody.appendChild(
-            createTextEl("div", "badge badge-err", `Error: ${err instanceof Error ? err.message : String(err)}`)
-          );
         }
       }
 
-      el.refreshBtn.addEventListener("click", () => {
-        refreshState();
+      for (const link of document.querySelectorAll(".repo-link")) {
+        link.addEventListener("click", (e) => {
+          if (state.hostCapabilities && state.hostCapabilities.openLinks) {
+            e.preventDefault();
+            openExternalLink(link.dataset.url || link.href);
+          }
+        });
+      }
+
+      el.viewLabelInput.addEventListener("input", () => {
+        state.viewLabel = el.viewLabelInput.value;
       });
 
-      el.autoRefresh.addEventListener("change", () => {
-        if (state.autoRefreshTimer) {
-          clearInterval(state.autoRefreshTimer);
-          state.autoRefreshTimer = null;
-        }
-        if (el.autoRefresh.checked) {
-          state.autoRefreshTimer = setInterval(() => {
-            refreshState();
-          }, 10000);
-        }
+      el.refreshBtn.addEventListener("click", () => {
+        refreshState();
       });
 
       el.drawerCloseBtn.addEventListener("click", () => {
         el.reportDrawer.classList.add("hidden");
       });
 
-      el.filterInput.addEventListener("input", () => {
-        state.filterText = el.filterInput.value;
-        if (state.snapshot) {
-          renderStrands(state.snapshot.strands);
-          renderWorkers(state.snapshot.workers);
-          renderSeeds(state.snapshot.seeds);
-          renderReports(state.snapshot.reports);
-        }
+      el.searchInput.addEventListener("input", () => {
+        state.tabs[state.activeTab].search = el.searchInput.value;
+        renderActiveTable();
       });
 
-      for (const btn of document.querySelectorAll(".tab-btn")) {
+      el.projectSelect.addEventListener("change", () => {
+        state.tabs[state.activeTab].project = el.projectSelect.value;
+        renderActiveTable();
+      });
+
+      el.statusSelect.addEventListener("change", () => {
+        state.tabs[state.activeTab].status = el.statusSelect.value;
+        renderActiveTable();
+      });
+
+      el.agentTypeSelect.addEventListener("change", () => {
+        state.tabs[state.activeTab].agentType = el.agentTypeSelect.value;
+        renderActiveTable();
+      });
+
+      for (const btn of el.tabButtons) {
         btn.addEventListener("click", () => {
-          state.activeTab = btn.dataset.tab || "all";
-          for (const b of document.querySelectorAll(".tab-btn")) {
-            b.classList.toggle("active", b === btn);
-          }
-          applyTabVisibility();
+          state.activeTab = btn.dataset.tab || "workers";
+          el.columnsDropdown.open = false;
+          updateTabCounts(state.snapshot);
+          renderDocsStrip(state.snapshot);
+          renderFilterBarControls();
+          renderActiveTable();
         });
       }
 
-      // Register listener BEFORE sending ui/initialize so no host notification is missed.
+      document.addEventListener("click", (e) => {
+        if (el.columnsDropdown.open && !el.columnsDropdown.contains(e.target)) {
+          el.columnsDropdown.open = false;
+        }
+      });
+
       window.addEventListener("message", (event) => {
         const msg = event.data;
         if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0") {
@@ -1077,6 +1537,9 @@
 
         if (msg.id !== undefined && typeof msg.method === "string") {
           if (msg.method === "ping" || msg.method === "ui/resource-teardown") {
+            if (msg.method === "ui/resource-teardown") {
+              state.stopped = true;
+            }
             window.parent.postMessage({ jsonrpc: "2.0", id: msg.id, result: {} }, "*");
           } else {
             window.parent.postMessage(
@@ -1094,7 +1557,6 @@
               if (args && typeof args.projectDir === "string") {
                 state.projectDir = args.projectDir;
               }
-              el.statusPill.textContent = "Loading snapshot...";
               break;
             }
             case "ui/notifications/tool-result": {
@@ -1103,12 +1565,12 @@
                 renderSnapshot(result.structuredContent);
               } else if (result.isError) {
                 renderWarnings([result.content?.[0]?.text || "Tool execution failed"]);
-                el.statusPill.textContent = "Error";
               }
+              startLiveEventLoop();
               break;
             }
             case "ui/notifications/tool-cancelled": {
-              el.statusPill.textContent = "Cancelled";
+              renderWarnings(["Tool call cancelled"]);
               break;
             }
             case "ui/notifications/host-context-changed": {
@@ -1120,24 +1582,21 @@
       });
 
       window.addEventListener("beforeunload", () => {
-        if (state.autoRefreshTimer) {
-          clearInterval(state.autoRefreshTimer);
-          state.autoRefreshTimer = null;
-        }
+        state.stopped = true;
       });
 
       sendRequest("ui/initialize", {
-        appInfo: { name: "Garden Triad", version: "0.2.39" },
+        appInfo: { name: "Garden Dashboard", version: "0.2.39" },
         appCapabilities: {},
         protocolVersion: "2026-01-26",
       })
         .then((initResult) => {
+          state.hostCapabilities = initResult?.hostCapabilities || {};
           applyHostContext(initResult?.hostContext);
           sendNotification("ui/notifications/initialized", {});
-          el.statusPill.textContent = state.snapshot ? el.statusPill.textContent : "Connected";
+          startLiveEventLoop();
         })
         .catch((err) => {
-          el.statusPill.textContent = "Init failed";
           renderWarnings([`Bridge initialization failed: ${err instanceof Error ? err.message : String(err)}`]);
         });
     })();

@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Direct Redis TCP Client, Atomic `monitor.lua`, & Pub/Sub Event Waiter (`plugin/mcp/redis-client.mjs`, `plugin/mcp/monitor.lua`, `plugin/mcp/server.mjs`)**:
+  - Added pure-Node (`node:net`, `node:crypto`) RESP2 TCP client and `PSUBSCRIBE` subscriber resolving Rhizo Redis URL/prefix precedence with `EVALSHA`/`NOSCRIPT`->`EVAL` fallback and bounded reconnect backoff.
+  - Added atomic `plugin/mcp/monitor.lua` returning live Rhizo agents and Vine strands in a single Redis round-trip without spawning subprocesses.
+  - Added `garden_wait_event` long-poll tool backed by Redis Pub/Sub (`events:monitor`, `notify:*`, `task_events`, `leader:*`), worker `agentType`/`conversationUri`/`transcriptUri` enrichment, strand/report/seed transcript correlation, project doc links (`ROADMAP.md`, `CHANGELOG.md`, `AGENTS.md`), and fixed `openSeedCount` excluding `WOVEN`, `HARVESTED`, `BLOOMED`, `COMPLETED`, and `DONE` seeds.
 - **Antigravity Plugin & SEP-1865 MCP App Dashboard (`plugin/`, `scripts/sync_plugin_skills.sh`, `.github/workflows/ci.yml`)**:
   - Added marketplace-ready Antigravity plugin (`plugin/plugin.json`, `plugin/assets/logo.svg`, `plugin/README.md`, `plugin/mcp_config.json`) configuring the `garden-triad` server via `${PLUGIN_ROOT}/mcp/server.mjs`.
   - Added zero-dependency Node ESM MCP App server (`plugin/mcp/server.mjs`) implementing stdio JSON-RPC 2.0 (`garden_dashboard` with `aux_pane`/`global` entrypoints, app-only `garden_refresh_state`, and path-jailed `garden_read_report` under `/tmp/vine-*` and `/tmp/garden-*`) and serving `ui://garden/dashboard.html` (`text/html;profile=mcp-app`).
@@ -22,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `--handoff` (with `--project-dir` and `--json` support) to `doStatus` emitting a compact handoff brief with canonical root, orchestrator leader lease (`rhizo leader status`), active strands (`vine list --json`), open seeds (`.garden/seeds`), and discovered `/tmp/vine-<project>/*/` gate/audit report paths.
 
 ### Changed
+  - Replaced card-grid layout and auto-refresh polling in `plugin/mcp/dashboard.html` with a flat hairline-bordered **Garden Dashboard** UI (`Workers`, `Strands`, `Seeds`, `Reports` tabs), per-instance in-memory filter/sort/column-toggle state, `garden_wait_event` live updates, `ui/open-link` repo links, and `com.google.antigravity/toggle-aux-pane` click-to-open transcript/report/seed integration.
 - **Cross-Repo Guide Sync (`AGENTS.md`)**: Synced embedded Rhizo (`v2.1`) and Vine (`v1.9`) guide blocks via `rhizo guide install`, `vine guide install`, and `garden guide install`.
 - **Decoupled `ROADMAP.md` Auto-Mutation (`src/garden.nim`, `src/review.nim`, `skills/garden/SKILL.md`, `SKILL.md`)**:
   - Removed automatic `ROADMAP.md` disk rewrites from `doPlant` (`garden plant`) and `sowReviewFindings` (`garden review --sow`); `garden roadmap --write` / `--sync` remains the explicit generator.

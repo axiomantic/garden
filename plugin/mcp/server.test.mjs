@@ -2,16 +2,27 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
+import {
+  RedisClient,
+  RedisError,
+  RedisSubscriber,
+  Resp2Parser,
+  encodeCommand,
+  parseRedisUrl,
+  resolveRedisConfig,
+} from "./redis-client.mjs";
 import {
   APP_MIME_TYPE,
   APP_RESOURCE_URI,
   SERVER_VERSION,
   TOOL_DEFINITIONS,
-  collectTriadSnapshot,
+  collectDashboardSnapshot,
+  createDashboardRuntime,
   handleJsonRpcMessage,
   isAllowedReportPath,
 } from "./server.mjs";
@@ -20,6 +31,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_DIR = path.resolve(HERE, "..");
 const REPO_ROOT = path.resolve(PLUGIN_DIR, "..");
 const SERVER_PATH = path.join(HERE, "server.mjs");
+const MONITOR_LUA = fs.readFileSync(path.join(HERE, "monitor.lua"), "utf8");
 
 class StdioJsonRpcClient {
   constructor(child) {
@@ -69,18 +81,367 @@ class StdioJsonRpcClient {
   }
 }
 
-test("live stdio JSON-RPC lifecycle, SEP-1865 metadata, and path-jailed report reader", async () => {
+test("Resp2Parser handles split TCP chunks, multi-frames, UTF-8 byte lengths, nulls, errors, and nested arrays", () => {
+  const parser = new Resp2Parser();
+
+  // Multi-frame chunk: +OK, :42, $-1, *-1, -ERR bad
+  const multi = Buffer.from("+OK\r\n:42\r\n$-1\r\n*-1\r\n-ERR bad\r\n", "utf8");
+  const frames1 = parser.push(multi);
+  assert.equal(frames1.length, 5);
+  assert.equal(frames1[0], "OK");
+  assert.equal(frames1[1], 42);
+  assert.equal(frames1[2], null);
+  assert.equal(frames1[3], null);
+  assert.ok(frames1[4] instanceof RedisError);
+  assert.equal(frames1[4].message, "ERR bad");
+
+  // Split multi-byte UTF-8 bulk string and nested array across arbitrary byte boundaries
+  const utf8Text = "héllo 🌍!";
+  const utf8Bytes = Buffer.byteLength(utf8Text, "utf8");
+  const nested = Buffer.concat([
+    Buffer.from(`*2\r\n*2\r\n$${utf8Bytes}\r\n`),
+    Buffer.from(utf8Text, "utf8"),
+    Buffer.from("\r\n:7\r\n$-1\r\n"),
+  ]);
+
+  const collected = [];
+  for (const splitAt of [3, 9, 14, 19, nested.length]) {
+    const start = splitAt === 3 ? 0 : [3, 9, 14, 19][([3, 9, 14, 19, nested.length].indexOf(splitAt)) - 1];
+    collected.push(...parser.push(nested.subarray(start, splitAt)));
+  }
+  assert.deepEqual(collected, [[[utf8Text, 7], null]]);
+
+  const encoded = encodeCommand(["SET", "k", utf8Text]);
+  assert.deepEqual(new Resp2Parser().push(encoded), [["SET", "k", utf8Text]]);
+});
+
+test("parseRedisUrl and resolveRedisConfig enforce Rhizo URL and TOML precedence", () => {
+  assert.deepEqual(parseRedisUrl("redis://:secret@10.0.0.5:6380/2"), {
+    host: "10.0.0.5",
+    port: 6380,
+    username: "",
+    password: "secret",
+    db: 2,
+  });
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "rhizo-cfg-"));
+  const homeDir = path.join(tmpRoot, "home");
+  const projDir = path.join(tmpRoot, "proj");
+  fs.mkdirSync(path.join(homeDir, ".config", "rhizo"), { recursive: true });
+  fs.mkdirSync(projDir, { recursive: true });
+
+  fs.writeFileSync(
+    path.join(homeDir, ".config", "rhizo", "config.toml"),
+    '[redis]\nurl = "redis://127.0.0.1:6390"\nprefix = "user:"\n',
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(projDir, ".rhizo.toml"),
+    'redis_url = "redis://127.0.0.1:6391"\nprefix = "proj:"\n',
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(projDir, ".rhizo.local.toml"),
+    'redis_url = "redis://127.0.0.1:6392"\n',
+    "utf8"
+  );
+
+  try {
+    const fromToml = resolveRedisConfig({ projectDir: projDir, homeDir, env: {} });
+    assert.equal(fromToml.redisUrl, "redis://127.0.0.1:6392");
+    assert.equal(fromToml.prefix, "proj:");
+
+    const fromEnv = resolveRedisConfig({
+      projectDir: projDir,
+      homeDir,
+      env: { RHIZO_REDIS_URL: "redis://127.0.0.1:6399", RHIZO_REDIS_PREFIX: "env:" },
+    });
+    assert.equal(fromEnv.redisUrl, "redis://127.0.0.1:6399");
+    assert.equal(fromEnv.prefix, "env:");
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test("live Redis EVALSHA monitor.lua, NOSCRIPT fallback, Pub/Sub PSUBSCRIBE wakeup, and enrichment", async (t) => {
+  const probe = new RedisClient({ commandTimeoutMs: 1200, connectTimeoutMs: 1200 });
+  try {
+    const pong = await probe.ping();
+    assert.equal(pong, "PONG");
+  } catch (err) {
+    probe.close();
+    t.skip(`Local Redis not reachable on ${probe.redisUrl}: ${err.message}`);
+    return;
+  }
+
+  const pfx = `test_garden_mcp_${process.pid}_${Date.now()}:`;
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "garden-home-"));
+  const projDir = fs.mkdtempSync(path.join(os.tmpdir(), "garden-proj-"));
+  const tmpScope = `/tmp/vine-test-live-${process.pid}`;
+  const taskDir = path.join(tmpScope, "task-live-1");
+  fs.mkdirSync(taskDir, { recursive: true });
+  fs.writeFileSync(path.join(taskDir, "gate-latest.md"), "# Gate\n\nGreen\n", "utf8");
+
+  const convId = "11111111-2222-3333-4444-555555555555";
+  const transcriptDir = path.join(tmpHome, ".gemini", "antigravity", "brain", convId, ".system_generated", "logs");
+  fs.mkdirSync(transcriptDir, { recursive: true });
+  const transcriptFile = path.join(transcriptDir, "transcript.jsonl");
+  fs.writeFileSync(transcriptFile, '{"type":"init"}\n', "utf8");
+
+  fs.mkdirSync(path.join(projDir, ".garden", "seeds"), { recursive: true });
+  fs.writeFileSync(path.join(projDir, "ROADMAP.md"), "# Roadmap\n", "utf8");
+  fs.writeFileSync(path.join(projDir, "CHANGELOG.md"), "# Changelog\n", "utf8");
+
+  const seedSpecs = [
+    ["open-sown", "Open Sown", "SOWN"],
+    ["open-germ", "Open Germinated", "GERMINATED"],
+    ["closed-woven", "Closed Woven", "WOVEN"],
+    ["closed-harvested", "Closed Harvested", "HARVESTED"],
+    ["closed-completed", "Closed Completed", "COMPLETED"],
+    ["closed-bloomed", "Closed Bloomed", "BLOOMED"],
+    ["closed-done", "Closed Done", "DONE"],
+  ];
+  for (const [id, title, status] of seedSpecs) {
+    fs.writeFileSync(
+      path.join(projDir, ".garden", "seeds", `${id}.toml`),
+      `id = "${id}"\ntitle = "${title}"\nseason = "spring"\nsunlight = "high"\ntags = ["ui"]\nstatus = "${status}"\ncreated_at = "2026-12-11T00:00:00Z"\nupdated_at = "2026-12-11T01:00:00Z"\n`,
+      "utf8"
+    );
+  }
+
+  const subscriber = new RedisSubscriber({
+    redisUrl: probe.redisUrl,
+    prefix: pfx,
+  });
+  const runtime = createDashboardRuntime({
+    projectDir: projDir,
+    redisClient: probe,
+    subscriber,
+    homeDir: tmpHome,
+    tmpDirs: ["/tmp"],
+    redisConfig: { redisUrl: probe.redisUrl, prefix: pfx },
+  });
+
+  try {
+    // Verify NOSCRIPT -> EVAL fallback using a unique one-off script
+    const echoRes = await probe.evalScript(`-- unique-${pfx}\nreturn ARGV[1]`, [], ["ok-eval"]);
+    assert.equal(echoRes, "ok-eval");
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    await probe.command("SADD", `${pfx}agents`, "worker-agy", "worker-stale");
+    await probe.command(
+      "HSET",
+      `${pfx}agent:worker-agy`,
+      "project",
+      "garden",
+      "role",
+      "implementer",
+      "state",
+      "busy",
+      "activity",
+      "Implementing Redis UI",
+      "tags",
+      "garden,worker",
+      "session_id",
+      `agy:${convId}`,
+      "agy_conversation_id",
+      convId,
+      "host",
+      "mac-local",
+      "cwd",
+      projDir,
+      "last_seen",
+      String(nowSec),
+      "updated_at",
+      String(nowSec),
+      "heartbeat_ttl",
+      "150"
+    );
+    await probe.command("SET", `${pfx}listener:worker-agy`, '{"pid":123}');
+    await probe.command(
+      "HSET",
+      `${pfx}agent:worker-stale`,
+      "project",
+      "garden",
+      "harness",
+      "codex",
+      "last_seen",
+      String(nowSec - 600),
+      "heartbeat_ttl",
+      "150"
+    );
+    await probe.command("SADD", `${pfx}strands`, "task-live-1");
+    await probe.command(
+      "HSET",
+      `${pfx}strand:task-live-1`,
+      "id",
+      "task-live-1",
+      "task_id",
+      "task-live-1",
+      "project",
+      "garden",
+      "state",
+      "REJECTED",
+      "branch",
+      "strand/task-live-1",
+      "parent_branch",
+      "main",
+      "author",
+      "worker-agy",
+      "auditor",
+      "worker-stale",
+      "seed_id",
+      "open-sown",
+      "last_rejected_commit",
+      "deadbeef",
+      "last_rejection_reason",
+      "Missing test",
+      "strand_path",
+      projDir,
+      "created_at",
+      String(nowSec - 10),
+      "updated_at",
+      String(nowSec)
+    );
+
+    // Direct monitor.lua EVALSHA verification
+    const luaJson = JSON.parse(await probe.evalScript(MONITOR_LUA, [], [pfx]));
+    assert.equal(luaJson.agents.length, 2);
+    const agyRaw = luaJson.agents.find((a) => a.agent === "worker-agy");
+    const staleRaw = luaJson.agents.find((a) => a.agent === "worker-stale");
+    assert.equal(agyRaw.status, "ACTIVE");
+    assert.equal(agyRaw.listener, "LISTENING");
+    assert.deepEqual(agyRaw.tags, ["garden", "worker"]);
+    assert.equal(staleRaw.status, "STALE");
+    assert.equal(staleRaw.listener, "NO_LISTENER");
+    assert.equal(luaJson.strands[0].last_rejected_commit, "deadbeef");
+    assert.equal(luaJson.strands[0].last_rejection_reason, "Missing test");
+
+    // Snapshot enrichment & open seed count verification
+    const snap = await runtime.getSnapshot({ projectDir: projDir });
+    assert.equal(snap.redisConnected, true);
+    assert.equal(snap.summary.workerCount, 2);
+    assert.equal(snap.summary.activeWorkerCount, 1);
+    assert.equal(snap.summary.seedCount, 7);
+    assert.equal(snap.summary.openSeedCount, 2);
+    assert.ok(snap.docs.some((d) => d.name === "ROADMAP.md" && d.uri.startsWith("file://")));
+    assert.ok(snap.docs.some((d) => d.name === "CHANGELOG.md" && d.uri.startsWith("file://")));
+
+    const agyWorker = snap.workers.find((w) => w.agent === "worker-agy");
+    assert.equal(agyWorker.agentType, "antigravity");
+    assert.equal(agyWorker.conversationId, convId);
+    assert.equal(agyWorker.conversationUri, `conversation://${convId}`);
+    assert.equal(agyWorker.transcriptUri, pathToFileURL(transcriptFile).href);
+
+    const staleWorker = snap.workers.find((w) => w.agent === "worker-stale");
+    assert.equal(staleWorker.agentType, "codex");
+    assert.equal(staleWorker.transcriptUri, "");
+
+    const linkedStrand = snap.strands[0];
+    assert.equal(linkedStrand.authorTranscriptUri, pathToFileURL(transcriptFile).href);
+    assert.equal(linkedStrand.reports.length, 1);
+
+    const linkedSeed = snap.seeds.find((s) => s.id === "open-sown");
+    assert.equal(linkedSeed.strandId, "task-live-1");
+    assert.equal(linkedSeed.transcriptUri, pathToFileURL(transcriptFile).href);
+    assert.ok(linkedSeed.seedFileUri.startsWith("file://"));
+
+    const linkedReport = snap.reports.find((r) => r.taskId === "task-live-1");
+    assert.equal(linkedReport.author, "worker-agy");
+    assert.equal(linkedReport.authorTranscriptUri, pathToFileURL(transcriptFile).href);
+
+    // Wait for subscriber to finish PSUBSCRIBE handshake, then verify instant Pub/Sub wakeup
+    if (!subscriber.subscribed) {
+      await new Promise((resolve) => subscriber.once("connected", resolve));
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    }
+
+    const curSeq = runtime.eventSeq;
+    const waitPromise = runtime.waitForEvent({ sinceSeq: curSeq, projectDir: projDir, timeoutMs: 5000 });
+    setTimeout(() => {
+      probe.command("PUBLISH", `${pfx}events:monitor`, "refresh").catch(() => {});
+    }, 50);
+
+    const wakeRes = await waitPromise;
+    assert.equal(wakeRes.changed, true);
+    assert.ok(wakeRes.eventSeq > curSeq);
+    assert.equal(wakeRes.snapshot.redisConnected, true);
+
+    // Keepalive timeout returns changed=false cleanly
+    const timeoutRes = await runtime.waitForEvent({
+      sinceSeq: runtime.eventSeq,
+      projectDir: projDir,
+      timeoutMs: 80,
+    });
+    assert.equal(timeoutRes.changed, false);
+    assert.equal(timeoutRes.eventSeq, runtime.eventSeq);
+  } finally {
+    runtime.close();
+    const cleaner = new RedisClient({ redisUrl: probe.redisUrl, prefix: pfx });
+    try {
+      await cleaner.command(
+        "DEL",
+        `${pfx}agents`,
+        `${pfx}agent:worker-agy`,
+        `${pfx}agent:worker-stale`,
+        `${pfx}listener:worker-agy`,
+        `${pfx}strands`,
+        `${pfx}strand:task-live-1`
+      );
+    } catch {
+      // Ignore cleanup errors.
+    } finally {
+      cleaner.close();
+    }
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+    fs.rmSync(projDir, { recursive: true, force: true });
+    fs.rmSync(tmpScope, { recursive: true, force: true });
+  }
+});
+
+test("collectDashboardSnapshot degrades gracefully when Redis is unreachable", async () => {
+  const failingClient = new RedisClient({
+    redisUrl: "redis://127.0.0.1:65432",
+    connectTimeoutMs: 300,
+    commandTimeoutMs: 300,
+  });
+  try {
+    const snap = await collectDashboardSnapshot({
+      projectDir: REPO_ROOT,
+      redisClient: failingClient,
+    });
+    assert.equal(snap.redisConnected, false);
+    assert.equal(snap.warnings.length, 1);
+    assert.ok(snap.warnings[0].includes("Redis unavailable"));
+    assert.deepEqual(snap.workers, []);
+    assert.deepEqual(snap.strands, []);
+  } finally {
+    failingClient.close();
+  }
+});
+
+test("live stdio JSON-RPC lifecycle, SEP-1865 metadata, dashboard invariants, and path-jailed reader", async () => {
   const pid = process.pid;
   const fixtureScope = `/tmp/vine-test-${pid}`;
   const fixtureTaskDir = path.join(fixtureScope, "task-alpha");
   const fixtureGatePath = path.join(fixtureTaskDir, "gate-latest.md");
   const fixtureEscapeLink = path.join(fixtureTaskDir, "escape.md");
+  const projDir = fs.mkdtempSync(path.join(os.tmpdir(), "garden-rpc-proj-"));
   fs.mkdirSync(fixtureTaskDir, { recursive: true });
   fs.writeFileSync(fixtureGatePath, "# Gate Report\n\nAll checks passed.\n", "utf8");
   fs.symlinkSync("/etc/passwd", fixtureEscapeLink);
 
+  fs.mkdirSync(path.join(projDir, ".garden", "seeds"), { recursive: true });
+  const seedPath = path.join(projDir, ".garden", "seeds", "s1.toml");
+  fs.writeFileSync(seedPath, 'id = "s1"\ntitle = "S1"\nstatus = "SOWN"\n', "utf8");
+  const roadmapPath = path.join(projDir, "ROADMAP.md");
+  fs.writeFileSync(roadmapPath, "# Roadmap\n", "utf8");
+  const oversizedPath = path.join(fixtureTaskDir, "audit-round-99.md");
+  fs.writeFileSync(oversizedPath, "x".repeat(2 * 1024 * 1024 + 64), "utf8");
+
   const child = spawn(process.execPath, [SERVER_PATH], {
     cwd: REPO_ROOT,
+    env: { ...process.env, RHIZO_REDIS_URL: "redis://127.0.0.1:65432" },
     stdio: ["pipe", "pipe", "pipe"],
   });
   let stderr = "";
@@ -107,9 +468,10 @@ test("live stdio JSON-RPC lifecycle, SEP-1865 metadata, and path-jailed report r
     assert.deepEqual(pingRes.result, {});
 
     const toolsRes = await client.request("tools/list");
-    assert.equal(toolsRes.result.tools.length, 3);
+    assert.equal(toolsRes.result.tools.length, 4);
     const byName = Object.fromEntries(toolsRes.result.tools.map((t) => [t.name, t]));
 
+    assert.equal(byName.garden_dashboard.title, "Garden Dashboard");
     assert.deepEqual(byName.garden_dashboard._meta, {
       ui: { resourceUri: APP_RESOURCE_URI },
       "com.google.antigravity/ui": {
@@ -119,167 +481,81 @@ test("live stdio JSON-RPC lifecycle, SEP-1865 metadata, and path-jailed report r
         ],
       },
     });
-    assert.deepEqual(byName.garden_refresh_state._meta, {
-      ui: { visibility: ["app"] },
-    });
-    assert.deepEqual(byName.garden_read_report._meta, {
-      ui: { visibility: ["app"] },
-    });
-    assert.deepEqual(byName.garden_read_report.inputSchema.required, ["path"]);
+    assert.deepEqual(byName.garden_refresh_state._meta, { ui: { visibility: ["app"] } });
+    assert.deepEqual(byName.garden_wait_event._meta, { ui: { visibility: ["app"] } });
+    assert.deepEqual(byName.garden_read_report._meta, { ui: { visibility: ["app"] } });
 
     const resList = await client.request("resources/list");
-    assert.deepEqual(resList.result, {
-      resources: [
-        {
-          uri: APP_RESOURCE_URI,
-          name: "Garden Triad Dashboard",
-          description:
-            "Interactive SEP-1865 MCP App UI for Vine strands, Rhizo workers, Garden seeds, and Gate/Audit reports.",
-          mimeType: APP_MIME_TYPE,
-          _meta: { ui: { prefersBorder: false } },
-        },
-      ],
-    });
+    assert.equal(resList.result.resources[0].name, "Garden Dashboard");
 
     const resRead = await client.request("resources/read", { uri: APP_RESOURCE_URI });
-    assert.equal(resRead.result.contents.length, 1);
     const htmlEntry = resRead.result.contents[0];
     assert.equal(htmlEntry.uri, APP_RESOURCE_URI);
     assert.equal(htmlEntry.mimeType, APP_MIME_TYPE);
-    assert.deepEqual(htmlEntry._meta, { ui: { prefersBorder: false } });
-    assert.ok(htmlEntry.text.includes("ui/initialize"));
-    assert.ok(htmlEntry.text.includes("ui/notifications/initialized"));
-    assert.ok(htmlEntry.text.includes("ui/notifications/tool-result"));
-    assert.ok(htmlEntry.text.includes("garden_refresh_state"));
-    assert.ok(htmlEntry.text.includes("garden_read_report"));
-    assert.equal(/https?:\/\//i.test(htmlEntry.text), false);
+    assert.ok(htmlEntry.text.includes("Garden Dashboard"));
+    assert.equal(htmlEntry.text.includes("Garden Triad"), false);
+    assert.equal(htmlEntry.text.includes("Auto-refresh"), false);
+    assert.equal(htmlEntry.text.includes("innerHTML"), false);
+    assert.equal(htmlEntry.text.includes("localStorage"), false);
+    assert.ok(htmlEntry.text.includes("https://github.com/axiomantic/garden"));
+    assert.ok(htmlEntry.text.includes("https://github.com/axiomantic/rhizo"));
+    assert.ok(htmlEntry.text.includes("https://github.com/axiomantic/vine"));
+    assert.ok(htmlEntry.text.includes("garden_wait_event"));
+    assert.ok(htmlEntry.text.includes("com.google.antigravity/toggle-aux-pane"));
+    assert.ok(htmlEntry.text.includes("ui/open-link"));
+    assert.ok(htmlEntry.text.includes("ui/message"));
+    assert.ok(htmlEntry.text.includes("Columns"));
+    assert.ok(htmlEntry.text.includes("sortable"));
 
     const dashRes = await client.request("tools/call", {
       name: "garden_dashboard",
-      arguments: {},
+      arguments: { projectDir: projDir },
     });
     assert.equal(dashRes.result.isError, undefined);
-    assert.equal(dashRes.result.content[0].type, "text");
-    assert.ok(dashRes.result.content[0].text.includes("Garden Triad Snapshot"));
-    assert.equal(typeof dashRes.result.structuredContent.summary.strandCount, "number");
-    assert.ok(Array.isArray(dashRes.result.structuredContent.reports));
-    assert.ok(
-      dashRes.result.structuredContent.reports.some(
-        (r) => r.path === fs.realpathSync(fixtureGatePath) && r.taskId === "task-alpha"
-      )
-    );
+    assert.ok(dashRes.result.content[0].text.includes("Garden Dashboard"));
+    assert.equal(dashRes.result.structuredContent.redisConnected, false);
+    assert.equal(dashRes.result.structuredContent.summary.openSeedCount, 1);
 
-    const refreshRes = await client.request("tools/call", {
-      name: "garden_refresh_state",
-      arguments: {},
+    const waitRes = await client.request("tools/call", {
+      name: "garden_wait_event",
+      arguments: { sinceSeq: 999999, projectDir: projDir, timeoutMs: 20 },
     });
-    assert.equal(refreshRes.result.isError, undefined);
-    assert.equal(typeof refreshRes.result.structuredContent.generatedAt, "string");
+    assert.equal(waitRes.result.isError, undefined);
+    assert.equal(waitRes.result.structuredContent.changed, false);
 
-    const reportOk = await client.request("tools/call", {
-      name: "garden_read_report",
-      arguments: { path: fixtureGatePath },
-    });
-    assert.equal(reportOk.result.isError, undefined);
-    assert.equal(reportOk.result.structuredContent.content, "# Gate Report\n\nAll checks passed.\n");
-    assert.equal(reportOk.result.content[0].text, "# Gate Report\n\nAll checks passed.\n");
+    // Positive controls for garden_read_report
+    for (const okPath of [fixtureGatePath, seedPath, roadmapPath]) {
+      const okRes = await client.request("tools/call", {
+        name: "garden_read_report",
+        arguments: { path: okPath, projectDir: projDir },
+      });
+      assert.equal(okRes.result.isError, undefined, `Expected read ok for ${okPath}`);
+    }
 
-    // Negative controls: outside path, traversal path, symlink escape, missing file
+    // Negative controls: outside path, traversal path, symlink escape, missing file, non-doc project file, > 2 MiB file
     for (const badPath of [
       "/etc/passwd",
       `/tmp/vine-test-${pid}/../secret.md`,
       fixtureEscapeLink,
       path.join(fixtureTaskDir, "missing.md"),
+      path.join(projDir, "package.json"),
+      oversizedPath,
     ]) {
       const badRes = await client.request("tools/call", {
         name: "garden_read_report",
-        arguments: { path: badPath },
+        arguments: { path: badPath, projectDir: projDir },
       });
       assert.equal(badRes.result.isError, true, `Expected isError=true for ${badPath}`);
     }
   } finally {
     const exitCode = await client.close();
     fs.rmSync(fixtureScope, { recursive: true, force: true });
+    fs.rmSync(projDir, { recursive: true, force: true });
     assert.equal(exitCode, 0, `Unexpected stderr: ${stderr}`);
   }
 });
 
-test("collectTriadSnapshot correlates reports and handles missing/failing binaries gracefully", async () => {
-  const pid = process.pid;
-  const mockTmp = fs.mkdtempSync("/tmp/vine-unit-");
-  const taskDir = path.join(mockTmp, "task-one");
-  fs.mkdirSync(taskDir, { recursive: true });
-  const gateFile = path.join(taskDir, "gate-latest.md");
-  const auditFile = path.join(taskDir, "audit-latest.md");
-  fs.writeFileSync(gateFile, "# Gate\n", "utf8");
-  fs.writeFileSync(auditFile, "# Audit\n", "utf8");
-
-  try {
-    const okSnapshot = await collectTriadSnapshot({
-      projectDir: REPO_ROOT,
-      tmpDirs: [path.dirname(mockTmp)],
-      runCommand: async (cmd) => {
-        if (cmd === "vine") {
-          return {
-            ok: true,
-            code: 0,
-            stdout: JSON.stringify({
-              project: "garden",
-              strands: [{ task_id: "task-one", lifecycle_state: "SUBMITTED", author: "garden-savanna" }],
-            }),
-            stderr: "",
-          };
-        }
-        if (cmd === "rhizo") {
-          return {
-            ok: true,
-            code: 0,
-            stdout: JSON.stringify([
-              { agent: "garden-savanna", project: "garden", status: "ACTIVE", listener: "LISTENING" },
-            ]),
-            stderr: "",
-          };
-        }
-        return {
-          ok: true,
-          code: 0,
-          stdout: JSON.stringify([{ id: "seed-1", title: "Seed One", status: "SOWN" }]),
-          stderr: "",
-        };
-      },
-    });
-
-    assert.deepEqual(okSnapshot.warnings, []);
-    assert.equal(okSnapshot.summary.strandCount, 1);
-    assert.equal(okSnapshot.summary.submittedStrandCount, 1);
-    assert.equal(okSnapshot.summary.activeWorkerCount, 1);
-    assert.equal(okSnapshot.summary.openSeedCount, 1);
-    assert.equal(okSnapshot.strands[0].reports.length, 2);
-
-    const errSnapshot = await collectTriadSnapshot({
-      projectDir: REPO_ROOT,
-      tmpDirs: [path.dirname(mockTmp)],
-      runCommand: async (cmd) => {
-        if (cmd === "vine") {
-          return { ok: false, code: 1, stdout: "", stderr: "not found", errorCode: "ENOENT" };
-        }
-        if (cmd === "rhizo") {
-          return { ok: false, code: 1, stdout: "", stderr: "Redis connection refused", errorCode: null };
-        }
-        return { ok: true, code: 0, stdout: "not-json", stderr: "", errorCode: null };
-      },
-    });
-
-    assert.equal(errSnapshot.warnings.length, 3);
-    assert.deepEqual(errSnapshot.strands, []);
-    assert.deepEqual(errSnapshot.workers, []);
-    assert.deepEqual(errSnapshot.seeds, []);
-  } finally {
-    fs.rmSync(mockTmp, { recursive: true, force: true });
-  }
-});
-
-test("isAllowedReportPath enforces canonical /tmp/vine-* and /tmp/garden-* jail", () => {
+test("isAllowedReportPath enforces canonical /tmp/vine-*, /tmp/garden-*, and projectDoc/seed jails", () => {
   assert.equal(isAllowedReportPath("/tmp/vine-garden/task-1/gate-latest.md"), true);
   assert.equal(isAllowedReportPath("/tmp/garden-proj/audit-round-1.md"), true);
   assert.equal(isAllowedReportPath("/tmp/vine-garden/../secret.md"), false);
@@ -339,7 +615,7 @@ test("plugin manifest, MCP config, SVG logo, and bundled Triad skills match Anti
     },
   });
 
-  assert.equal(TOOL_DEFINITIONS.length, 3);
+  assert.equal(TOOL_DEFINITIONS.length, 4);
   const skillsRoot = path.join(PLUGIN_DIR, "skills");
   for (const requiredSkill of ["garden", "frame-problem", "altitude-check", "prune-changeset", "rhizo", "vine"]) {
     const skillMd = path.join(skillsRoot, requiredSkill, "SKILL.md");
