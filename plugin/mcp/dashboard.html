@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Garden Triad Dashboard</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-primary: var(--color-background-primary, #ffffff);
+      --bg-secondary: var(--color-background-secondary, #f8fafc);
+      --bg-tertiary: var(--color-background-tertiary, #f1f5f9);
+      --text-primary: var(--color-text-primary, #0f172a);
+      --text-secondary: var(--color-text-secondary, #475569);
+      --border-primary: var(--color-border-primary, #e2e8f0);
+      --accent-info: var(--color-info, #0284c7);
+      --accent-success: var(--color-success, #059669);
+      --accent-warning: var(--color-warning, #d97706);
+      --accent-danger: var(--color-danger, #dc2626);
+      --font-body: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg-primary: var(--color-background-primary, #0b1120);
+        --bg-secondary: var(--color-background-secondary, #111827);
+        --bg-tertiary: var(--color-background-tertiary, #1e293b);
+        --text-primary: var(--color-text-primary, #f1f5f9);
+        --text-secondary: var(--color-text-secondary, #94a3b8);
+        --border-primary: var(--color-border-primary, #293548);
+        --accent-info: var(--color-info, #38bdf8);
+        --accent-success: var(--color-success, #34d399);
+        --accent-warning: var(--color-warning, #fbbf24);
+        --accent-danger: var(--color-danger, #f87171);
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg-primary: var(--color-background-primary, #0b1120);
+      --bg-secondary: var(--color-background-secondary, #111827);
+      --bg-tertiary: var(--color-background-tertiary, #1e293b);
+      --text-primary: var(--color-text-primary, #f1f5f9);
+      --text-secondary: var(--color-text-secondary, #94a3b8);
+      --border-primary: var(--color-border-primary, #293548);
+      --accent-info: var(--color-info, #38bdf8);
+      --accent-success: var(--color-success, #34d399);
+      --accent-warning: var(--color-warning, #fbbf24);
+      --accent-danger: var(--color-danger, #f87171);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 14px;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: var(--font-body);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-primary);
+    }
+
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      font: inherit;
+      cursor: pointer;
+      border-radius: 6px;
+      border: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--bg-tertiary);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      border-color: var(--accent-info);
+      color: var(--accent-info);
+    }
+
+    button.tab-btn.active {
+      background: var(--bg-tertiary);
+      border-color: var(--accent-info);
+      color: var(--text-primary);
+    }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      border: 1px solid var(--border-primary);
+      border-radius: 6px;
+      background: var(--bg-secondary);
+      color: var(--text-secondary);
+      font-size: 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 8px;
+    }
+
+    .card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .card-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+
+    .card-value {
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .card-sub {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .warnings-box {
+      background: var(--bg-secondary);
+      border: 1px solid var(--accent-warning);
+      border-radius: 8px;
+      padding: 8px 12px;
+    }
+
+    .warnings-title {
+      font-weight: 600;
+      color: var(--accent-warning);
+      margin-bottom: 4px;
+      font-size: 12px;
+    }
+
+    .warnings-list {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--text-secondary);
+      font-size: 12px;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .search-input {
+      font: inherit;
+      padding: 5px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+      min-width: 190px;
+      font-size: 12px;
+    }
+
+    .section {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      background: var(--bg-tertiary);
+      border-bottom: 1px solid var(--border-primary);
+      font-weight: 600;
+      font-size: 12px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 12px;
+    }
+
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-primary);
+      vertical-align: top;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    th {
+      color: var(--text-secondary);
+      font-weight: 600;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      word-break: break-word;
+    }
+
+    .muted {
+      color: var(--text-secondary);
+      font-size: 11.5px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      border: 1px solid var(--border-primary);
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .badge-ok {
+      border-color: var(--accent-success);
+      color: var(--accent-success);
+    }
+
+    .badge-warn {
+      border-color: var(--accent-warning);
+      color: var(--accent-warning);
+    }
+
+    .badge-err {
+      border-color: var(--accent-danger);
+      color: var(--accent-danger);
+    }
+
+    .badge-info {
+      border-color: var(--accent-info);
+      color: var(--accent-info);
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .mini-btn {
+      padding: 2px 7px;
+      font-size: 11px;
+      border-radius: 5px;
+    }
+
+    .empty-state {
+      padding: 16px 12px;
+      color: var(--text-secondary);
+      text-align: center;
+      font-size: 12px;
+    }
+
+    .drawer {
+      border: 1px solid var(--accent-info);
+      border-radius: 8px;
+      background: var(--bg-secondary);
+      overflow: hidden;
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+      background: var(--bg-tertiary);
+      border-bottom: 1px solid var(--border-primary);
+    }
+
+    .drawer-title {
+      font-weight: 600;
+      font-size: 12.5px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .drawer-body {
+      padding: 12px;
+      max-height: 360px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .md-h {
+      margin: 6px 0 2px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .md-h1 { font-size: 15px; }
+    .md-h2 { font-size: 13.5px; }
+    .md-h3 { font-size: 12.5px; }
+
+    .md-p {
+      margin: 0;
+      color: var(--text-primary);
+      white-space: pre-wrap;
+    }
+
+    .md-li {
+      margin-left: 16px;
+      color: var(--text-primary);
+      white-space: pre-wrap;
+    }
+
+    .md-pre {
+      margin: 4px 0;
+      padding: 8px;
+      border-radius: 6px;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-primary);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="header">
+      <div class="title-group">
+        <h1 class="title">Garden Triad</h1>
+        <span id="project-pill" class="pill">project: -</span>
+        <span id="status-pill" class="pill">Connecting...</span>
+      </div>
+      <div class="controls">
+        <label class="toggle-label">
+          <input id="auto-refresh-toggle" type="checkbox">
+          <span>Auto-refresh (10s)</span>
+        </label>
+        <button id="refresh-btn" class="primary" type="button">Refresh</button>
+      </div>
+    </header>
+
+    <div id="warnings-box" class="warnings-box hidden">
+      <div class="warnings-title">Telemetry Warnings</div>
+      <ul id="warnings-list" class="warnings-list"></ul>
+    </div>
+
+    <section id="summary-grid" class="summary-grid" aria-label="Summary metrics"></section>
+
+    <div class="toolbar">
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="all" type="button">All</button>
+        <button class="tab-btn" data-tab="strands" type="button">Strands</button>
+        <button class="tab-btn" data-tab="workers" type="button">Workers</button>
+        <button class="tab-btn" data-tab="seeds" type="button">Seeds</button>
+        <button class="tab-btn" data-tab="reports" type="button">Reports</button>
+      </div>
+      <input id="filter-input" class="search-input" type="search" placeholder="Filter by task, worker, seed, or tag...">
+    </div>
+
+    <section id="report-drawer" class="drawer hidden" aria-live="polite">
+      <div class="drawer-header">
+        <div>
+          <div id="drawer-title" class="drawer-title">Report</div>
+          <div id="drawer-path" class="muted mono"></div>
+        </div>
+        <button id="drawer-close-btn" type="button">Close</button>
+      </div>
+      <div id="drawer-body" class="drawer-body"></div>
+    </section>
+
+    <section id="strands-section" class="section">
+      <div class="section-header">
+        <span>Vine Strands</span>
+        <span id="strands-count" class="muted">0</span>
+      </div>
+      <div id="strands-content" class="table-wrap"></div>
+    </section>
+
+    <section id="workers-section" class="section">
+      <div class="section-header">
+        <span>Rhizo Workers</span>
+        <span id="workers-count" class="muted">0</span>
+      </div>
+      <div id="workers-content" class="table-wrap"></div>
+    </section>
+
+    <section id="seeds-section" class="section">
+      <div class="section-header">
+        <span>Garden Seeds</span>
+        <span id="seeds-count" class="muted">0</span>
+      </div>
+      <div id="seeds-content" class="table-wrap"></div>
+    </section>
+
+    <section id="reports-section" class="section">
+      <div class="section-header">
+        <span>Discovered Gate &amp; Audit Reports</span>
+        <span id="reports-count" class="muted">0</span>
+      </div>
+      <div id="reports-content" class="table-wrap"></div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      const state = {
+        snapshot: null,
+        projectDir: "",
+        activeTab: "all",
+        filterText: "",
+        isRefreshing: false,
+        autoRefreshTimer: null,
+        nextId: 1,
+        pending: new Map(),
+      };
+
+      const el = {
+        projectPill: document.getElementById("project-pill"),
+        statusPill: document.getElementById("status-pill"),
+        autoRefresh: document.getElementById("auto-refresh-toggle"),
+        refreshBtn: document.getElementById("refresh-btn"),
+        warningsBox: document.getElementById("warnings-box"),
+        warningsList: document.getElementById("warnings-list"),
+        summaryGrid: document.getElementById("summary-grid"),
+        filterInput: document.getElementById("filter-input"),
+        reportDrawer: document.getElementById("report-drawer"),
+        drawerTitle: document.getElementById("drawer-title"),
+        drawerPath: document.getElementById("drawer-path"),
+        drawerBody: document.getElementById("drawer-body"),
+        drawerCloseBtn: document.getElementById("drawer-close-btn"),
+        strandsSection: document.getElementById("strands-section"),
+        strandsCount: document.getElementById("strands-count"),
+        strandsContent: document.getElementById("strands-content"),
+        workersSection: document.getElementById("workers-section"),
+        workersCount: document.getElementById("workers-count"),
+        workersContent: document.getElementById("workers-content"),
+        seedsSection: document.getElementById("seeds-section"),
+        seedsCount: document.getElementById("seeds-count"),
+        seedsContent: document.getElementById("seeds-content"),
+        reportsSection: document.getElementById("reports-section"),
+        reportsCount: document.getElementById("reports-count"),
+        reportsContent: document.getElementById("reports-content"),
+      };
+
+      function clearNode(node) {
+        while (node.firstChild) {
+          node.removeChild(node.firstChild);
+        }
+      }
+
+      function createTextEl(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+      }
+
+      function applyHostContext(ctx) {
+        if (!ctx || typeof ctx !== "object") return;
+        if (ctx.theme === "dark" || ctx.theme === "light") {
+          document.documentElement.dataset.theme = ctx.theme;
+          document.documentElement.style.colorScheme = ctx.theme;
+        }
+        const vars = ctx.styles && ctx.styles.variables;
+        if (vars && typeof vars === "object") {
+          for (const [key, value] of Object.entries(vars)) {
+            if (key.startsWith("--") && typeof value === "string") {
+              document.documentElement.style.setProperty(key, value);
+            }
+          }
+        }
+      }
+
+      function sendRequest(method, params) {
+        const id = state.nextId++;
+        return new Promise((resolve, reject) => {
+          state.pending.set(id, { resolve, reject });
+          window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
+        });
+      }
+
+      function sendNotification(method, params) {
+        window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
+      }
+
+      function badgeClassForStrand(lifecycle) {
+        const v = String(lifecycle || "").toUpperCase();
+        if (v === "RATIFIED" || v === "WOVEN" || v === "AUDIT_RATIFIED") return "badge badge-ok";
+        if (v === "SUBMITTED" || v === "PROVISIONED") return "badge badge-info";
+        if (v === "REJECTED" || v === "FAILED") return "badge badge-err";
+        return "badge";
+      }
+
+      function badgeClassForWorker(worker) {
+        const status = String(worker?.status || "").toUpperCase();
+        if (status === "ACTIVE") return "badge badge-ok";
+        if (status === "STALE") return "badge badge-warn";
+        return "badge";
+      }
+
+      function badgeClassForSeed(status) {
+        const v = String(status || "").toUpperCase();
+        if (v === "COMPLETED" || v === "HARVESTED" || v === "DONE") return "badge badge-ok";
+        if (v === "GERMINATING" || v === "ACTIVE" || v === "IN_PROGRESS") return "badge badge-info";
+        return "badge";
+      }
+
+      function matchesFilter(fields) {
+        const q = state.filterText.trim().toLowerCase();
+        if (!q) return true;
+        return fields.some((f) => String(f || "").toLowerCase().includes(q));
+      }
+
+      function renderSummary(snapshot) {
+        clearNode(el.summaryGrid);
+        const s = snapshot?.summary || {};
+        const cards = [
+          {
+            label: "Strands",
+            value: String(s.activeStrandCount ?? 0),
+            sub: `${s.strandCount ?? 0} total · ${s.submittedStrandCount ?? 0} submitted`,
+          },
+          {
+            label: "Workers",
+            value: String(s.activeWorkerCount ?? 0),
+            sub: `${s.listeningWorkerCount ?? 0} listening · ${s.workerCount ?? 0} total`,
+          },
+          {
+            label: "Seeds",
+            value: String(s.openSeedCount ?? 0),
+            sub: `${s.seedCount ?? 0} total sown`,
+          },
+          {
+            label: "Reports",
+            value: String(s.reportCount ?? 0),
+            sub: `${s.warningCount ?? 0} warning(s)`,
+          },
+        ];
+
+        for (const item of cards) {
+          const card = createTextEl("div", "card");
+          card.appendChild(createTextEl("div", "card-label", item.label));
+          card.appendChild(createTextEl("div", "card-value", item.value));
+          card.appendChild(createTextEl("div", "card-sub", item.sub));
+          el.summaryGrid.appendChild(card);
+        }
+      }
+
+      function renderWarnings(warnings) {
+        clearNode(el.warningsList);
+        if (!Array.isArray(warnings) || warnings.length === 0) {
+          el.warningsBox.classList.add("hidden");
+          return;
+        }
+        el.warningsBox.classList.remove("hidden");
+        for (const w of warnings) {
+          el.warningsList.appendChild(createTextEl("li", "", w));
+        }
+      }
+
+      function renderStrands(strands) {
+        clearNode(el.strandsContent);
+        const filtered = (strands || []).filter((st) =>
+          matchesFilter([st.task_id, st.lifecycle_state, st.author, st.worker, st.branch])
+        );
+        el.strandsCount.textContent = `${filtered.length} shown`;
+
+        if (filtered.length === 0) {
+          el.strandsContent.appendChild(createTextEl("div", "empty-state", "No matching Vine strands."));
+          return;
+        }
+
+        const table = document.createElement("table");
+        const thead = document.createElement("thead");
+        const hr = document.createElement("tr");
+        for (const h of ["Task / Strand", "State", "Author / Branch", "Reports"]) {
+          hr.appendChild(createTextEl("th", "", h));
+        }
+        thead.appendChild(hr);
+        table.appendChild(thead);
+
+        const tbody = document.createElement("tbody");
+        for (const st of filtered) {
+          const tr = document.createElement("tr");
+
+          const tdTask = document.createElement("td");
+          tdTask.appendChild(createTextEl("div", "mono", st.task_id || st.id || "-"));
+          if (st.strand_path) {
+            tdTask.appendChild(createTextEl("div", "muted mono", st.strand_path));
+          }
+          tr.appendChild(tdTask);
+
+          const tdState = document.createElement("td");
+          tdState.appendChild(createTextEl("span", badgeClassForStrand(st.lifecycle_state), st.lifecycle_state || "UNKNOWN"));
+          tr.appendChild(tdState);
+
+          const tdMeta = document.createElement("td");
+          tdMeta.appendChild(createTextEl("div", "", st.author || st.worker || "unassigned"));
+          if (st.branch) {
+            tdMeta.appendChild(createTextEl("div", "muted mono", st.branch));
+          }
+          tr.appendChild(tdMeta);
+
+          const tdRep = document.createElement("td");
+          const reports = Array.isArray(st.reports) ? st.reports : [];
+          if (reports.length === 0) {
+            tdRep.appendChild(createTextEl("span", "muted", "None"));
+          } else {
+            const btnRow = createTextEl("div", "btn-row");
+            for (const rep of reports) {
+              const btn = createTextEl("button", "mini-btn", rep.name || rep.kind || "Report");
+              btn.type = "button";
+              btn.addEventListener("click", () => openReport(rep.path, rep.name));
+              btnRow.appendChild(btn);
+            }
+            tdRep.appendChild(btnRow);
+          }
+          tr.appendChild(tdRep);
+
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        el.strandsContent.appendChild(table);
+      }
+
+      function renderWorkers(workers) {
+        clearNode(el.workersContent);
+        const filtered = (workers || []).filter((w) =>
+          matchesFilter([
+            w.agent,
+            w.project,
+            w.status,
+            w.listener,
+            Array.isArray(w.tags) ? w.tags.join(" ") : "",
+            w.activity,
+          ])
+        );
+        el.workersCount.textContent = `${filtered.length} shown`;
+
+        if (filtered.length === 0) {
+          el.workersContent.appendChild(createTextEl("div", "empty-state", "No matching Rhizo workers."));
+          return;
+        }
+
+        const table = document.createElement("table");
+        const thead = document.createElement("thead");
+        const hr = document.createElement("tr");
+        for (const h of ["Agent", "Project", "Status", "Listener", "Activity"]) {
+          hr.appendChild(createTextEl("th", "", h));
+        }
+        thead.appendChild(hr);
+        table.appendChild(thead);
+
+        const tbody = document.createElement("tbody");
+        for (const w of filtered) {
+          const tr = document.createElement("tr");
+
+          const tdAgent = document.createElement("td");
+          tdAgent.appendChild(createTextEl("div", "mono", w.agent || "-"));
+          if (Array.isArray(w.tags) && w.tags.length > 0) {
+            tdAgent.appendChild(createTextEl("div", "muted", w.tags.join(", ")));
+          }
+          tr.appendChild(tdAgent);
+
+          tr.appendChild(createTextEl("td", "", w.project || "-"));
+
+          const tdStatus = document.createElement("td");
+          tdStatus.appendChild(createTextEl("span", badgeClassForWorker(w), w.status || "UNKNOWN"));
+          tr.appendChild(tdStatus);
+
+          const tdListener = document.createElement("td");
+          const listenerVal = String(w.listener || "NO_LISTENER");
+          tdListener.appendChild(
+            createTextEl(
+              "span",
+              listenerVal === "LISTENING" ? "badge badge-ok" : "badge",
+              listenerVal
+            )
+          );
+          tr.appendChild(tdListener);
+
+          tr.appendChild(createTextEl("td", "muted", w.activity || w.state || "-"));
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        el.workersContent.appendChild(table);
+      }
+
+      function renderSeeds(seeds) {
+        clearNode(el.seedsContent);
+        const filtered = (seeds || []).filter((s) =>
+          matchesFilter([
+            s.id,
+            s.title,
+            s.status,
+            s.season,
+            s.sunlight,
+            Array.isArray(s.tags) ? s.tags.join(" ") : "",
+          ])
+        );
+        el.seedsCount.textContent = `${filtered.length} shown`;
+
+        if (filtered.length === 0) {
+          el.seedsContent.appendChild(createTextEl("div", "empty-state", "No matching Garden seeds."));
+          return;
+        }
+
+        const table = document.createElement("table");
+        const thead = document.createElement("thead");
+        const hr = document.createElement("tr");
+        for (const h of ["Seed", "Status", "Season / Sunlight", "Tags"]) {
+          hr.appendChild(createTextEl("th", "", h));
+        }
+        thead.appendChild(hr);
+        table.appendChild(thead);
+
+        const tbody = document.createElement("tbody");
+        for (const s of filtered) {
+          const tr = document.createElement("tr");
+
+          const tdSeed = document.createElement("td");
+          tdSeed.appendChild(createTextEl("div", "", s.title || s.id || "-"));
+          tdSeed.appendChild(createTextEl("div", "muted mono", s.id || ""));
+          tr.appendChild(tdSeed);
+
+          const tdStatus = document.createElement("td");
+          tdStatus.appendChild(createTextEl("span", badgeClassForSeed(s.status), s.status || "SOWN"));
+          tr.appendChild(tdStatus);
+
+          tr.appendChild(createTextEl("td", "", `${s.season || "-"} / ${s.sunlight || "-"}`));
+          tr.appendChild(
+            createTextEl("td", "muted", Array.isArray(s.tags) && s.tags.length > 0 ? s.tags.join(", ") : "-")
+          );
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        el.seedsContent.appendChild(table);
+      }
+
+      function renderReports(reports) {
+        clearNode(el.reportsContent);
+        const filtered = (reports || []).filter((r) =>
+          matchesFilter([r.name, r.taskId, r.scope, r.path, r.kind])
+        );
+        el.reportsCount.textContent = `${filtered.length} shown`;
+
+        if (filtered.length === 0) {
+          el.reportsContent.appendChild(
+            createTextEl("div", "empty-state", "No Gate or Audit reports found in /tmp/vine-* or /tmp/garden-*.")
+          );
+          return;
+        }
+
+        const table = document.createElement("table");
+        const thead = document.createElement("thead");
+        const hr = document.createElement("tr");
+        for (const h of ["Report", "Task / Scope", "Action"]) {
+          hr.appendChild(createTextEl("th", "", h));
+        }
+        thead.appendChild(hr);
+        table.appendChild(thead);
+
+        const tbody = document.createElement("tbody");
+        for (const r of filtered) {
+          const tr = document.createElement("tr");
+
+          const tdName = document.createElement("td");
+          tdName.appendChild(createTextEl("span", r.kind === "gate" ? "badge badge-info" : "badge badge-warn", r.name || "report"));
+          tr.appendChild(tdName);
+
+          const tdScope = document.createElement("td");
+          tdScope.appendChild(createTextEl("div", "mono", r.taskId || r.scope || "-"));
+          tdScope.appendChild(createTextEl("div", "muted mono", r.path || ""));
+          tr.appendChild(tdScope);
+
+          const tdAction = document.createElement("td");
+          const btn = createTextEl("button", "mini-btn primary", "Inspect");
+          btn.type = "button";
+          btn.addEventListener("click", () => openReport(r.path, r.name));
+          tdAction.appendChild(btn);
+          tr.appendChild(tdAction);
+
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        el.reportsContent.appendChild(table);
+      }
+
+      function applyTabVisibility() {
+        const tab = state.activeTab;
+        el.strandsSection.classList.toggle("hidden", tab !== "all" && tab !== "strands");
+        el.workersSection.classList.toggle("hidden", tab !== "all" && tab !== "workers");
+        el.seedsSection.classList.toggle("hidden", tab !== "all" && tab !== "seeds");
+        el.reportsSection.classList.toggle("hidden", tab !== "all" && tab !== "reports");
+      }
+
+      function renderMarkdownSafe(container, markdown) {
+        clearNode(container);
+        const lines = String(markdown || "").split(/\r?\n/);
+        let inFence = false;
+        let fenceLines = [];
+
+        const flushFence = () => {
+          if (fenceLines.length > 0) {
+            container.appendChild(createTextEl("pre", "md-pre", fenceLines.join("\n")));
+            fenceLines = [];
+          }
+        };
+
+        for (const line of lines) {
+          if (line.trim().startsWith("```")) {
+            if (inFence) {
+              inFence = false;
+              flushFence();
+            } else {
+              inFence = true;
+            }
+            continue;
+          }
+          if (inFence) {
+            fenceLines.push(line);
+            continue;
+          }
+          if (line.startsWith("### ")) {
+            container.appendChild(createTextEl("div", "md-h md-h3", line.slice(4)));
+          } else if (line.startsWith("## ")) {
+            container.appendChild(createTextEl("div", "md-h md-h2", line.slice(3)));
+          } else if (line.startsWith("# ")) {
+            container.appendChild(createTextEl("div", "md-h md-h1", line.slice(2)));
+          } else if (/^\s*[-*]\s+/.test(line)) {
+            container.appendChild(createTextEl("div", "md-li", `• ${line.replace(/^\s*[-*]\s+/, "")}`));
+          } else if (line.trim() === "") {
+            container.appendChild(createTextEl("div", "md-p", " "));
+          } else {
+            container.appendChild(createTextEl("p", "md-p", line));
+          }
+        }
+        flushFence();
+      }
+
+      function renderSnapshot(snapshot) {
+        if (!snapshot || typeof snapshot !== "object") return;
+        state.snapshot = snapshot;
+        if (snapshot.projectDir) {
+          state.projectDir = snapshot.projectDir;
+        }
+        el.projectPill.textContent = `project: ${snapshot.project || "-"}`;
+        const stamp = snapshot.generatedAt
+          ? new Date(snapshot.generatedAt).toLocaleTimeString()
+          : "ready";
+        el.statusPill.textContent = `Updated ${stamp}`;
+
+        renderWarnings(snapshot.warnings);
+        renderSummary(snapshot);
+        renderStrands(snapshot.strands);
+        renderWorkers(snapshot.workers);
+        renderSeeds(snapshot.seeds);
+        renderReports(snapshot.reports);
+        applyTabVisibility();
+      }
+
+      async function refreshState() {
+        if (state.isRefreshing) return;
+        state.isRefreshing = true;
+        el.refreshBtn.disabled = true;
+        el.statusPill.textContent = "Refreshing...";
+        try {
+          const args = state.projectDir ? { projectDir: state.projectDir } : {};
+          const result = await sendRequest("tools/call", {
+            name: "garden_refresh_state",
+            arguments: args,
+          });
+          if (result && result.structuredContent) {
+            renderSnapshot(result.structuredContent);
+          } else if (result && result.isError) {
+            const msg = result.content?.[0]?.text || "Refresh returned an error";
+            renderWarnings([msg]);
+            el.statusPill.textContent = "Refresh error";
+          }
+        } catch (err) {
+          renderWarnings([`Refresh failed: ${err instanceof Error ? err.message : String(err)}`]);
+          el.statusPill.textContent = "Refresh failed";
+        } finally {
+          state.isRefreshing = false;
+          el.refreshBtn.disabled = false;
+        }
+      }
+
+      async function openReport(reportPath, title) {
+        if (!reportPath) return;
+        el.reportDrawer.classList.remove("hidden");
+        el.drawerTitle.textContent = title || "Report";
+        el.drawerPath.textContent = reportPath;
+        clearNode(el.drawerBody);
+        el.drawerBody.appendChild(createTextEl("div", "muted", "Loading report..."));
+        try {
+          const result = await sendRequest("tools/call", {
+            name: "garden_read_report",
+            arguments: { path: reportPath },
+          });
+          if (result && result.isError) {
+            clearNode(el.drawerBody);
+            el.drawerBody.appendChild(
+              createTextEl("div", "badge badge-err", result.content?.[0]?.text || "Failed to read report")
+            );
+            return;
+          }
+          const markdown = result?.structuredContent?.content ?? result?.content?.[0]?.text ?? "";
+          renderMarkdownSafe(el.drawerBody, markdown);
+        } catch (err) {
+          clearNode(el.drawerBody);
+          el.drawerBody.appendChild(
+            createTextEl("div", "badge badge-err", `Error: ${err instanceof Error ? err.message : String(err)}`)
+          );
+        }
+      }
+
+      el.refreshBtn.addEventListener("click", () => {
+        refreshState();
+      });
+
+      el.autoRefresh.addEventListener("change", () => {
+        if (state.autoRefreshTimer) {
+          clearInterval(state.autoRefreshTimer);
+          state.autoRefreshTimer = null;
+        }
+        if (el.autoRefresh.checked) {
+          state.autoRefreshTimer = setInterval(() => {
+            refreshState();
+          }, 10000);
+        }
+      });
+
+      el.drawerCloseBtn.addEventListener("click", () => {
+        el.reportDrawer.classList.add("hidden");
+      });
+
+      el.filterInput.addEventListener("input", () => {
+        state.filterText = el.filterInput.value;
+        if (state.snapshot) {
+          renderStrands(state.snapshot.strands);
+          renderWorkers(state.snapshot.workers);
+          renderSeeds(state.snapshot.seeds);
+          renderReports(state.snapshot.reports);
+        }
+      });
+
+      for (const btn of document.querySelectorAll(".tab-btn")) {
+        btn.addEventListener("click", () => {
+          state.activeTab = btn.dataset.tab || "all";
+          for (const b of document.querySelectorAll(".tab-btn")) {
+            b.classList.toggle("active", b === btn);
+          }
+          applyTabVisibility();
+        });
+      }
+
+      // Register listener BEFORE sending ui/initialize so no host notification is missed.
+      window.addEventListener("message", (event) => {
+        const msg = event.data;
+        if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0") {
+          return;
+        }
+
+        if (msg.id !== undefined && (msg.result !== undefined || msg.error !== undefined)) {
+          const entry = state.pending.get(msg.id);
+          if (entry) {
+            state.pending.delete(msg.id);
+            if (msg.error) {
+              entry.reject(new Error(msg.error.message || "RPC error"));
+            } else {
+              entry.resolve(msg.result);
+            }
+          }
+          return;
+        }
+
+        if (msg.id !== undefined && typeof msg.method === "string") {
+          if (msg.method === "ping" || msg.method === "ui/resource-teardown") {
+            window.parent.postMessage({ jsonrpc: "2.0", id: msg.id, result: {} }, "*");
+          } else {
+            window.parent.postMessage(
+              { jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "Method not found" } },
+              "*"
+            );
+          }
+          return;
+        }
+
+        if (typeof msg.method === "string") {
+          switch (msg.method) {
+            case "ui/notifications/tool-input": {
+              const args = msg.params && msg.params.arguments;
+              if (args && typeof args.projectDir === "string") {
+                state.projectDir = args.projectDir;
+              }
+              el.statusPill.textContent = "Loading snapshot...";
+              break;
+            }
+            case "ui/notifications/tool-result": {
+              const result = msg.params || {};
+              if (result.structuredContent) {
+                renderSnapshot(result.structuredContent);
+              } else if (result.isError) {
+                renderWarnings([result.content?.[0]?.text || "Tool execution failed"]);
+                el.statusPill.textContent = "Error";
+              }
+              break;
+            }
+            case "ui/notifications/tool-cancelled": {
+              el.statusPill.textContent = "Cancelled";
+              break;
+            }
+            case "ui/notifications/host-context-changed": {
+              applyHostContext(msg.params);
+              break;
+            }
+          }
+        }
+      });
+
+      window.addEventListener("beforeunload", () => {
+        if (state.autoRefreshTimer) {
+          clearInterval(state.autoRefreshTimer);
+          state.autoRefreshTimer = null;
+        }
+      });
+
+      sendRequest("ui/initialize", {
+        appInfo: { name: "Garden Triad", version: "0.2.39" },
+        appCapabilities: {},
+        protocolVersion: "2026-01-26",
+      })
+        .then((initResult) => {
+          applyHostContext(initResult?.hostContext);
+          sendNotification("ui/notifications/initialized", {});
+          el.statusPill.textContent = state.snapshot ? el.statusPill.textContent : "Connected";
+        })
+        .catch((err) => {
+          el.statusPill.textContent = "Init failed";
+          renderWarnings([`Bridge initialization failed: ${err instanceof Error ? err.message : String(err)}`]);
+        });
+    })();
+  </script>
+</body>
+</html>

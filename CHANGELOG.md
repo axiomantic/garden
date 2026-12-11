@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Antigravity Plugin & SEP-1865 MCP App Dashboard (`plugin/`, `scripts/sync_plugin_skills.sh`, `.github/workflows/ci.yml`)**:
+  - Added marketplace-ready Antigravity plugin (`plugin/plugin.json`, `plugin/assets/logo.svg`, `plugin/README.md`, `plugin/mcp_config.json`) configuring the `garden-triad` server via `${PLUGIN_ROOT}/mcp/server.mjs`.
+  - Added zero-dependency Node ESM MCP App server (`plugin/mcp/server.mjs`) implementing stdio JSON-RPC 2.0 (`garden_dashboard` with `aux_pane`/`global` entrypoints, app-only `garden_refresh_state`, and path-jailed `garden_read_report` under `/tmp/vine-*` and `/tmp/garden-*`) and serving `ui://garden/dashboard.html` (`text/html;profile=mcp-app`).
+  - Added self-contained SEP-1865 dashboard UI (`plugin/mcp/dashboard.html`) with theme-adaptive host CSS variables, XSS-safe DOM rendering, live refresh/auto-refresh toggle, Strands/Workers/Seeds/Reports views, and an inline Markdown report viewer drawer.
+  - Added `scripts/sync_plugin_skills.sh` and bundled dereferenced Triad skills (`plugin/skills/` covering all Garden skills plus `rhizo` and `vine`).
+  - Added `plugin/mcp/server.test.mjs` (`node --test`) and wired Node.js setup + `node --test plugin/mcp/server.test.mjs` into `.github/workflows/ci.yml`.
 - **Triad Diagnostics (`garden doctor`, `src/doctor.nim`, `src/garden.nim`)**:
   - Added read-only health diagnostics across Redis connectivity (`rhizo ping`), installed binary versions (`garden`, `rhizo`, `vine`, `rift`), `AGENTS.md` guide blocks and version parity, active/orphaned Vine strands (`vine list --json`), and active/stale Rhizo handles (`rhizo who --all --json`), plus safe `--fix` repairs (guide re-installs and `rhizo sweep`) and `--json` output.
 - **Cross-File Release Parity & Version Bump (`garden release`, `src/release.nim`, `src/garden.nim`)**:

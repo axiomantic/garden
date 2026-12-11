@@ -46,6 +46,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
       - name: Build Garden binary
         run: |
           mkdir -p bin
@@ -54,7 +59,7 @@ jobs:
       - name: Run automated test suite
         run: |
           set -o pipefail
-          (nimble test && nimble check) 2>&1 | tee ci_test.log || {
+          (nimble test && nimble check && node --test plugin/mcp/server.test.mjs) 2>&1 | tee ci_test.log || {
             FAIL_MSG="$((grep -E '(\[FAILED\]|Check failed:|Error:|Unhandled exception:|Defect|Exception|FAILED:)' -B 2 -A 3 ci_test.log || tail -n 30 ci_test.log) | tail -n 35 | tr '\r\n' '  ')"
             echo "::error title=CI Test Failure::${FAIL_MSG}"
             rm -f ci_test.log
