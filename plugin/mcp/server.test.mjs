@@ -26,6 +26,7 @@ import {
   handleJsonRpcMessage,
   isAllowedReportPath,
   isTempWorkspacePath,
+  readJournalEntries,
 } from "./server.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -669,6 +670,11 @@ test("live stdio JSON-RPC lifecycle, SEP-1865 metadata, dashboard invariants, an
     assert.ok(htmlEntry.text.includes("ui/message"));
     assert.ok(htmlEntry.text.includes("Columns"));
     assert.ok(htmlEntry.text.includes("sortable"));
+    assert.ok(htmlEntry.text.includes('data-tab="journal"'));
+    assert.ok(htmlEntry.text.includes("All Events"));
+    assert.ok(htmlEntry.text.includes("All Projects"));
+    assert.ok(htmlEntry.text.includes("Auditor"));
+    assert.ok(htmlEntry.text.includes("Links"));
 
     const dashRes = await client.request("tools/call", {
       name: "garden_dashboard",
@@ -676,8 +682,11 @@ test("live stdio JSON-RPC lifecycle, SEP-1865 metadata, dashboard invariants, an
     });
     assert.equal(dashRes.result.isError, undefined);
     assert.ok(dashRes.result.content[0].text.includes("Garden Dashboard"));
+    assert.ok(dashRes.result.content[0].text.includes("Journal:"));
     assert.equal(dashRes.result.structuredContent.redisConnected, false);
     assert.equal(dashRes.result.structuredContent.summary.openSeedCount, 1);
+    assert.ok(Array.isArray(dashRes.result.structuredContent.journal));
+    assert.equal(typeof dashRes.result.structuredContent.journalCount, "number");
 
     const waitRes = await client.request("tools/call", {
       name: "garden_wait_event",
@@ -784,5 +793,107 @@ test("plugin manifest, MCP config, SVG logo, and bundled Triad skills match Anti
     const skillMd = path.join(skillsRoot, requiredSkill, "SKILL.md");
     assert.ok(fs.existsSync(skillMd), `Missing bundled skill: ${skillMd}`);
     assert.equal(fs.lstatSync(skillMd).isSymbolicLink(), false);
+  }
+});
+
+test("readJournalEntries parses JSONL newest-first, tolerates malformed lines, enriches URIs, and surfaces in snapshot", async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "garden-journal-mcp-"));
+  const homeDir = path.join(tmpRoot, "home");
+  const projDir = path.join(tmpRoot, "proj");
+  const tmpScope = `/tmp/vine-journal-test-${process.pid}`;
+  const gateReport = path.join(tmpScope, "task-j2", "gate-latest.md");
+  fs.mkdirSync(path.dirname(gateReport), { recursive: true });
+  fs.writeFileSync(gateReport, "# Gate OK\n", "utf8");
+
+  const convId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+  const brainTranscript = path.join(homeDir, ".gemini", "antigravity", "brain", convId, ".system_generated", "logs", "transcript.jsonl");
+  fs.mkdirSync(path.dirname(brainTranscript), { recursive: true });
+  fs.writeFileSync(brainTranscript, '{"ok":true}\n', "utf8");
+
+  const directTranscript = path.join(tmpRoot, "direct-transcript.jsonl");
+  fs.writeFileSync(directTranscript, '{"direct":true}\n', "utf8");
+
+  fs.mkdirSync(path.join(projDir, ".garden", "seeds"), { recursive: true });
+  const seedFile = path.join(projDir, ".garden", "seeds", "seed-j1.toml");
+  fs.writeFileSync(seedFile, 'id = "seed-j1"\ntitle = "Seed J1"\nstatus = "SOWN"\n', "utf8");
+
+  const journalPath = path.join(tmpRoot, "journal.jsonl");
+  assert.deepEqual(readJournalEntries({ journalPath, projectDir: projDir, homeDir }), []);
+
+  const rows = [
+    JSON.stringify({
+      ts: "2026-12-10T01:00:00Z",
+      epoch: 1700000010,
+      event: "seed_planted",
+      source: "garden",
+      project: "garden",
+      seed_id: "seed-j1",
+      agent: "garden-a",
+      conversation_id: convId,
+      summary: "Planted seed-j1",
+    }),
+    "{malformed json line",
+    JSON.stringify([1, 2, 3]),
+    JSON.stringify({
+      ts: "2026-12-11T02:00:00Z",
+      epoch: 1700000200,
+      event: "gate_passed",
+      source: "vine",
+      project: "garden",
+      task_id: "task-j2",
+      agent: "garden-b",
+      auditor: "garden-aud",
+      transcript_path: directTranscript,
+      summary: "Gate passed",
+      details: { gate_report_path: gateReport },
+    }),
+    JSON.stringify({
+      ts: "2026-12-11T02:00:00Z",
+      epoch: 1700000200,
+      event: "audit_approved",
+      source: "vine",
+      project: "garden",
+      task_id: "task-j2",
+      agent: "garden-b",
+      auditor: "garden-aud",
+      summary: "Approved same-second tie-break",
+      details: { audit_report_path: "/nonexistent/missing-audit.md" },
+    }),
+  ];
+  fs.writeFileSync(journalPath, `${rows.join("\n")}\n`, "utf8");
+
+  try {
+    const entries = readJournalEntries({ journalPath, projectDir: projDir, homeDir });
+    assert.equal(entries.length, 3);
+    assert.deepEqual(
+      entries.map((e) => e.event),
+      ["audit_approved", "gate_passed", "seed_planted"]
+    );
+
+    const [auditEntry, gateEntry, plantEntry] = entries;
+    assert.equal(auditEntry.reportUri, "");
+    assert.equal(gateEntry.transcriptUri, pathToFileURL(fs.realpathSync(directTranscript)).href);
+    assert.equal(gateEntry.reportUri, pathToFileURL(fs.realpathSync(gateReport)).href);
+    assert.equal(plantEntry.transcriptUri, pathToFileURL(fs.realpathSync(brainTranscript)).href);
+    assert.equal(plantEntry.seedFileUri, pathToFileURL(fs.realpathSync(seedFile)).href);
+
+    const capped = readJournalEntries({ journalPath, projectDir: projDir, homeDir, limit: 2 });
+    assert.equal(capped.length, 2);
+
+    assert.equal(isAllowedReportPath(journalPath, { journalPath, homeDir }), true);
+    assert.equal(isAllowedReportPath(brainTranscript, { journalPath, homeDir }), true);
+
+    const snap = await collectDashboardSnapshot({
+      projectDir: projDir,
+      homeDir,
+      journalPath,
+      redisClient: { evalScript: async () => JSON.stringify({ now: 1700000300, agents: [], strands: [] }) },
+    });
+    assert.equal(snap.journalCount, 3);
+    assert.equal(snap.summary.journalCount, 3);
+    assert.equal(snap.journal.length, 3);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    fs.rmSync(tmpScope, { recursive: true, force: true });
   }
 });

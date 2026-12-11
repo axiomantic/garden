@@ -491,6 +491,7 @@
       <button class="tab-btn" data-tab="strands" type="button">Strands (0)</button>
       <button class="tab-btn" data-tab="seeds" type="button">Seeds (0)</button>
       <button class="tab-btn" data-tab="reports" type="button">Reports (0)</button>
+      <button class="tab-btn" data-tab="journal" type="button">Journal (0)</button>
     </nav>
 
     <div id="filter-bar" class="filter-bar">
@@ -577,6 +578,16 @@
           { key: "sessionLog", label: "Session Log", defaultVisible: true, sortValue: (r) => r.authorTranscriptUri || r.auditorTranscriptUri || "" },
           { key: "modifiedAt", label: "Modified", defaultVisible: true, sortValue: (r) => r.modifiedAt || "" },
         ],
+        journal: [
+          { key: "ts", label: "Time", defaultVisible: true, sortValue: (j) => Number(j.epoch || 0) || j.ts || "" },
+          { key: "event", label: "Event", defaultVisible: true, sortValue: (j) => j.event || "" },
+          { key: "project", label: "Project", defaultVisible: true, sortValue: (j) => j.project || "" },
+          { key: "task_id", label: "Task", defaultVisible: true, sortValue: (j) => j.task_id || j.seed_id || "" },
+          { key: "agent", label: "Agent", defaultVisible: true, sortValue: (j) => j.agent || "" },
+          { key: "auditor", label: "Auditor", defaultVisible: true, sortValue: (j) => j.auditor || "" },
+          { key: "summary", label: "Summary", defaultVisible: true, sortValue: (j) => j.summary || "" },
+          { key: "links", label: "Links", defaultVisible: true, sortValue: (j) => j.transcriptUri || j.reportUri || j.seedFileUri || "" },
+        ],
       };
 
       function createTabState(tabName, defaultSortKey, defaultSortDir) {
@@ -612,6 +623,7 @@
           strands: createTabState("strands", "updated_at", "desc"),
           seeds: createTabState("seeds", "updated_at", "desc"),
           reports: createTabState("reports", "modifiedAt", "desc"),
+          journal: createTabState("journal", "ts", "desc"),
         },
       };
 
@@ -718,6 +730,13 @@
         if (CLOSED_SEED_STATUSES.has(v)) return "status-text status-ok";
         if (v === "GERMINATED" || v === "SPROUTED" || v === "ACTIVE") return "status-text status-info";
         return "status-text";
+      }
+
+      function statusClassForJournal(val) {
+        const v = String(val || "").toLowerCase();
+        if (v.includes("reject") || v.includes("fail") || v.includes("error")) return "status-text status-err";
+        if (v.includes("approve") || v.includes("wov") || v.includes("pass") || v.includes("release") || v.includes("plant")) return "status-text status-ok";
+        return "status-text status-info";
       }
 
       async function openExternalLink(url) {
@@ -884,12 +903,14 @@
           strands: `${s.strandCount ?? (snapshot?.strands?.length || 0)}`,
           seeds: `${s.openSeedCount ?? 0}/${s.seedCount ?? (snapshot?.seeds?.length || 0)}`,
           reports: `${s.reportCount ?? (snapshot?.reports?.length || 0)}`,
+          journal: `${s.journalCount ?? (snapshot?.journal?.length || 0)}`,
         };
         const labels = {
           workers: "Workers",
           strands: "Strands",
           seeds: "Seeds",
           reports: "Reports",
+          journal: "Journal",
         };
         for (const btn of el.tabButtons) {
           const tab = btn.dataset.tab;
@@ -933,7 +954,7 @@
       function renderFilterBarControls() {
         const tab = state.activeTab;
         const tabState = state.tabs[tab];
-        const snapshot = state.snapshot || { workers: [], strands: [], seeds: [], reports: [] };
+        const snapshot = state.snapshot || { workers: [], strands: [], seeds: [], reports: [], journal: [] };
 
         el.searchInput.value = tabState.search;
         el.searchInput.placeholder =
@@ -943,6 +964,8 @@
             ? "Filter task, branch, author, seed..."
             : tab === "seeds"
             ? "Filter seed id, title, tags..."
+            : tab === "journal"
+            ? "Filter event, project, task, agent, summary..."
             : "Filter report, task, author...";
 
         const rows = snapshot[tab] || [];
@@ -953,20 +976,29 @@
         if (tab === "workers") {
           const statuses = Array.from(new Set(rows.map((r) => r.status).filter(Boolean))).sort();
           populateSelect(el.statusSelect, "All Statuses", statuses, tabState.status);
+          el.statusSelect.setAttribute("aria-label", "Filter by status");
           const types = Array.from(new Set(rows.map((r) => r.agentType).filter(Boolean))).sort();
           el.agentTypeSelect.classList.remove("hidden");
           populateSelect(el.agentTypeSelect, "All Agent Types", types, tabState.agentType);
         } else if (tab === "strands") {
           const states = Array.from(new Set(rows.map((r) => r.lifecycle_state || r.state).filter(Boolean))).sort();
           populateSelect(el.statusSelect, "All States", states, tabState.status);
+          el.statusSelect.setAttribute("aria-label", "Filter by state");
           el.agentTypeSelect.classList.add("hidden");
         } else if (tab === "seeds") {
           const statuses = ["OPEN", ...Array.from(new Set(rows.map((r) => r.status).filter(Boolean))).sort()];
           populateSelect(el.statusSelect, "All Statuses", statuses, tabState.status);
+          el.statusSelect.setAttribute("aria-label", "Filter by status");
+          el.agentTypeSelect.classList.add("hidden");
+        } else if (tab === "journal") {
+          const events = Array.from(new Set(rows.map((r) => r.event).filter(Boolean))).sort();
+          populateSelect(el.statusSelect, "All Events", events, tabState.status);
+          el.statusSelect.setAttribute("aria-label", "Filter by event");
           el.agentTypeSelect.classList.add("hidden");
         } else {
           const kinds = Array.from(new Set(rows.map((r) => r.kind).filter(Boolean))).sort();
           populateSelect(el.statusSelect, "All Kinds", kinds, tabState.status);
+          el.statusSelect.setAttribute("aria-label", "Filter by kind");
           el.agentTypeSelect.classList.add("hidden");
         }
 
@@ -1010,6 +1042,7 @@
             if (tab === "workers" && row.status !== ts.status) return false;
             if (tab === "strands" && (row.lifecycle_state || row.state) !== ts.status) return false;
             if (tab === "reports" && row.kind !== ts.status) return false;
+            if (tab === "journal" && row.event !== ts.status) return false;
             if (tab === "seeds") {
               if (ts.status === "OPEN") {
                 if (CLOSED_SEED_STATUSES.has(String(row.status || "").toUpperCase())) return false;
@@ -1036,6 +1069,12 @@
           if (tab === "seeds") {
             return matchesQuery(
               [row.id, row.title, row.status, row.season, row.sunlight, row.strandId, ...(row.tags || [])],
+              ts.search
+            );
+          }
+          if (tab === "journal") {
+            return matchesQuery(
+              [row.event, row.source, row.project, row.task_id, row.seed_id, row.agent, row.auditor, row.harness, row.summary],
               ts.search
             );
           }
@@ -1259,6 +1298,68 @@
               td.className = "muted";
               td.textContent = formatEpochOrIso(row.updated_at || row.created_at);
               break;
+          }
+          return td;
+        }
+
+        if (tab === "journal") {
+          switch (colKey) {
+            case "ts":
+              td.className = "muted";
+              td.textContent = formatEpochOrIso(row.epoch || row.ts);
+              break;
+            case "event":
+              td.appendChild(createTextEl("span", statusClassForJournal(row.event), row.event || "-"));
+              break;
+            case "project":
+              td.textContent = row.project || "-";
+              break;
+            case "task_id":
+              td.className = "mono";
+              td.textContent = row.task_id || row.seed_id || "-";
+              break;
+            case "agent":
+              td.textContent = row.agent || "-";
+              break;
+            case "auditor":
+              td.textContent = row.auditor || "-";
+              break;
+            case "summary":
+              td.className = "muted";
+              td.textContent = row.summary || "-";
+              break;
+            case "links": {
+              const rowBtns = createTextEl("div", "btn-row");
+              if (row.transcriptUri || row.transcriptPath) {
+                const logBtn = createTextEl("button", "mini-btn", "Log");
+                logBtn.type = "button";
+                logBtn.addEventListener("click", () =>
+                  openFileInAuxPane(row.transcriptUri, row.transcriptPath, `${row.agent || row.task_id || "Session"} transcript`)
+                );
+                rowBtns.appendChild(logBtn);
+              }
+              if (row.reportUri || row.reportPath) {
+                const repName = row.reportPath ? row.reportPath.split(/[\\/]/).pop() : "Report";
+                const repBtn = createTextEl("button", "mini-btn", "Report");
+                repBtn.type = "button";
+                repBtn.addEventListener("click", () => openFileInAuxPane(row.reportUri, row.reportPath, repName));
+                rowBtns.appendChild(repBtn);
+              }
+              if (row.seedFileUri || row.seedFilePath) {
+                const seedBtn = createTextEl("button", "mini-btn", "Seed");
+                seedBtn.type = "button";
+                seedBtn.addEventListener("click", () =>
+                  openFileInAuxPane(row.seedFileUri, row.seedFilePath, `${row.seed_id || "seed"}.toml`)
+                );
+                rowBtns.appendChild(seedBtn);
+              }
+              if (!rowBtns.firstChild) {
+                td.appendChild(createTextEl("span", "muted", "-"));
+              } else {
+                td.appendChild(rowBtns);
+              }
+              break;
+            }
           }
           return td;
         }

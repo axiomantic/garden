@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Global Event Journal & `garden journal` CLI (`src/journal.nim`, `src/garden.nim`, `src/release.nim`)**:
+  - Added global JSONL journal module (`getJournalPath`, `appendJournalEntry`, `parseSinceDuration`, `readJournalEntries`) storing compact 1-line records at `GARDEN_JOURNAL_PATH` or `~/.local/share/garden/journal.jsonl` (guarded under `inProcessTest` unless `GARDEN_JOURNAL_PATH` or `GARDEN_JOURNAL_ENABLE` is set).
+  - Added `garden journal [--project <p>] [--task <id>] [--agent <name>] [--event <type>] [--since <dur>] [--limit <n>] [--json]` with human-readable and JSON output, relative/ISO-8601/epoch `--since` parsing, and strict unknown-option exit `2`.
+  - Emitted `seed_planted` in `doPlant` (`src/garden.nim`) and `release_bumped` in `doRelease` (`src/release.nim`, when applied cleanly).
+- **Garden Dashboard Journal Tab (`plugin/mcp/server.mjs`, `plugin/mcp/dashboard.html`)**:
+  - Exported `readJournalEntries` in `plugin/mcp/server.mjs` (tolerant JSONL parsing, newest-first up to 500 entries, URI enrichment for `transcriptUri`, `reportUri`, and `seedFileUri`), included `journal` and `journalCount` in `collectDashboardSnapshot` and `Journal: N entries` in text summaries, and updated `isAllowedReportPath` for journal and Antigravity transcript paths.
+  - Added flat `Journal (N)` tab in `plugin/mcp/dashboard.html` with search/Project/Event filters, 8 toggleable sortable columns (`Time`, `Event`, `Project`, `Task`, `Agent`, `Auditor`, `Summary`, `Links`), and click-to-open links via `com.google.antigravity/toggle-aux-pane` with `garden_read_report` fallback.
 - **Direct Redis TCP Client, Atomic `monitor.lua`, & Pub/Sub Event Waiter (`plugin/mcp/redis-client.mjs`, `plugin/mcp/monitor.lua`, `plugin/mcp/server.mjs`)**:
   - Added pure-Node (`node:net`, `node:crypto`) RESP2 TCP client and `PSUBSCRIBE` subscriber resolving Rhizo Redis URL/prefix precedence with `EVALSHA`/`NOSCRIPT`->`EVAL` fallback and bounded reconnect backoff.
   - Added atomic `plugin/mcp/monitor.lua` returning live Rhizo agents and Vine strands in a single Redis round-trip without spawning subprocesses.
@@ -37,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Removed `windows-latest` / `build-windows` jobs from CI and Release workflows and documented macOS/Linux CI-tested status in `README.md`.
 
 ### Tests
-- Extended `tests/test_garden.nim` and updated `tests/test_review.nim` covering `garden doctor --json` (`--fix` and Redis failure negative control), `garden release` (`--check`, atomic fixture bump, dirty-tree rejection, invalid semver), decoupled `ROADMAP.md` on `garden plant` and `garden review --sow`, `garden status --handoff`, and Guide `v2.9` Ceremony Tiers.
+- Extended `tests/test_garden.nim` and `plugin/mcp/server.test.mjs` covering `garden doctor --json` (`--fix` and Redis failure negative control), `garden release` (`--check`, atomic fixture bump, dirty-tree rejection, invalid semver), `garden journal` CLI filtering/`parseSinceDuration`/`seed_planted`/`release_bumped`, `readJournalEntries` URI enrichment and Dashboard `Journal` tab checks, decoupled `ROADMAP.md` on `garden plant` and `garden review --sow`, `garden status --handoff`, and Guide `v2.9` Ceremony Tiers.
 
 ## [0.2.39] - 2026-12-11
 

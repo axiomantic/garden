@@ -8,6 +8,7 @@ import ../src/germinate
 import ../src/garden
 import ../src/review
 import ../src/update
+import ../src/journal
 import ./test_helpers
 
 proc setupMockRhizo(name, whoJsonStr: string): string =
@@ -1004,7 +1005,7 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     check not hasHelpFlag(@["some", "--other"])
 
   test "garden binary handles --help on subcommands without executing them":
-    let subcmds = @["init", "plant", "roadmap", "germinate", "repurpose", "prompts", "launch", "review", "status", "doctor", "release", "trellis", "guide", "update"]
+    let subcmds = @["init", "plant", "roadmap", "germinate", "repurpose", "prompts", "launch", "review", "status", "journal", "doctor", "release", "trellis", "guide", "update"]
     for s in subcmds:
       let (outp, code) = runGardenInProcess(@[s, "--help"])
       check code == 0
@@ -1106,7 +1107,7 @@ suite "Strict Unknown Flag Rejection & Intuitive Synonyms Suite":
   test "Strict Unknown Flag Rejection (exit code 2) across all subcommands":
     let subcmds = @[
       "plant", "roadmap", "germinate", "repurpose", "prompts",
-      "launch", "review", "init", "status", "doctor", "release", "trellis", "teardown", "roster-guard",
+      "launch", "review", "init", "status", "journal", "doctor", "release", "trellis", "teardown", "roster-guard",
       "session", "guide", "update"
     ]
     for subcmd in subcmds:
@@ -2004,6 +2005,138 @@ suite "Garden Doctor, Release, Decoupled Roadmap & Handoff Suite":
     # 4. Negative control: invalid semver fails with exit 1
     let (_, badVerCode) = runGardenInProcess(@["release", "not-a-semver", "--dir", tmpRepo, "--json"])
     check badVerCode == 1
+
+  test "garden journal CLI filtering, parseSinceDuration, and seed_planted/release_bumped emission":
+    let pidStr = $getCurrentProcessId()
+    let tmpDir = getTempDir() / ("garden_journal_test_" & pidStr)
+    removeDir(tmpDir)
+    createDir(tmpDir / "src")
+    defer: removeDir(tmpDir)
+
+    let tmpJournal = tmpDir / "journal.jsonl"
+    let prevJournalEnv = getEnv("GARDEN_JOURNAL_PATH", "")
+    let hadJournalEnv = existsEnv("GARDEN_JOURNAL_PATH")
+    let prevEnableEnv = getEnv("GARDEN_JOURNAL_ENABLE", "")
+    let hadEnableEnv = existsEnv("GARDEN_JOURNAL_ENABLE")
+    defer:
+      if hadJournalEnv: putEnv("GARDEN_JOURNAL_PATH", prevJournalEnv)
+      else: delEnv("GARDEN_JOURNAL_PATH")
+      if hadEnableEnv: putEnv("GARDEN_JOURNAL_ENABLE", prevEnableEnv)
+      else: delEnv("GARDEN_JOURNAL_ENABLE")
+
+    # 1. parseSinceDuration positive and negative controls
+    let nowEp = 1700000000'i64
+    check parseSinceDuration("30m", nowEp) == nowEp - 1800
+    check parseSinceDuration("24h", nowEp) == nowEp - 86400
+    check parseSinceDuration("7d", nowEp) == nowEp - 604800
+    check parseSinceDuration("2w", nowEp) == nowEp - 1209600
+    check parseSinceDuration("1699990000", nowEp) == 1699990000'i64
+    check parseSinceDuration("2026-12-11", nowEp) > 0'i64
+    check parseSinceDuration("2026-12-11T12:00:00Z", nowEp) > 0'i64
+    for badSince in @["", "bogus", "-5d", "2026-99-99"]:
+      var raised = false
+      try:
+        discard parseSinceDuration(badSince, nowEp)
+      except ValueError:
+        raised = true
+      check raised
+
+    # 2. Seed and release fixtures write to isolated GARDEN_JOURNAL_PATH
+    putEnv("GARDEN_JOURNAL_PATH", tmpJournal)
+    check getJournalPath() == tmpJournal
+
+    let (plOut, plCode) = runGardenInProcess(@[
+      "plant", "Journaled Feature", "--id", "seed-journal-1",
+      "--season", "spring", "--sunlight", "high", "--project-dir", tmpDir, "--json"
+    ])
+    check plCode == 0
+    check parseJson(plOut.strip())["id"].getStr() == "seed-journal-1"
+
+    writeFile(tmpDir / "sample.nimble", "version = \"0.1.0\"\nauthor = \"Test\"\n")
+    writeFile(tmpDir / "src" / "sample.nim", "const SampleVersion* = \"0.1.0\"\n")
+    writeFile(tmpDir / "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n### Added\n- Item\n")
+    for cmd in [
+      "git -C " & quoteShell(tmpDir) & " init -q -b main",
+      "git -C " & quoteShell(tmpDir) & " config core.autocrlf false",
+      "git -C " & quoteShell(tmpDir) & " config user.email j@example.com",
+      "git -C " & quoteShell(tmpDir) & " config user.name JournalTester",
+      "git -C " & quoteShell(tmpDir) & " add sample.nimble src/sample.nim CHANGELOG.md",
+      "git -C " & quoteShell(tmpDir) & " commit -q -m init"
+    ]:
+      let (_, rc) = execCmdEx(cmd)
+      check rc == 0
+
+    # --check must NOT emit release_bumped
+    let (_, relChkCode) = runGardenInProcess(@["release", "0.1.1", "--check", "--dir", tmpDir, "--allow-dirty", "--json"])
+    check relChkCode == 0
+    check readJournalEntries(tmpJournal, eventFilter = "release_bumped").len == 0
+
+    # Clean apply emits release_bumped
+    let (_, relAppCode) = runGardenInProcess(@["release", "0.1.1", "--dir", tmpDir, "--allow-dirty", "--json"])
+    check relAppCode == 0
+
+    # Append additional synthetic entries + a malformed JSONL line to exercise filtering & sorting
+    let f = open(tmpJournal, fmAppend)
+    try:
+      f.writeLine("{not-valid-json")
+      f.writeLine($(%*{
+        "ts": "2026-12-10T10:00:00Z", "epoch": 1700000100, "event": "audit_approved",
+        "source": "vine", "project": "OtherProj", "task_id": "task-other-1",
+        "agent": "worker-alpha", "auditor": "Auditor-One", "summary": "Older approved"
+      }))
+      f.writeLine($(%*{
+        "ts": "2026-12-11T18:00:00Z", "epoch": 1799999999, "event": "strand_woven",
+        "source": "vine", "project": "OtherProj", "task_id": "task-other-2",
+        "agent": "worker-beta", "auditor": "Auditor-One", "summary": "Newest woven"
+      }))
+    finally:
+      f.close()
+
+    # Verify CLI filters (--project, --task, --agent case-insensitively matching agent or auditor, --event, --since, --limit, --json)
+    let (jAllOut, jAllCode) = runGardenInProcess(@["journal", "--json"])
+    check jAllCode == 0
+    let jAll = parseJson(jAllOut.strip())
+    check jAll["ok"].getBool() == true
+    check jAll["count"].getInt() == 4
+    check jAll["entries"][0]["event"].getStr() == "strand_woven"
+
+    let (jProjOut, jProjCode) = runGardenInProcess(@["journal", "--project", "otherproj", "--limit", "1", "--json"])
+    check jProjCode == 0
+    let jProj = parseJson(jProjOut.strip())
+    check jProj["count"].getInt() == 1
+    check jProj["entries"][0]["task_id"].getStr() == "task-other-2"
+
+    let (jTaskOut, jTaskCode) = runGardenInProcess(@["journal", "--task", "TASK-OTHER-1", "--json"])
+    check jTaskCode == 0
+    let jTask = parseJson(jTaskOut.strip())
+    check jTask["count"].getInt() == 1
+    check jTask["entries"][0]["event"].getStr() == "audit_approved"
+
+    let (jAudOut, jAudCode) = runGardenInProcess(@["journal", "--agent", "auditor-one", "--since", "1700000200", "--json"])
+    check jAudCode == 0
+    let jAud = parseJson(jAudOut.strip())
+    check jAud["count"].getInt() == 1
+    check jAud["entries"][0]["task_id"].getStr() == "task-other-2"
+
+    let (jPlantOut, jPlantCode) = runGardenInProcess(@["journal", "--event", "seed_planted", "--json"])
+    check jPlantCode == 0
+    let jPlant = parseJson(jPlantOut.strip())
+    check jPlant["count"].getInt() == 1
+    check jPlant["entries"][0]["seed_id"].getStr() == "seed-journal-1"
+
+    let (jRelOut, jRelCode) = runGardenInProcess(@["journal", "--event", "release_bumped"])
+    check jRelCode == 0
+    check jRelOut.contains("release_bumped")
+    check jRelOut.contains("0.1.1")
+
+    # Negative controls: invalid --since (exit 1), invalid --limit (exit 1), unknown option (exit 2)
+    let (_, badSinceCode) = runGardenInProcess(@["journal", "--since", "not-a-duration"])
+    check badSinceCode == 1
+    let (_, badLimitCode) = runGardenInProcess(@["journal", "--limit", "0"])
+    check badLimitCode == 1
+    let (_, unkCode) = runGardenInProcess(@["journal", "--unknown-flag"])
+    check unkCode == 2
+
 
 
 

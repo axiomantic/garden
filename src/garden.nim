@@ -11,6 +11,7 @@ import review
 import trellis
 import doctor
 import release
+import journal
 
 when defined(inProcessTest):
   template quit(code: int = 0) = testQuit(code)
@@ -71,6 +72,7 @@ Subcommands:
   trellis <act> [opts]     Polyglot contract discovery, vine.toml init, check & status
   review [target] [opts]   Two-wave adversarial code review & 5-gate meta-triage ceremony
   status [options]         Unified cluster telemetry (Rhizo heartbeats, Vine strands, Trellis, --handoff)
+  journal [options]        Query the global cross-project JSONL event journal
   doctor [options]         Read-only health diagnostics across Redis, binaries, guides, strands & handles
   release <ver> [options]  Discover version files, check parity, and bump release versions atomically
   guide <action> [path]    Manage Garden Coordination Guide (install, check, uninstall)
@@ -195,6 +197,15 @@ Options for 'status':
   --handoff                Emit a compact, copy-pasteable session handoff brief
   --project-dir, -p <dir>  Target project directory
   --json                   Output telemetry as JSON
+
+Options for 'journal':
+  --project, -p <proj>     Filter by project name
+  --task, -t <id>          Filter by task ID
+  --agent, -a <name>       Filter by agent or auditor name
+  --event, -e <type>       Filter by event type
+  --since, -s <dur>        Filter since relative duration (30m, 24h, 7d, 2w), ISO-8601 date, or epoch
+  --limit, -n <n>          Maximum entries to return (default: 50)
+  --json, -j               Output journal entries as JSON
 
 Options for 'doctor':
   --fix, -f                Run safe mechanical cleanups (re-install guides, rhizo sweep)
@@ -2634,6 +2645,27 @@ proc doPlant*(
       customId = customId
     )
 
+    let jCtx = detectJournalContext()
+    appendJournalEntry(
+      event = "seed_planted",
+      source = "garden",
+      project = canonicalizePath(root).lastPathPart(),
+      seedId = seed.id,
+      agent = jCtx.agent,
+      harness = jCtx.harness,
+      conversationId = jCtx.conversationId,
+      transcriptPath = jCtx.transcriptPath,
+      summary = "Planted seed '" & seed.title & "' (" & seed.id & ")",
+      details = %*{
+        "title": seed.title,
+        "season": seed.season,
+        "sunlight": seed.sunlight,
+        "tags": seed.tags,
+        "status": seed.status,
+        "seed_path": seed.filePath
+      }
+    )
+
     if jsonOutput:
       echo pretty(seed.toJson())
     else:
@@ -2772,6 +2804,18 @@ proc printSubcommandHelp*(subcmd: string, args: seq[string] = @[]): bool =
     return true
   of "status":
     echo "Usage: garden status [--handoff] [--project-dir <dir>] [--json]"
+    return true
+  of "journal":
+    echo "Usage: garden journal [--project <p>] [--task <id>] [--agent <name>] [--event <type>] [--since <dur>] [--limit <n>] [--json]"
+    echo ""
+    echo "Options:"
+    echo "  --project, -p <proj>     Filter by project name"
+    echo "  --task, -t <id>          Filter by task ID"
+    echo "  --agent, -a <name>       Filter by agent or auditor name"
+    echo "  --event, -e <type>       Filter by event type"
+    echo "  --since, -s <dur>        Filter since duration (30m, 24h, 7d, 2w), ISO-8601 date, or epoch"
+    echo "  --limit, -n <n>          Maximum entries to return (default: 50)"
+    echo "  --json, -j               Output journal entries as JSON"
     return true
   of "doctor":
     echo "Usage: garden doctor [--fix] [--dir <path>] [--json]"
@@ -3368,6 +3412,82 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         projectDir = a
       inc i
     quit(doDoctor(projectDir = projectDir, fix = fix, jsonOutput = jsonOutput, gardenVersion = GardenVersion))
+  of "journal":
+    var projectFilter = ""
+    var taskFilter = ""
+    var agentFilter = ""
+    var eventFilter = ""
+    var sinceRaw = ""
+    var limit = 50
+    var jsonOutput = false
+    const jValidOpts = "--project, -p, --task, -t, --agent, -a, --event, -e, --since, -s, --limit, -n, --json, -j"
+    const jUsage = "garden journal [--project <p>] [--task <id>] [--agent <name>] [--event <type>] [--since <dur>] [--limit <n>] [--json]"
+    var i = 1
+    while i < params.len:
+      let a = params[i]
+      if a in ["--help", "-h"]:
+        discard printSubcommandHelp("journal")
+        quit(0)
+      elif a in ["--json", "-j"]:
+        jsonOutput = true
+      elif (a in ["--project", "-p"]) and i + 1 < params.len:
+        inc i; projectFilter = params[i]
+      elif a.startsWith("--project="): projectFilter = a[10..^1]
+      elif a.startsWith("-p="): projectFilter = a[3..^1]
+      elif (a in ["--task", "-t"]) and i + 1 < params.len:
+        inc i; taskFilter = params[i]
+      elif a.startsWith("--task="): taskFilter = a[7..^1]
+      elif a.startsWith("-t="): taskFilter = a[3..^1]
+      elif (a in ["--agent", "-a"]) and i + 1 < params.len:
+        inc i; agentFilter = params[i]
+      elif a.startsWith("--agent="): agentFilter = a[8..^1]
+      elif a.startsWith("-a="): agentFilter = a[3..^1]
+      elif (a in ["--event", "-e"]) and i + 1 < params.len:
+        inc i; eventFilter = params[i]
+      elif a.startsWith("--event="): eventFilter = a[8..^1]
+      elif a.startsWith("-e="): eventFilter = a[3..^1]
+      elif (a in ["--since", "-s"]) and i + 1 < params.len:
+        inc i; sinceRaw = params[i]
+      elif a.startsWith("--since="): sinceRaw = a[8..^1]
+      elif a.startsWith("-s="): sinceRaw = a[3..^1]
+      elif (a in ["--limit", "-n"]) and i + 1 < params.len:
+        inc i
+        try:
+          limit = parseInt(params[i])
+        except CatchableError:
+          stderr.writeLine("[garden journal] Error: Invalid --limit integer '" & params[i] & "'")
+          quit(1)
+        if limit <= 0:
+          stderr.writeLine("[garden journal] Error: --limit must be greater than 0")
+          quit(1)
+      elif a.startsWith("--limit=") or a.startsWith("-n="):
+        let rawLim = if a.startsWith("--limit="): a[8..^1] else: a[3..^1]
+        try:
+          limit = parseInt(rawLim)
+        except CatchableError:
+          stderr.writeLine("[garden journal] Error: Invalid --limit integer '" & rawLim & "'")
+          quit(1)
+        if limit <= 0:
+          stderr.writeLine("[garden journal] Error: --limit must be greater than 0")
+          quit(1)
+      elif a in ["--project", "-p", "--task", "-t", "--agent", "-a", "--event", "-e", "--since", "-s", "--limit", "-n"]:
+        stderr.writeLine("[garden journal] Error: Missing required value for " & a)
+        quit(1)
+      elif a.startsWith("-"):
+        unknownOptionError("journal", a, jValidOpts, jUsage)
+      else:
+        stderr.writeLine("[garden journal] Error: Unexpected positional argument '" & a & "'. Usage: " & jUsage)
+        quit(1)
+      inc i
+    quit(doJournal(
+      projectFilter = projectFilter,
+      taskFilter = taskFilter,
+      agentFilter = agentFilter,
+      eventFilter = eventFilter,
+      sinceRaw = sinceRaw,
+      limit = limit,
+      jsonOutput = jsonOutput
+    ))
   of "release":
     var targetVer = ""
     var checkOnly = false

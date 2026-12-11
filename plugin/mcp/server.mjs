@@ -168,6 +168,55 @@ const RESOURCE_DEFINITIONS = [
 
 const ALLOWED_PROJECT_DOCS = new Set(["ROADMAP.md", "CHANGELOG.md", "AGENTS.md"]);
 
+function resolveJournalPath(options = {}) {
+  if (typeof options.journalPath === "string" && options.journalPath.trim()) {
+    return path.resolve(options.journalPath.trim());
+  }
+  if (process.env.GARDEN_JOURNAL_PATH && process.env.GARDEN_JOURNAL_PATH.trim()) {
+    return path.resolve(process.env.GARDEN_JOURNAL_PATH.trim());
+  }
+  const homeDir = options.homeDir || os.homedir();
+  return path.join(homeDir, ".local", "share", "garden", "journal.jsonl");
+}
+
+function collectHomeRoots(homeDir) {
+  const raw = homeDir || os.homedir();
+  const roots = new Set([path.resolve(raw)]);
+  try {
+    roots.add(fs.realpathSync(path.resolve(raw)));
+  } catch {
+    // Ignore missing home dir.
+  }
+  return Array.from(roots);
+}
+
+function matchesJournalOrTranscriptJail(targetPath, options = {}) {
+  const jPath = resolveJournalPath(options);
+  if (jPath) {
+    if (targetPath === jPath) {
+      return true;
+    }
+    try {
+      if (targetPath === fs.realpathSync(jPath)) {
+        return true;
+      }
+    } catch {
+      // Ignore if journal does not exist yet.
+    }
+  }
+  for (const homeRoot of collectHomeRoots(options.homeDir)) {
+    const brainPrefix = `${path.join(homeRoot, ".gemini", "antigravity", "brain")}${path.sep}`;
+    const suffix = `${path.sep}.system_generated${path.sep}logs${path.sep}transcript.jsonl`;
+    if (targetPath.startsWith(brainPrefix) && targetPath.endsWith(suffix)) {
+      const convId = targetPath.slice(brainPrefix.length, targetPath.length - suffix.length);
+      if (isSafeConversationId(convId)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function collectAllowedBaseRoots(tmpDir) {
   const rawRoots = ["/tmp"];
   const sysTmp = typeof tmpDir === "string" && tmpDir ? tmpDir : os.tmpdir();
@@ -264,7 +313,8 @@ export function isAllowedReportPath(candidatePath, options = {}) {
 
   const inTmpJail = matchesTmpJailPrefix(normalized, tmpPrefixes);
   const inProjectJail = matchesProjectJail(normalized, projectRoots);
-  if (!inTmpJail && !inProjectJail) {
+  const inJournalJail = matchesJournalOrTranscriptJail(normalized, options);
+  if (!inTmpJail && !inProjectJail && !inJournalJail) {
     return false;
   }
 
@@ -274,7 +324,11 @@ export function isAllowedReportPath(candidatePath, options = {}) {
       return false;
     }
     const real = fs.realpathSync(normalized);
-    if (!matchesTmpJailPrefix(real, tmpPrefixes) && !matchesProjectJail(real, projectRoots)) {
+    if (
+      !matchesTmpJailPrefix(real, tmpPrefixes) &&
+      !matchesProjectJail(real, projectRoots) &&
+      !matchesJournalOrTranscriptJail(real, options)
+    ) {
       return false;
     }
     const stat = fs.statSync(real);
@@ -588,6 +642,127 @@ export function readSeedsFromProjectDir(projectDir) {
   return seeds;
 }
 
+function resolveExistingFile(candidatePath) {
+  if (typeof candidatePath !== "string" || !candidatePath.trim()) {
+    return null;
+  }
+  const trimmed = candidatePath.trim();
+  if (trimmed.includes("\0") || !path.isAbsolute(trimmed)) {
+    return null;
+  }
+  if (trimmed.split(/[\\/]+/).includes("..")) {
+    return null;
+  }
+  try {
+    const realPath = fs.realpathSync(path.resolve(trimmed));
+    const stat = fs.statSync(realPath);
+    if (!stat.isFile()) {
+      return null;
+    }
+    return {
+      path: realPath,
+      uri: pathToFileURL(realPath).href,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function readJournalEntries(options = {}) {
+  const homeDir = options.homeDir || os.homedir();
+  const projectDir = options.projectDir ? path.resolve(options.projectDir) : "";
+  const maxEntries = Math.max(1, Math.min(500, Number(options.limit) || 500));
+  const jPath = resolveJournalPath({ journalPath: options.journalPath, homeDir });
+
+  if (!jPath || !fs.existsSync(jPath)) {
+    return [];
+  }
+
+  let raw;
+  try {
+    raw = fs.readFileSync(jPath, "utf8");
+  } catch {
+    return [];
+  }
+
+  const parsedRows = [];
+  const lines = raw.split(/\r?\n/);
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const trimmed = lines[idx].trim();
+    if (!trimmed) continue;
+    let obj;
+    try {
+      obj = JSON.parse(trimmed);
+    } catch {
+      continue;
+    }
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+      continue;
+    }
+    const epochNum = Number(obj.epoch);
+    const epoch = Number.isFinite(epochNum)
+      ? epochNum
+      : (obj.ts ? Math.floor((Date.parse(String(obj.ts)) || 0) / 1000) : 0);
+    parsedRows.push({ obj, epoch, lineIdx: idx });
+  }
+
+  parsedRows.sort((a, b) => {
+    if (b.epoch !== a.epoch) {
+      return b.epoch - a.epoch;
+    }
+    return b.lineIdx - a.lineIdx;
+  });
+
+  return parsedRows.slice(0, maxEntries).map(({ obj, epoch }) => {
+    const convId = String(obj.conversation_id || "").trim();
+    let transcriptFile = resolveExistingFile(obj.transcript_path);
+    if (!transcriptFile && isSafeConversationId(convId)) {
+      transcriptFile = resolveExistingFile(brainTranscriptPath(homeDir, convId));
+    }
+
+    const details = obj.details && typeof obj.details === "object" && !Array.isArray(obj.details)
+      ? obj.details
+      : null;
+
+    let reportFile = null;
+    if (details) {
+      for (const k of ["report_path", "gate_report_path", "audit_report_path"]) {
+        reportFile = resolveExistingFile(details[k]);
+        if (reportFile) break;
+      }
+    }
+
+    const seedId = String(obj.seed_id || "").trim();
+    let seedFile = null;
+    if (projectDir && isSafeConversationId(seedId)) {
+      seedFile = resolveExistingFile(path.join(projectDir, ".garden", "seeds", `${seedId}.toml`));
+    }
+
+    return {
+      ts: String(obj.ts || ""),
+      epoch,
+      event: String(obj.event || ""),
+      source: String(obj.source || ""),
+      project: String(obj.project || ""),
+      task_id: String(obj.task_id || ""),
+      seed_id: seedId,
+      agent: String(obj.agent || ""),
+      auditor: String(obj.auditor || ""),
+      harness: String(obj.harness || ""),
+      conversation_id: convId,
+      transcript_path: String(obj.transcript_path || ""),
+      summary: String(obj.summary || ""),
+      details,
+      transcriptPath: transcriptFile?.path || "",
+      transcriptUri: transcriptFile?.uri || "",
+      reportPath: reportFile?.path || "",
+      reportUri: reportFile?.uri || "",
+      seedFilePath: seedFile?.path || "",
+      seedFileUri: seedFile?.uri || "",
+    };
+  });
+}
+
 function discoverProjectDocs(projectDir) {
   const docs = [];
   for (const name of ["ROADMAP.md", "CHANGELOG.md", "AGENTS.md"]) {
@@ -622,6 +797,19 @@ function isSafeConversationId(value) {
   );
 }
 
+function brainTranscriptPath(homeDir, conversationId) {
+  return path.join(
+    homeDir,
+    ".gemini",
+    "antigravity",
+    "brain",
+    conversationId,
+    ".system_generated",
+    "logs",
+    "transcript.jsonl"
+  );
+}
+
 export function enrichWorker(raw, options = {}) {
   const homeDir = options.homeDir || os.homedir();
   const rawHarness = String(raw?.harness || "").trim().toLowerCase();
@@ -651,16 +839,7 @@ export function enrichWorker(raw, options = {}) {
   let transcriptPath = "";
   let transcriptUri = "";
   if (isSafeConversationId(conversationId)) {
-    const candidate = path.join(
-      homeDir,
-      ".gemini",
-      "antigravity",
-      "brain",
-      conversationId,
-      ".system_generated",
-      "logs",
-      "transcript.jsonl"
-    );
+    const candidate = brainTranscriptPath(homeDir, conversationId);
     if (fs.existsSync(candidate)) {
       transcriptPath = candidate;
       transcriptUri = pathToFileURL(candidate).href;
@@ -911,6 +1090,15 @@ export async function collectDashboardSnapshot(options = {}) {
   });
 
   const docs = discoverProjectDocs(effectiveDir);
+  const journal = options.readJournal
+    ? options.readJournal(effectiveDir)
+    : readJournalEntries({
+        journalPath: options.journalPath,
+        projectDir: effectiveDir,
+        homeDir,
+        tmpDir: options.tmpDir,
+        limit: 500,
+      });
 
   const terminalStrandStates = new Set(["WOVEN", "ARCHIVED", "CLOSED"]);
   const summary = {
@@ -928,6 +1116,7 @@ export async function collectDashboardSnapshot(options = {}) {
       (s) => !CLOSED_SEED_STATES.has(String(s?.status || "").toUpperCase())
     ).length,
     reportCount: reports.length,
+    journalCount: journal.length,
     warningCount: warnings.length,
   };
 
@@ -938,10 +1127,12 @@ export async function collectDashboardSnapshot(options = {}) {
     projectDir: effectiveDir,
     project: path.basename(effectiveDir),
     summary,
+    journalCount: journal.length,
     workers,
     strands,
     seeds,
     reports,
+    journal,
     docs,
     warnings,
   };
@@ -1075,6 +1266,7 @@ function formatSnapshotSummary(snapshot) {
     `Strands: ${s.activeStrandCount} active / ${s.strandCount} total (submitted: ${s.submittedStrandCount}, ratified: ${s.ratifiedStrandCount}, rejected: ${s.rejectedStrandCount})`,
     `Seeds:   ${s.openSeedCount} open / ${s.seedCount} total`,
     `Reports: ${s.reportCount} discovered`,
+    `Journal: ${s.journalCount ?? 0} entries`,
   ];
 
   if (snapshot.strands.length > 0) {
@@ -1210,7 +1402,9 @@ export async function handleJsonRpcMessage(msg, deps = {}) {
               tmpDirs: deps.tmpDirs,
               tmpDir: deps.tmpDir,
               homeDir: deps.homeDir,
+              journalPath: deps.journalPath,
               readSeeds: deps.readSeeds,
+              readJournal: deps.readJournal,
             })
           : await collectDashboardSnapshot({
               projectDir: args.projectDir,
@@ -1218,7 +1412,9 @@ export async function handleJsonRpcMessage(msg, deps = {}) {
               tmpDirs: deps.tmpDirs,
               tmpDir: deps.tmpDir,
               homeDir: deps.homeDir,
+              journalPath: deps.journalPath,
               readSeeds: deps.readSeeds,
+              readJournal: deps.readJournal,
             });
         return rpcResult(id, {
           content: [{ type: "text", text: formatSnapshotSummary(snapshot) }],
@@ -1254,6 +1450,8 @@ export async function handleJsonRpcMessage(msg, deps = {}) {
         const report = readAllowedReport(args.path, {
           tmpDir: deps.tmpDir,
           projectDir: effectiveProjectDir,
+          homeDir: deps.homeDir,
+          journalPath: deps.journalPath,
         });
         if (!report.ok) {
           return rpcResult(id, {

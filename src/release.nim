@@ -4,6 +4,7 @@
 import std/[os, osproc, strutils, json, times, algorithm]
 import seed
 import update
+import journal
 
 type
   ReleaseFileStatus* = object
@@ -584,6 +585,24 @@ proc toJson*(rep: ReleaseReport): JsonNode =
 
 proc doRelease*(rawVersion: string, checkOnly: bool = false, allowDirty: bool = false, jsonOutput: bool = false, projectDir: string = ""): int =
   let rep = runRelease(rawVersion, checkOnly = checkOnly, allowDirty = allowDirty, projectDir = projectDir)
+  if not checkOnly and rep.ok:
+    let ctx = detectJournalContext()
+    appendJournalEntry(
+      event = "release_bumped",
+      source = "garden",
+      project = rep.projectDir.lastPathPart(),
+      agent = ctx.agent,
+      harness = ctx.harness,
+      conversationId = ctx.conversationId,
+      transcriptPath = ctx.transcriptPath,
+      summary = "Bumped release to " & rep.targetVersion & " (" & $rep.updatedFiles.len & " file(s))",
+      details = %*{
+        "target_version": rep.targetVersion,
+        "target_tag": rep.targetTag,
+        "updated_files": rep.updatedFiles,
+        "changelog_updated": rep.changelog.updated
+      }
+    )
   if jsonOutput:
     echo pretty(rep.toJson())
     return if rep.ok: 0 else: 1
