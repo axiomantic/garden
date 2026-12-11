@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.40] - 2026-12-11
+
 ### Added
 - **Garden Dashboard Write Actions & Queue/DLQ Inspection (`plugin/mcp/monitor.lua`, `plugin/mcp/server.mjs`, `plugin/mcp/dashboard.html`)**:
   - Extended `plugin/mcp/monitor.lua` with bounded `SCAN` over `{pfx}queue:*` and `{pfx}leases:*` inspecting pending, inflight, and DLQ structures (`LLEN`, `ZCARD`, `LRANGE`) and returning `queues` (`{ queue, pending, inflight, dlq, dlq_items }`), surfaced with `queueItemCount` in `collectDashboardSnapshot` and conditional `Queues:` summary lines.
@@ -51,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Bumped `GuideVersion*` from `v2.8` to `v2.9`, tightened `CanonicalGuideContent*` to Layer 3 invariants without duplicating Rhizo/Vine rules, and documented explicit Ceremony Tiers (`light`, `standard`, `epic/trellis`).
 - **CI/Release Platform Scope (`.github/workflows/ci.yml`, `.github/workflows/release.yml`, `README.md`)**:
   - Removed `windows-latest` / `build-windows` jobs from CI and Release workflows and documented macOS/Linux CI-tested status in `README.md`.
+- **Phase 0 Walkthrough Cadence (`skills/frame-problem/SKILL.md`, `plugin/skills/frame-problem/SKILL.md`)**:
+  - Required a standalone walkthrough turn before invoking `ask_question` during Phase 0 problem framing.
 
 ### Tests
 - Extended `tests/test_garden.nim` and `plugin/mcp/server.test.mjs` covering `garden doctor --json` (`--fix` and Redis failure negative control), `garden release` (`--check`, atomic fixture bump, dirty-tree rejection, invalid semver), `garden journal` CLI filtering/`parseSinceDuration`/`seed_planted`/`release_bumped`, `readJournalEntries` URI enrichment and Dashboard `Journal` tab checks, decoupled `ROADMAP.md` on `garden plant` and `garden review --sow`, `garden status --handoff`, Guide `v2.9` Ceremony Tiers, and `monitor.lua` queue/DLQ discovery, write-action validation/strand protection, and live Redis `garden_dlq_action` / `garden_prune_strand` flows.

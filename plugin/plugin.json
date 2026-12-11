@@ -2,7 +2,7 @@
   "name": "garden",
   "displayName": "Garden",
   "description": "Not a factory: a hands-on software garden. Securely coordinate Antigravity, Claude Code, OpenCode, Codex, Gemini CLI, and Pi across any number of machines over Redis with copy-on-write workspaces, mechanical quality gates, and a live Antigravity dashboard.",
-  "version": "0.2.39",
+  "version": "0.2.40",
   "author": {
     "name": "Axiomantic",
     "url": "https://github.com/axiomantic"

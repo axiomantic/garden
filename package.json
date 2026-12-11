@@ -1,6 +1,6 @@
 {
   "name": "@axiomantic/garden",
-  "version": "0.2.39",
+  "version": "0.2.40",
   "description": "Multi-Agent Swarm Orchestration, Empirical Dialectics & Ceremonies on top of Rhizo & Vine",
   "main": "bin/run.js",
   "bin": {
@@ -55,8 +55,8 @@
   },
   "homepage": "https://github.com/axiomantic/garden#readme",
   "dependencies": {
-    "@axiomantic/rhizo": "^0.2.28",
-    "@axiomantic/vine": "^0.2.16",
+    "@axiomantic/rhizo": "^0.2.40",
+    "@axiomantic/vine": "^0.2.31",
     "rift-snapshot": "^0.0.13"
   }
 }

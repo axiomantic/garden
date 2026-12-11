@@ -370,7 +370,7 @@ proc checkRhizoHandles(): tuple[
   except CatchableError as e:
     return ("warn", 0, 0, 0, @[], e.msg)
 
-proc runDoctor*(projectDir: string = "", fix: bool = false, gardenVersion: string = "0.2.39"): DoctorReport =
+proc runDoctor*(projectDir: string = "", fix: bool = false, gardenVersion: string = "0.2.40"): DoctorReport =
   ## Run read-only health diagnostics across Redis, binaries, AGENTS.md guides,
   ## Vine strands, and Rhizo handles; when `fix` is true, perform safe mechanical
   ## cleanups (guide re-installs and `rhizo sweep` for stale handles).
@@ -532,7 +532,7 @@ proc statusTag(st: string): string =
   of "warn": "[WARN]"
   else: "[FAIL]"
 
-proc doDoctor*(projectDir: string = "", fix: bool = false, jsonOutput: bool = false, gardenVersion: string = "0.2.39"): int =
+proc doDoctor*(projectDir: string = "", fix: bool = false, jsonOutput: bool = false, gardenVersion: string = "0.2.40"): int =
   let rep = runDoctor(projectDir = projectDir, fix = fix, gardenVersion = gardenVersion)
   if jsonOutput:
     echo pretty(rep.toJson())
