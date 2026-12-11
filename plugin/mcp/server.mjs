@@ -696,6 +696,56 @@ function strandStateValue(strand) {
   return String(strand?.lifecycle_state || strand?.state || strand?.status || "UNKNOWN").toUpperCase();
 }
 
+export function isTempWorkspacePath(p) {
+  if (typeof p !== "string") {
+    return false;
+  }
+  const trimmed = p.trim();
+  if (!trimmed || !path.isAbsolute(trimmed)) {
+    return false;
+  }
+  const resolved = path.resolve(trimmed);
+  const rawRoots = [
+    os.tmpdir(),
+    "/var/folders",
+    "/private/var/folders",
+    "/tmp",
+    "/private/tmp",
+  ];
+  for (const rawRoot of rawRoots) {
+    if (!rawRoot) continue;
+    const roots = [path.resolve(rawRoot)];
+    try {
+      roots.push(fs.realpathSync(roots[0]));
+    } catch {
+      // Ignore roots that do not exist on this host.
+    }
+    for (const root of roots) {
+      const cleanRoot = root.endsWith(path.sep) ? root.slice(0, -1) : root;
+      if (!cleanRoot) continue;
+      if (resolved === cleanRoot || resolved.startsWith(`${cleanRoot}${path.sep}`)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function strandSortTimestamp(strand) {
+  const raw =
+    strand?.updated_at ||
+    strand?.updatedAt ||
+    strand?.created_at ||
+    strand?.createdAt ||
+    0;
+  const num = Number(raw);
+  if (Number.isFinite(num)) {
+    return num;
+  }
+  const ms = Date.parse(String(raw));
+  return Number.isFinite(ms) ? ms / 1000 : 0;
+}
+
 export async function collectDashboardSnapshot(options = {}) {
   const rawProjectDir =
     typeof options.projectDir === "string" && options.projectDir.trim()
@@ -775,28 +825,42 @@ export async function collectDashboardSnapshot(options = {}) {
     });
   }
 
-  const strands = rawRedisData.strands.map((st) => {
-    const taskId = String(st?.task_id || st?.id || "");
-    const author = String(st?.author || "");
-    const auditor = String(st?.auditor || "");
-    const authorWorker = author ? agentsByName.get(author.toLowerCase()) : null;
-    const auditorWorker = auditor ? agentsByName.get(auditor.toLowerCase()) : null;
-    const linkedReports = taskId ? reportsByTask.get(taskId.toLowerCase()) || [] : [];
-    const stateUpper = strandStateValue(st);
+  const strands = rawRedisData.strands
+    .filter((st) => {
+      const canonicalRepo = String(st?.canonical_repo ?? st?.canonicalRepo ?? "");
+      const strandPath = String(st?.strand_path ?? st?.strandPath ?? "");
+      return !isTempWorkspacePath(canonicalRepo) && !isTempWorkspacePath(strandPath);
+    })
+    .map((st) => {
+      const taskId = String(st?.task_id || st?.id || "");
+      const author = String(st?.author || "");
+      const auditor = String(st?.auditor || "");
+      const authorWorker = author ? agentsByName.get(author.toLowerCase()) : null;
+      const auditorWorker = auditor ? agentsByName.get(auditor.toLowerCase()) : null;
+      const linkedReports = taskId ? reportsByTask.get(taskId.toLowerCase()) || [] : [];
+      const stateUpper = strandStateValue(st);
+      const canonicalRepo = String(st?.canonical_repo ?? st?.canonicalRepo ?? "");
+      const strandPath = String(st?.strand_path ?? st?.strandPath ?? "");
 
-    return {
-      ...st,
-      id: String(st?.id || taskId),
-      task_id: taskId,
-      state: stateUpper,
-      lifecycle_state: stateUpper,
-      authorTranscriptUri: authorWorker?.transcriptUri || "",
-      auditorTranscriptUri: auditorWorker?.transcriptUri || "",
-      reports: linkedReports,
-    };
+      return {
+        ...st,
+        id: String(st?.id || taskId),
+        task_id: taskId,
+        canonical_repo: canonicalRepo,
+        strand_path: strandPath,
+        state: stateUpper,
+        lifecycle_state: stateUpper,
+        authorTranscriptUri: authorWorker?.transcriptUri || "",
+        auditorTranscriptUri: auditorWorker?.transcriptUri || "",
+        reports: linkedReports,
+      };
+    });
+
+  strands.sort((a, b) => {
+    const diff = strandSortTimestamp(b) - strandSortTimestamp(a);
+    if (diff !== 0) return diff;
+    return String(a.task_id || a.id || "").localeCompare(String(b.task_id || b.id || ""));
   });
-
-  strands.sort((a, b) => (Number(b.updated_at) || 0) - (Number(a.updated_at) || 0));
 
   const strandsByTask = new Map();
   const strandsBySeed = new Map();

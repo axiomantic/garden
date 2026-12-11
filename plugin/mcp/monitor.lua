@@ -230,6 +230,7 @@ for _, entry in ipairs(strand_entries) do
       last_rejected_commit = h["last_rejected_commit"] or "",
       last_rejection_reason = rej_reason,
       strand_path = h["strand_path"] or "",
+      canonical_repo = h["canonical_repo"] or "",
       updated_at = updated_at,
       created_at = created_at
     })

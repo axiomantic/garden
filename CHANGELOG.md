@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `--handoff` (with `--project-dir` and `--json` support) to `doStatus` emitting a compact handoff brief with canonical root, orchestrator leader lease (`rhizo leader status`), active strands (`vine list --json`), open seeds (`.garden/seeds`), and discovered `/tmp/vine-<project>/*/` gate/audit report paths.
 
 ### Changed
+  - Excluded Vine strands whose `canonical_repo` or `strand_path` resides in OS temp directories (`/var/folders/`, `/private/var/folders/`, `/tmp/`, `/private/tmp/`, `os.tmpdir()`) from `garden_dashboard` snapshots via `isTempWorkspacePath`, emitted `canonical_repo` in `plugin/mcp/monitor.lua`, and sorted remaining strands newest `updated_at` / `created_at` descending (`plugin/mcp/server.mjs`, `plugin/mcp/server.test.mjs`).
   - Replaced card-grid layout and auto-refresh polling in `plugin/mcp/dashboard.html` with a flat hairline-bordered **Garden Dashboard** UI (`Workers`, `Strands`, `Seeds`, `Reports` tabs), per-instance in-memory filter/sort/column-toggle state, `garden_wait_event` live updates, `ui/open-link` repo links, and `com.google.antigravity/toggle-aux-pane` click-to-open transcript/report/seed integration.
 - **Cross-Repo Guide Sync (`AGENTS.md`)**: Synced embedded Rhizo (`v2.1`) and Vine (`v1.9`) guide blocks via `rhizo guide install`, `vine guide install`, and `garden guide install`.
 - **Decoupled `ROADMAP.md` Auto-Mutation (`src/garden.nim`, `src/review.nim`, `skills/garden/SKILL.md`, `SKILL.md`)**:

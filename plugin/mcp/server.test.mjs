@@ -25,6 +25,7 @@ import {
   createDashboardRuntime,
   handleJsonRpcMessage,
   isAllowedReportPath,
+  isTempWorkspacePath,
 } from "./server.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -270,7 +271,16 @@ test("live Redis EVALSHA monitor.lua, NOSCRIPT fallback, Pub/Sub PSUBSCRIBE wake
       "heartbeat_ttl",
       "150"
     );
-    await probe.command("SADD", `${pfx}strands`, "task-live-1");
+    await probe.command(
+      "SADD",
+      `${pfx}strands`,
+      "task-live-1",
+      "task-live-older",
+      "task-tmp-canonical",
+      "task-tmp-private-var"
+    );
+    const liveStrandPath = path.join(REPO_ROOT, "..", "workspaces", "garden", "task-live-1", "garden");
+    const olderStrandPath = path.join(REPO_ROOT, "..", "workspaces", "garden", "task-live-older", "garden");
     await probe.command(
       "HSET",
       `${pfx}strand:task-live-1`,
@@ -297,11 +307,73 @@ test("live Redis EVALSHA monitor.lua, NOSCRIPT fallback, Pub/Sub PSUBSCRIBE wake
       "last_rejection_reason",
       "Missing test",
       "strand_path",
-      projDir,
+      liveStrandPath,
+      "canonical_repo",
+      REPO_ROOT,
       "created_at",
       String(nowSec - 10),
       "updated_at",
       String(nowSec)
+    );
+    await probe.command(
+      "HSET",
+      `${pfx}strand:task-live-older`,
+      "id",
+      "task-live-older",
+      "task_id",
+      "task-live-older",
+      "project",
+      "garden",
+      "state",
+      "SUBMITTED",
+      "strand_path",
+      olderStrandPath,
+      "canonical_repo",
+      REPO_ROOT,
+      "created_at",
+      String(nowSec - 50),
+      "updated_at",
+      String(nowSec - 20)
+    );
+    await probe.command(
+      "HSET",
+      `${pfx}strand:task-tmp-canonical`,
+      "id",
+      "task-tmp-canonical",
+      "task_id",
+      "task-tmp-canonical",
+      "project",
+      "vine-tmp",
+      "state",
+      "WOVEN",
+      "strand_path",
+      "/Users/example/workspaces/vine/task-tmp-canonical",
+      "canonical_repo",
+      "/var/folders/xx/fixture/T/vine-test-repo",
+      "created_at",
+      String(nowSec + 100),
+      "updated_at",
+      String(nowSec + 100)
+    );
+    await probe.command(
+      "HSET",
+      `${pfx}strand:task-tmp-private-var`,
+      "id",
+      "task-tmp-private-var",
+      "task_id",
+      "task-tmp-private-var",
+      "project",
+      "vine-tmp",
+      "state",
+      "WOVEN",
+      "strand_path",
+      "/private/tmp/vine-fixture/task-tmp-private-var",
+      "canonical_repo",
+      "/private/var/folders/yy/fixture/T/vine-test-repo",
+      "created_at",
+      String(nowSec + 200),
+      "updated_at",
+      String(nowSec + 200)
     );
 
     // Direct monitor.lua EVALSHA verification
@@ -314,16 +386,19 @@ test("live Redis EVALSHA monitor.lua, NOSCRIPT fallback, Pub/Sub PSUBSCRIBE wake
     assert.deepEqual(agyRaw.tags, ["garden", "worker"]);
     assert.equal(staleRaw.status, "STALE");
     assert.equal(staleRaw.listener, "NO_LISTENER");
-    assert.equal(luaJson.strands[0].last_rejected_commit, "deadbeef");
-    assert.equal(luaJson.strands[0].last_rejection_reason, "Missing test");
+    const liveLuaStrand = luaJson.strands.find((s) => s.task_id === "task-live-1");
+    assert.equal(liveLuaStrand.last_rejected_commit, "deadbeef");
+    assert.equal(liveLuaStrand.last_rejection_reason, "Missing test");
+    assert.equal(liveLuaStrand.canonical_repo, REPO_ROOT);
 
-    // Snapshot enrichment & open seed count verification
+    // Snapshot enrichment, temp-path filtering, newest-first sorting, & open seed count verification
     const snap = await runtime.getSnapshot({ projectDir: projDir });
     assert.equal(snap.redisConnected, true);
     assert.equal(snap.summary.workerCount, 2);
     assert.equal(snap.summary.activeWorkerCount, 1);
     assert.equal(snap.summary.seedCount, 7);
     assert.equal(snap.summary.openSeedCount, 2);
+    assert.deepEqual(snap.strands.map((s) => s.task_id), ["task-live-1", "task-live-older"]);
     assert.ok(snap.docs.some((d) => d.name === "ROADMAP.md" && d.uri.startsWith("file://")));
     assert.ok(snap.docs.some((d) => d.name === "CHANGELOG.md" && d.uri.startsWith("file://")));
 
@@ -386,7 +461,10 @@ test("live Redis EVALSHA monitor.lua, NOSCRIPT fallback, Pub/Sub PSUBSCRIBE wake
         `${pfx}agent:worker-stale`,
         `${pfx}listener:worker-agy`,
         `${pfx}strands`,
-        `${pfx}strand:task-live-1`
+        `${pfx}strand:task-live-1`,
+        `${pfx}strand:task-live-older`,
+        `${pfx}strand:task-tmp-canonical`,
+        `${pfx}strand:task-tmp-private-var`
       );
     } catch {
       // Ignore cleanup errors.
@@ -399,7 +477,92 @@ test("live Redis EVALSHA monitor.lua, NOSCRIPT fallback, Pub/Sub PSUBSCRIBE wake
   }
 });
 
-test("collectDashboardSnapshot degrades gracefully when Redis is unreachable", async () => {
+test("collectDashboardSnapshot degrades gracefully when Redis is unreachable and filters/sorts strands", async () => {
+  assert.equal(isTempWorkspacePath(os.tmpdir()), true);
+  assert.equal(isTempWorkspacePath("/var/folders/aa/bb/T/vine-repo"), true);
+  assert.equal(isTempWorkspacePath("/private/var/folders/aa/bb/T/vine-repo"), true);
+  assert.equal(isTempWorkspacePath("/tmp/vine-repo"), true);
+  assert.equal(isTempWorkspacePath("/private/tmp/vine-repo"), true);
+  assert.equal(isTempWorkspacePath("/tmp-real-repo/garden"), false);
+  assert.equal(isTempWorkspacePath(REPO_ROOT), false);
+  assert.equal(isTempWorkspacePath(""), false);
+
+  const mockClient = {
+    evalScript: async () =>
+      JSON.stringify({
+        now: 1700000500,
+        agents: [],
+        strands: [
+          {
+            id: "tmp-var-folders",
+            task_id: "tmp-var-folders",
+            canonical_repo: "/var/folders/xx/123/T/vine-fixture",
+            strand_path: "/Users/example/workspaces/vine/tmp-var-folders",
+            state: "WOVEN",
+            created_at: 999,
+            updated_at: 999,
+          },
+          {
+            id: "tmp-private-tmp",
+            task_id: "tmp-private-tmp",
+            canonical_repo: "/Users/example/Development/vine",
+            strand_path: "/private/tmp/vine-strand",
+            state: "ACTIVE",
+            created_at: 998,
+            updated_at: 998,
+          },
+          {
+            id: "tmp-os-tmpdir",
+            task_id: "tmp-os-tmpdir",
+            canonical_repo: path.join(os.tmpdir(), "vine-unit-test-repo"),
+            strand_path: "",
+            state: "WOVEN",
+            created_at: 997,
+            updated_at: 997,
+          },
+          {
+            id: "task-oldest",
+            task_id: "task-oldest",
+            canonical_repo: REPO_ROOT,
+            strand_path: path.join(REPO_ROOT, "..", "workspaces", "garden", "task-oldest", "garden"),
+            state: "ACTIVE",
+            created_at: 50,
+            updated_at: 150,
+          },
+          {
+            id: "task-created-only",
+            task_id: "task-created-only",
+            canonical_repo: REPO_ROOT,
+            strand_path: path.join(REPO_ROOT, "..", "workspaces", "garden", "task-created-only", "garden"),
+            state: "SUBMITTED",
+            created_at: 200,
+            updated_at: 0,
+          },
+          {
+            id: "task-newest",
+            task_id: "task-newest",
+            canonical_repo: REPO_ROOT,
+            strand_path: path.join(REPO_ROOT, "..", "workspaces", "garden", "task-newest", "garden"),
+            state: "WOVEN",
+            created_at: 100,
+            updated_at: 300,
+          },
+        ],
+      }),
+  };
+
+  const filteredSnap = await collectDashboardSnapshot({
+    projectDir: REPO_ROOT,
+    redisClient: mockClient,
+  });
+  assert.equal(filteredSnap.redisConnected, true);
+  assert.deepEqual(
+    filteredSnap.strands.map((s) => s.task_id),
+    ["task-newest", "task-created-only", "task-oldest"]
+  );
+  assert.equal(filteredSnap.summary.strandCount, 3);
+  assert.equal(filteredSnap.summary.activeStrandCount, 2);
+
   const failingClient = new RedisClient({
     redisUrl: "redis://127.0.0.1:65432",
     connectTimeoutMs: 300,
