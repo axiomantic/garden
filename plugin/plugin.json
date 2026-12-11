@@ -1,13 +1,13 @@
 {
   "name": "garden",
-  "displayName": "Garden Triad",
-  "description": "Garden + Rhizo + Vine triad skills and live MCP App dashboard for inspecting Vine strands, Rhizo cluster workers, Garden seeds, and Gate/Audit reports.",
+  "displayName": "Garden",
+  "description": "Garden, Rhizo, and Vine coordination skills and live MCP App dashboard for inspecting Vine strands, Rhizo cluster workers, Garden seeds, queues, and journal history.",
   "version": "0.2.39",
   "author": "Axiomantic",
   "repository": "https://github.com/axiomantic/garden",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "Open the Garden Triad dashboard and summarize active strands, workers, and open seeds",
+    "Open the Garden dashboard and summarize active strands, workers, and open seeds",
     "Run a Phase 0 frame-problem audit before starting implementation on this task",
     "Run garden review across my branch changes and check Three-Key gate readiness"
   ]

@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "garden-triad": {
+    "garden": {
       "command": "node",
       "args": ["${PLUGIN_ROOT}/mcp/server.mjs"]
     }

@@ -1963,7 +1963,7 @@ export async function handleJsonRpcMessage(msg, deps = {}) {
           resources: {},
         },
         serverInfo: {
-          name: "garden-triad",
+          name: "garden",
           version: SERVER_VERSION,
         },
       });

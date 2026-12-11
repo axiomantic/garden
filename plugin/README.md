@@ -1,10 +1,10 @@
-# Garden Triad Antigravity Plugin
+# Garden Antigravity Plugin
 
-Marketplace-ready Antigravity plugin bundling the **Garden + Rhizo + Vine** coordination skills and a zero-dependency Node ESM **MCP App dashboard** (`garden-triad`).
+Marketplace-ready Antigravity plugin bundling the **Garden, Rhizo, and Vine** coordination skills and a zero-dependency Node ESM **MCP App dashboard** (`garden`).
 
 ## Features
 
-- **Bundled Triad Skills (`skills/`)**: Self-contained copies of all Garden skills (`garden`, `frame-problem`, `altitude-check`, `prune-changeset`, `choose-personas`, `dialectical-pump`, `plan-implementation`, `launch-workers`, `orchestrate-swarm`) alongside `rhizo` and `vine`.
+- **Bundled Coordination Skills (`skills/`)**: Self-contained copies of all Garden skills (`garden`, `frame-problem`, `altitude-check`, `prune-changeset`, `choose-personas`, `dialectical-pump`, `plan-implementation`, `launch-workers`, `orchestrate-swarm`) alongside `rhizo` and `vine`.
 - **Interactive MCP App Dashboard (`garden_dashboard`)**:
   - Exposed in conversation (`ui://garden/dashboard.html`), the side pane (`aux_pane`), and the full-page sidebar (`global`).
   - Live telemetry from `vine list --json`, `rhizo who --all --json`, `garden plant --list --json`, and Gate/Audit Markdown reports under `/tmp/vine-*` and `/tmp/garden-*`.
@@ -15,7 +15,7 @@ Marketplace-ready Antigravity plugin bundling the **Garden + Rhizo + Vine** coor
 
 ### From Antigravity Marketplace
 
-Install the **Garden Triad** (`garden`) plugin from the Antigravity Marketplace, then open **Garden** from the sidebar or side-pane `+` menu.
+Install the **Garden** (`garden`) plugin from the Antigravity Marketplace, then open **Garden** from the sidebar or side-pane `+` menu.
 
 ### Local Development Symlink
 

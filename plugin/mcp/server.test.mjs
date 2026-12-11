@@ -728,7 +728,7 @@ test("live stdio JSON-RPC lifecycle, SEP-1865 metadata, dashboard invariants, an
     assert.deepEqual(initRes.result, {
       protocolVersion: "2025-11-25",
       capabilities: { tools: {}, resources: {} },
-      serverInfo: { name: "garden-triad", version: SERVER_VERSION },
+      serverInfo: { name: "garden", version: SERVER_VERSION },
     });
 
     client.notify("notifications/initialized", {});
@@ -881,7 +881,7 @@ test("handleJsonRpcMessage ignores notifications and returns -32601 on unknown m
   });
 });
 
-test("plugin manifest, MCP config, SVG logo, and bundled Triad skills match Antigravity contract", () => {
+test("plugin manifest, MCP config, SVG logo, and bundled skills match Antigravity contract", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
   const manifest = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "plugin.json"), "utf8"));
   const allowedKeys = new Set([
@@ -900,7 +900,10 @@ test("plugin manifest, MCP config, SVG logo, and bundled Triad skills match Anti
     assert.ok(allowedKeys.has(key), `Unexpected plugin.json top-level field: ${key}`);
   }
   assert.equal(manifest.name, "garden");
-  assert.equal(manifest.displayName, "Garden Triad");
+  assert.equal(manifest.displayName, "Garden");
+  assert.equal(/triad/i.test(manifest.displayName), false);
+  assert.equal(/triad/i.test(manifest.description), false);
+  assert.equal(/triad/i.test(manifest.suggestedPrompts.join(" ")), false);
   assert.equal(manifest.version, pkg.version);
   assert.equal(manifest.logo, "assets/logo.svg");
   assert.equal(manifest.suggestedPrompts.length, 3);
@@ -909,9 +912,10 @@ test("plugin manifest, MCP config, SVG logo, and bundled Triad skills match Anti
   assert.ok(svg.includes('viewBox="0 0 128 128"'));
 
   const mcpConfig = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "mcp_config.json"), "utf8"));
+  assert.equal(Object.hasOwn(mcpConfig.mcpServers, "garden-triad"), false);
   assert.deepEqual(mcpConfig, {
     mcpServers: {
-      "garden-triad": {
+      garden: {
         command: "node",
         args: ["${PLUGIN_ROOT}/mcp/server.mjs"],
       },
