@@ -1713,92 +1713,6 @@
               td.className = "muted";
               td.textContent = formatEpochOrIso(row.updated_at || row.created_at);
               break;
-            case "actions": {
-              if (!isRowPrunable(row) || !row.task_id) {
-                td.appendChild(createTextEl("span", "muted", "-"));
-              } else {
-                const rowBtns = createTextEl("div", "btn-row");
-                appendConfirmButtons(rowBtns, "prune", row.task_id, "Prune", () =>
-                  invokeWriteTool(
-                    "garden_prune_strand",
-                    { taskId: row.task_id, projectDir: state.projectDir || undefined },
-                    `Pruned ${row.task_id}`
-                  )
-                );
-                td.appendChild(rowBtns);
-              }
-              break;
-            }
-          }
-          return td;
-        }
-
-        if (tab === "queues") {
-          switch (colKey) {
-            case "queue":
-              td.appendChild(createTextEl("div", "mono", row.queue || "-"));
-              break;
-            case "pending":
-              td.className = "mono";
-              td.textContent = String(row.pending ?? 0);
-              break;
-            case "inflight":
-              td.className = "mono";
-              td.textContent = String(row.inflight ?? 0);
-              break;
-            case "dlq":
-              td.appendChild(
-                createTextEl(
-                  "span",
-                  (row.dlq ?? 0) > 0 ? "status-text status-err" : "muted mono",
-                  String(row.dlq ?? 0)
-                )
-              );
-              break;
-            case "dlq_items": {
-              const items = Array.isArray(row.dlq_items) ? row.dlq_items : [];
-              if (items.length === 0) {
-                td.appendChild(createTextEl("span", "muted", "-"));
-              } else {
-                const listEl = createTextEl("div", "dlq-list");
-                for (const item of items) {
-                  const itemRow = createTextEl("div", "dlq-item");
-                  const itemKey = item.task_id || item.raw;
-                  itemRow.appendChild(createTextEl("span", "mono", item.task_id || "(raw)"));
-                  if (item.payload_preview) {
-                    itemRow.appendChild(createTextEl("span", "muted dlq-preview", item.payload_preview));
-                  }
-                  const btns = createTextEl("div", "btn-row");
-                  const requeueBtn = createTextEl("button", "mini-btn", "Requeue");
-                  requeueBtn.type = "button";
-                  requeueBtn.addEventListener("click", async () => {
-                    requeueBtn.disabled = true;
-                    await invokeWriteTool(
-                      "garden_dlq_action",
-                      { queue: row.queue, taskId: itemKey, action: "requeue" },
-                      `Requeued ${itemKey}`
-                    );
-                  });
-                  btns.appendChild(requeueBtn);
-                  appendConfirmButtons(
-                    btns,
-                    "drop",
-                    `${row.queue}::${itemKey}`,
-                    "Drop",
-                    () =>
-                      invokeWriteTool(
-                        "garden_dlq_action",
-                        { queue: row.queue, taskId: itemKey, action: "drop" },
-                        `Dropped ${itemKey}`
-                      )
-                  );
-                  itemRow.appendChild(btns);
-                  listEl.appendChild(itemRow);
-                }
-                td.appendChild(listEl);
-              }
-              break;
-            }
           }
           return td;
         }
@@ -1859,23 +1773,6 @@
               } else {
                 td.appendChild(rowBtns);
               }
-              break;
-            }
-            case "actions": {
-              const rowBtns = createTextEl("div", "btn-row");
-              const sendBtn = createTextEl("button", "mini-btn", "Send");
-              sendBtn.type = "button";
-              sendBtn.addEventListener("click", (e) => {
-                e.stopPropagation();
-                openSendBar(row);
-              });
-              rowBtns.appendChild(sendBtn);
-              if (row.agent) {
-                appendConfirmButtons(rowBtns, "close", row.agent, "Close", () =>
-                  invokeWriteTool("garden_close_worker", { agent: row.agent }, `Closed ${row.agent}`)
-                );
-              }
-              td.appendChild(rowBtns);
               break;
             }
           }
