@@ -41,7 +41,7 @@ flowchart TD
         P2["launch-workers (Prompt-Based Session Bootstrapping)"]
         P3["dialectical-pump (Research ➔ Design ➔ Audit + Gate A altitude-check)"]
         P4["plan-implementation (Locks & Strands)"]
-        P5["orchestrate-swarm (Dispatch, Gate B/C altitude-check & Weave)"]
+        P5["orchestrate-swarm (Dispatch, Gate B/C altitude-check, prune-changeset & Weave)"]
         GardenSkill --> P0 --> P1 --> P2 --> P3 --> P4 --> P5
     end
 
@@ -64,7 +64,7 @@ flowchart TD
 
 ---
 
-## The 7 Core Skills (+ Master Entrypoint)
+## The 8 Core Skills (+ Master Entrypoint)
 
 Garden is organized into a clean, batteries-included catalog of self-explanatory skills:
 
@@ -73,6 +73,7 @@ Garden is organized into a clean, batteries-included catalog of self-explanatory
 | **[`garden`](skills/garden/SKILL.md)** | **Master Entrypoint** | The sovereign ceremony director. Guides orchestrator and operator step-by-step across all phases from initial task to woven code. |
 | **[`frame-problem`](skills/frame-problem/SKILL.md)** | **Phase 0 Premise Audit** | Silent multi-source codebase/git/seed evidence pass, `A0, A–D` plain-English walkthrough, Q1 `A0` alignment, and Problem Frame Packet lock before planning or swarming. |
 | **[`altitude-check`](skills/altitude-check/SKILL.md)** | **3-Checkpoint Framing Gate** | Macro-invariant vs. micro-mechanism equilibrium gate enforcing Checkpoints 1–3 across Phase 0, Gate A, Gate B, and Gate C (`CRIT-NARROW-BANDAID` / `CRIT-CONVOLUTED-BLOAT`). |
+| **[`prune-changeset`](skills/prune-changeset/SKILL.md)** | **Changeset Minimalism Gate** | Post-seam sibling idiom conformity, 4-step hunk necessity (with Audit-Resolution Guard), side-effect trimming, test-suite folding, and explicit staging gate across Gate B, Gate C, and `garden review` (`CRIT-INVENTED-PATTERN`, `CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`, `CRIT-TEST-BLOAT`, `CRIT-HYGIENE-DRIFT`). |
 | **[`choose-personas`](skills/choose-personas/SKILL.md)** | **Team Calibration** | Formulates a balanced triad of specialized personas (e.g. Architect, Auditor, DevEx Lead) with explicitly recommended **coding harnesses** and **model tiers**, confirmed interactively with the operator. |
 | **[`launch-workers`](skills/launch-workers/SKILL.md)** | **Session Bootstrapping** | Generates self-contained, 10-backtick raw markdown prompt cards for pasting into separate terminal sessions (Claude Code, OpenCode, Antigravity, Pi). Configures environment variables, registers identities via `rhizo open`, and arms single-shot listeners. |
 | **[`dialectical-pump`](skills/dialectical-pump/SKILL.md)** | **Empirical Deliberation** | Drives multi-perspective thesis/antithesis/synthesis debates. Strictly prohibits theatrical roleplay: every turn requires tool execution (reading files, running tests, checking ASTs). Produces `understanding.md`, `design.md`, and `audit_report.md`. |
@@ -111,7 +112,7 @@ npx skills add -g axiomantic/garden
 
 *(Each skill automatically self-bootstraps its native CLI binary if it is not already installed on your system).*
 
-To install only Garden (includes the 8 Garden skills):
+To install only Garden (includes the 9 Garden skills):
 ```bash
 npx skills add -g axiomantic/garden
 ```
@@ -209,7 +210,7 @@ Garden authors `implementation_plan.md`:
 - Sets up dynamic progress checkboxes and harness To-Do tracking.
 
 ### 6. Live Orchestration & Trunk Weaving (`orchestrate-swarm`)
-The main chat orchestrator dispatches work over Redis. Workers code in isolated strands (where Vine tracks identity in `.git/config` and state in Redis with zero on-disk manifests), run unit tests, and verify Keys 1 & 2 via `vine submit` (which generates a cryptographic delivery ticket). An independent adversarial auditor reviews and ratifies Key 3 (`vine audit approve <task_id> --auditor <name> --ticket <hex> --evidence "<files, call-sites, negative controls>" --listen`). When ratified, the Lead Orchestrator runs `vine weave` to fast-forward verified code into `main` with zero merge conflicts, automatically calling `rhizo task complete` and promoting downstream DAG child tasks!
+The main chat orchestrator dispatches work over Redis. Workers code in isolated strands (where Vine tracks identity in `.git/config` and state in Redis with zero on-disk manifests), run [`prune-changeset`](skills/prune-changeset/SKILL.md) pre-submit self-prune (`Gate B`: 1–2 base siblings, 4-step hunk necessity with Audit-Resolution Guard, test-suite folding, explicit `git add <file>`, and `## 2.6. Altitude Framing & Changeset Minimalism` disclosure), run unit tests, and verify Keys 1 & 2 via `vine submit` (which generates a cryptographic delivery ticket). An independent adversarial auditor reviews and ratifies Key 3 (`Gate C`, including Pillar 6, `altitude-check`, and `prune-changeset`, via `vine audit approve <task_id> --auditor <name> --ticket <hex> --evidence "<files, call-sites, negative controls>" --listen`). When ratified, the Lead Orchestrator runs `vine weave` to fast-forward verified code into `main` with zero merge conflicts, automatically calling `rhizo task complete` and promoting downstream DAG child tasks! Standalone diffs and audits can also run two-wave review (`garden review`) enforcing `prune-changeset` in Wave 1 lenses and Wave 2 `Gate 4`.
 
 ---
 

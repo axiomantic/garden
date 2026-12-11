@@ -16,7 +16,7 @@ flowchart TD
     Phase2["Phase 2: launch-workers<br/>(10-Backtick Prompt Cards & Session Bootstrapping)"]
     Phase3["Phase 3: dialectical-pump<br/>(Stage 1 Research ➔ Stage 2 Design + Gate A ➔ Stage 3 Audit)"]
     Phase4["Phase 4: plan-implementation<br/>(Master Scheduling, Fencing Locks & Strands)"]
-    Phase5["Phase 5: orchestrate-swarm<br/>(Redis Dispatch, Gate B/C altitude-check & Weave)"]
+    Phase5["Phase 5: orchestrate-swarm<br/>(Redis Dispatch, Gate B/C altitude-check & prune-changeset, Weave)"]
 
     Phase0 --> Phase1 --> Phase2 --> Phase3 --> Phase4 --> Phase5
 ```
@@ -120,6 +120,9 @@ Authors `implementation_plan.md` mapping:
 The Lead Orchestrator governs execution:
 - Dispatches tasks over the Rhizo Redis bus (`rhizo send`, `rhizo enqueue`).
 - Workers autonomously claim tasks, provision isolated Vine strands (`vine new <id>`), and implement code.
-- Workers verify changes against the Two-Key Gate (`vine gate`).
+- Before `vine submit`, workers execute [`prune-changeset`](../skills/prune-changeset/SKILL.md) Checkpoint 1 (**Gate B** pre-submit self-prune across the 5 Minimalism Lenses, honoring the Audit-Resolution Guard, checking sibling `git merge-tree --write-tree`, staging explicitly via `git add <file>`, and disclosing `## 2.6. Altitude Framing & Changeset Minimalism`).
+- Workers verify changes against Keys 1 & 2 (`vine gate` / `vine submit`).
+- An independent `@auditor` enforces Key 3 (**Gate C** Six Pillars + `altitude-check` Checkpoint 3 + `prune-changeset` Checkpoint 2 against `CRIT-INVENTED-PATTERN`, `CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`, `CRIT-TEST-BLOAT`, `CRIT-HYGIENE-DRIFT`, honoring the Audit-Resolution Guard) via `vine audit inspect` and `vine audit approve`/`reject`.
+- For standalone branch/PR or deep codebase reviews, `garden review` enforces `prune-changeset` Checkpoint 3 across Wave 1 discovery lenses (`reviewer-systems`, `reviewer-api-purge`, `reviewer-verification`) and Wave 2 `Gate 4` (`Minimal-Fix, Zero-API-Creep & prune-changeset Minimalism Check`).
 - Lead Orchestrator executes fast-forward trunk merges (`vine weave`) and acknowledges tasks (`rhizo ack`).
-- Lead Orchestrator arms its background listener at the end of every turn to await worker gate reports.
+- Lead Orchestrator arms its background listener at the end of every turn (in CLI subprocess harnesses) to await worker gate reports.

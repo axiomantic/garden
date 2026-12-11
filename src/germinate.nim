@@ -43,9 +43,10 @@ proc generateGerminatePrompt*(
     result &= "2. Inspect the submitted strand diff and Six-Pillar rubric: `vine audit inspect <strand>`.\n"
     result &= "3. Perform adversarial audit across the Six Pillars: (1) Two-Point Diff, (2) Holistic Integration, (3) Literal Fidelity (subordinate to Pillar 6), (4) Replacement Purge, (5) Structural Rigor, (6) Anti-Heuristic & Non-Arbitrary Decision Logic (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC` — Pillar 6 overrides Literal Fidelity if a spec itself prescribed a heuristic).\n"
     result &= "4. Enforce Altitude Check (Checkpoint 3 alongside Pillar 6): inspect both code-level and design-level diffs against `CRIT-WRONG-ALTITUDE` (`CRIT-NARROW-BANDAID` for symptom patches ignoring sibling paths | `CRIT-CONVOLUTED-BLOAT` for speculative ungrounded abstractions), verify the worker's `Altitude Framing` Claim Bundle disclosure (and any Phase 0 `frame-problem` Break-It Test Recipe), and reject if unresolved.\n"
-    result &= "5. If defects: `vine audit reject <strand> --auditor " & workerName & " --reason <findings>`.\n"
-    result &= "6. If sound: `vine audit approve <strand> --auditor " & workerName & " --ticket <hex> --evidence <evidence> --notes <notes>`.\n"
-    result &= "7. Report completion to Orchestrator and return to listening: `rhizo listen " & workerName & "`\n"
+    result &= "5. Enforce Changeset Minimalism (`prune-changeset` Gate C): compare against 1–2 base siblings and reject (`CRIT-INVENTED-PATTERN`, `CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`, `CRIT-TEST-BLOAT`, `CRIT-HYGIENE-DRIFT`) while honoring the Audit-Resolution Guard (inspect prior `vine audit` rejections, `--seal` paths, and locked `frame-problem` packets so defect/contract fixes are never stripped).\n"
+    result &= "6. If defects: `vine audit reject <strand> --auditor " & workerName & " --reason <findings>`.\n"
+    result &= "7. If sound: `vine audit approve <strand> --auditor " & workerName & " --ticket <hex> --evidence <evidence> --notes <notes>`.\n"
+    result &= "8. Report completion to Orchestrator and return to listening: `rhizo listen " & workerName & "`\n"
     if contractFirst:
       result &= "\n" & formatTrellisGuidanceSection(caps, "auditor", "epic/" & seed.id)
   elif roleSlug == "architect" or role.toLowerAscii.contains("architect") or workerName.toLowerAscii.contains("architect"):
@@ -64,9 +65,10 @@ proc generateGerminatePrompt*(
     else:
       result &= "1. Provision an isolated Vine strand: `vine new seed-" & seed.id & "`\n"
     result &= "2. Implement capabilities fulfilling '" & seed.title & "' without heuristic shortcuts, arbitrary 'sufficiency' cutoffs, word/substring control-flow branches, or canned templates, and disclose all new decision/transition mechanisms PLUS `Altitude Framing` (`altitude-check` Checkpoint 3: why the change holds balanced systemic altitude without `CRIT-NARROW-BANDAID` or `CRIT-CONVOLUTED-BLOAT`, honoring any Phase 0 `frame-problem` Problem Frame Packet) in your Deliverable Claim Bundle.\n"
-    result &= "3. Verify Three-Key Gate (Keys 1 & 2): `vine gate`\n"
-    result &= "4. Submit for independent audit: `vine submit` (THE WORKER IS NOT THE AUDITOR; independent auditor will audit).\n"
-    result &= "5. Report completion and return to listening: `rhizo listen " & workerName & "`\n"
+    result &= "3. Pre-Submit Self-Prune (`prune-changeset` Gate B): inspect 1–2 base siblings for idiom parity (`CRIT-INVENTED-PATTERN`), apply the 4-step hunk necessity check honoring the Audit-Resolution Guard (`CRIT-UNNECESSARY-HUNK`), strip extra pre-locks/hot-path logs/unneeded wrappers (`CRIT-SIDE-EFFECT-BLOAT`), fold tests into existing `tests/test_*.*` suites (`CRIT-TEST-BLOAT`), strip ceremony/ticket labels from code/tests, check sibling `git merge-tree --write-tree`, stage explicitly with `git add <path>` (never `git add -A`; `CRIT-HYGIENE-DRIFT`), and disclose `Changeset Minimalism` in Claim Bundle `## 2.6. Altitude Framing & Changeset Minimalism`.\n"
+    result &= "4. Verify Three-Key Gate (Keys 1 & 2): `vine gate`\n"
+    result &= "5. Submit for independent audit: `vine submit` (THE WORKER IS NOT THE AUDITOR; independent auditor will audit).\n"
+    result &= "6. Report completion and return to listening: `rhizo listen " & workerName & "`\n"
     if contractFirst:
       result &= "\n" & formatTrellisGuidanceSection(caps, "implementer", "epic/" & seed.id)
   result &= PromptFence10 & "\n"

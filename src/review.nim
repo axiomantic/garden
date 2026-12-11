@@ -589,18 +589,19 @@ proc buildWave1LensInstructions(r: ReviewerAssignment, plan: ReviewPlan): string
   if r.profile == "verification":
     result &= "- **Profile**: Verification & Quality Assurance (CHECKS ONLY — MUST NOT modify source files or test assertions).\n"
     result &= "- **Green-Mirage & Structural Assertion Rigor**: Audit all tests in scope and paired tests for loose partial assertions (`contains`, `len > 0` without full equality), mocked/stubbed code paths pretending to test production behavior, and missing negative controls (invalid inputs, missing files, error exit codes, boundary cases).\n"
+    result &= "- **Changeset Minimalism & Test-Suite Folding (`prune-changeset` Checkpoint 3)**: Flag `CRIT-TEST-BLOAT` (standalone per-task test files or duplicate copy-pasted harnesses instead of folding into existing `tests/test_*.*` suites, unit tests placed in heavy integration files, re-testing untouched base code, or cartesian permutation matrices replaceable by 1 representative happy + boundary/no-op + negative controls with structural equality) and `CRIT-HYGIENE-DRIFT` (ceremony/rubric/ticket tags in test names/comments), while honoring the Audit-Resolution Guard (never flag negative controls resolving prior defects or contract requirements).\n"
     result &= "- **Empirical Verification**: Execute the project's test suite, compiler checks, and reproduction commands directly inside `" & plan.targetRepo & "`, recording exact commands and outputs.\n"
   else:
     result &= "- **Profile**: Investigation & Review (READ-ONLY — MUST NOT modify source files, create Vine strands, or run `vine submit`/`vine weave`).\n"
     case r.roleSlug
     of "reviewer-systems":
-      result &= "- **Systems, Contracts & Pillar 6 Anti-Heuristic Focus**: Verify Two-Point Diff completeness (Provider + live Consumer wiring; reject shelfware), holistic integration (no silent mock fallbacks or stubs), aggressive replacement purge (no dead legacy fallbacks), and **Pillar 6 Anti-Heuristic & Non-Arbitrary Decision Logic** (zero arbitrary 'sufficiency' thresholds, magic count/score/hop cutoffs, word/substring control-flow branches, canned templates, or static word-blacklist pseudo-gates).\n"
+      result &= "- **Systems, Contracts, Pillar 6 Anti-Heuristic & `prune-changeset` Focus**: Verify Two-Point Diff completeness (Provider + live Consumer wiring; reject shelfware), holistic integration (no silent mock fallbacks or stubs), aggressive replacement purge (no dead legacy fallbacks), **Pillar 6 Anti-Heuristic & Non-Arbitrary Decision Logic** (zero arbitrary 'sufficiency' thresholds, magic count/score/hop cutoffs, word/substring control-flow branches, canned templates, or static word-blacklist pseudo-gates), and **`prune-changeset` Minimalism Lenses** (compare against 1–2 base siblings for `CRIT-INVENTED-PATTERN`, run the 4-step hunk necessity check honoring the Audit-Resolution Guard for `CRIT-UNNECESSARY-HUNK`, and flag extra pre-locks, hot-path no-op logs, or redundant intermediate wrappers as `CRIT-SIDE-EFFECT-BLOAT`).\n"
     of "reviewer-runtime":
       result &= "- **Runtime, Concurrency & Failure-Mode Focus**: Trace real execution paths for unhandled exceptions, swallowed errors (`catch: discard`), process/shell quoting safety, path traversal or normalization edge cases, cross-platform behavior (macOS/Linux/Windows), resource cleanup, and concurrency/race conditions.\n"
     of "reviewer-security":
       result &= "- **Security, Input Validation & Boundary Focus**: Audit trust boundaries, path canonicalization, CLI/config parsing, shell escaping, empty/zero/max inputs, and fail-fast error codes.\n"
     of "reviewer-api-purge":
-      result &= "- **API Surface, Ergonomics & Replacement-Purge Focus**: Inspect exported interfaces, documentation parity, CLI help/flag coverage, and removal of obsolete code.\n"
+      result &= "- **API Surface, Ergonomics, Replacement-Purge & `prune-changeset` Focus**: Inspect exported interfaces, documentation parity, CLI help/flag coverage, removal of obsolete code, and **`prune-changeset` Minimalism & Hygiene** (flag speculative flags/exports failing the 4-step hunk necessity check as `CRIT-UNNECESSARY-HUNK`, single-use wrapper/factory abstractions absent from base siblings as `CRIT-INVENTED-PATTERN`, and ceremony/rubric tags or stale descriptions as `CRIT-HYGIENE-DRIFT`, honoring the Audit-Resolution Guard).\n"
     else:
       result &= "- **Module Shard Deep Audit Focus**: Inspect every file and paired test in your assigned disjoint module group(s) for contract correctness, Two-Point Diff wiring, runtime failure modes, dead code carcasses, Green Mirages, and **Pillar 6 Anti-Heuristic compliance**.\n"
 
@@ -636,7 +637,7 @@ proc buildWave2Instructions(plan: ReviewPlan): string =
   result &= "1. **`Gate 1` — Existing-Code Ground-Truth Check (Anti-Hallucination)**: Verify every cited file, line number, symbol signature, and control flow literally exists as claimed. Drop any finding built on misread or hallucinated behavior.\n"
   result &= "2. **`Gate 2` — Live Call-Graph & Reachability Proof (Anti-Dead-Code Hypothetical)**: Trace callers from live entrypoints to verify the alleged defect is actually reachable under real inputs and active execution paths.\n"
   result &= "3. **`Gate 3` — Realistic Scale & Physical Bounds Check (Anti-Sci-Fi Nit)**: Evaluate failure scenarios against real system bounds, cardinality, and operational constraints; reject implausible sci-fi edge cases.\n"
-  result &= "4. **`Gate 4` — Minimal-Fix & Zero-API-Creep Check (Anti-Bloat)**: Reject speculative abstractions, over-engineered wrappers, or unrequested public API growth; enforce the smallest surgical fix aligned with existing idioms.\n"
+  result &= "4. **`Gate 4` — Minimal-Fix, Zero-API-Creep & `prune-changeset` Minimalism Check (Anti-Bloat)**: Reject speculative abstractions, over-engineered wrappers, or unrequested public API growth; enforce the smallest surgical fix aligned with the 5 `prune-changeset` Minimalism Lenses (compare 1–2 base siblings for `CRIT-INVENTED-PATTERN`, 4-step hunk necessity for `CRIT-UNNECESSARY-HUNK`, zero extra pre-locks/hot-path logs/intermediate wrappers for `CRIT-SIDE-EFFECT-BLOAT`, existing test-suite folding for `CRIT-TEST-BLOAT`, ceremony-tag/explicit-staging hygiene for `CRIT-HYGIENE-DRIFT`) while strictly honoring the **Audit-Resolution Guard** (inspect prior `vine audit` rejections, `--seal` paths, locked `frame-problem` packets, and PR comments via `gh api` first so fixes and negative controls resolving prior defects are never dropped as bloat).\n"
   result &= "5. **`Gate 5` — First, Do No Harm & Pillar 6 Anti-Heuristic Check (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`)**: Confirm proposed fixes introduce zero regressions, preserve backwards compatibility/invariants, and NEVER introduce arbitrary 'sufficiency' cutoffs, magic count/score/hop thresholds, word/substring control-flow matching, canned templates, or word-blacklist pseudo-gates.\n\n"
   result &= "### Mandatory 4-Bucket Disposition Scorecard\n"
   result &= "Classify every Wave 1 finding into exactly ONE bucket:\n"
@@ -770,7 +771,7 @@ proc buildReviewReportMarkdown*(plan: ReviewPlan): string =
   result &= "- `Gate 1` — Existing-Code Ground-Truth Check (Anti-Hallucination)\n"
   result &= "- `Gate 2` — Live Call-Graph & Reachability Proof (Anti-Dead-Code Hypothetical)\n"
   result &= "- `Gate 3` — Realistic Scale & Physical Bounds Check (Anti-Sci-Fi Nit)\n"
-  result &= "- `Gate 4` — Minimal-Fix & Zero-API-Creep Check (Anti-Bloat)\n"
+  result &= "- `Gate 4` — Minimal-Fix, Zero-API-Creep & `prune-changeset` Minimalism Check (Anti-Bloat; 5 Lenses + Audit-Resolution Guard)\n"
   result &= "- `Gate 5` — First, Do No Harm & Pillar 6 Anti-Heuristic Check (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`)\n\n"
 
   result &= "## 4-Bucket Disposition Scorecard\n\n"

@@ -25,6 +25,8 @@ Agents fail at architectural altitude in two symmetric ways:
    - **Fake Holism**: Wrapping a 5-line concrete fix inside a 3-file abstraction framework for a single caller.
    - **Lazy Pragmatism**: Patching 1 failing caller when 3 sibling callers share the exact same broken invariant.
 
+Once `altitude-check` selects the balanced architectural seam, [`prune-changeset`](../prune-changeset/SKILL.md) acts orthogonally inside that seam to verify sibling idiom conformity (`CRIT-INVENTED-PATTERN`), 4-step hunk necessity honoring the Audit-Resolution Guard (`CRIT-UNNECESSARY-HUNK`), zero side-effect bloat (`CRIT-SIDE-EFFECT-BLOAT`), existing test-suite folding (`CRIT-TEST-BLOAT`), and commit/strand hygiene (`CRIT-HYGIENE-DRIFT`).
+
 ---
 
 ## 2. The Three-Step Framing Procedure
@@ -69,14 +71,15 @@ Only changes passing **both** checks hold Balanced Equilibrium.
 
 ## 4. Gate B & Gate C Execution Templates
 
-### Gate B: Required Worker Claim Bundle Section (`Altitude Framing`)
+### Gate B: Required Worker Claim Bundle Section (`Altitude Framing & Changeset Minimalism`)
 Every implementer Deliverable Claim Bundle must include:
 
 ```markdown
-## 2.6. Altitude Framing (Balanced Equilibrium Disclosure — Gate B)
+## 2.6. Altitude Framing & Changeset Minimalism (Balanced Equilibrium & Diff Pruning — Gate B)
 - Target Seam & Lifecycle Invariant: <Exact owner / shared seam chosen, referencing any locked Problem Frame Packet>
 - Sibling Callers Checked (Anti-Bandaid): <List of sibling paths / alternate inputs verified or covered by the same invariant>
 - Restraint Justification (Anti-Bloat): <Why no speculative registries, extra wrappers, or hypothetical layers were added; concrete present callers >= 2 or direct local fix>
+- Sibling Idioms & Diff Pruning (`prune-changeset`): <1–2 base siblings checked; unnecessary hunks/side-effects pruned honoring Audit-Resolution Guard; tests folded into existing suite; ceremony tags scrubbed; explicit `git add <file>` verified>
 ```
 
 ### Gate C: Key 3 Auditor Rejection Criteria (`CRIT-WRONG-ALTITUDE`)
@@ -89,6 +92,7 @@ Alongside Pillar 6 (Anti-Heuristic, overriding Pillar 3 Literal Fidelity), Key 3
 ## 5. Related Skills
 
 - [`frame-problem`](../frame-problem/SKILL.md): Runs Checkpoint 1 during Phase 0 pre-build premise audit and design alignment.
+- [`prune-changeset`](../prune-changeset/SKILL.md): Orthogonal post-seam gate enforcing sibling idiom conformity, hunk necessity (with Audit-Resolution Guard), side-effect trimming, test-suite folding, and explicit staging at Gate B, Gate C, and `garden review`.
 - [`dialectical-pump`](../dialectical-pump/SKILL.md): Enforces Checkpoint 2 (`Gate A`) in Stages 2–3 and Checkpoint 3 (`Gate B` / `Gate C`) in Stage 4.
 - [`orchestrate-swarm`](../orchestrate-swarm/SKILL.md): Binds Problem Frame Packets and Checkpoints 2–3 across dispatch, `[DESIGN ADDENDUM]` ratification, and Key 3 trunk weaving.
 - [`plan-implementation`](../plan-implementation/SKILL.md): Anchors task seams and ownership globs to the verified altitude before parallel execution.

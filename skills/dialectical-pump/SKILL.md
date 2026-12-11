@@ -1,6 +1,6 @@
 ---
 name: dialectical-pump
-description: "Drives empirical multi-perspective deliberation and synthesis across agent personas. Enforces the strict invariant that dialectical exchanges are NOT theatrical dialogue: every turn must be grounded in tool calls (reading file lines, executing tests, running benchmarks, checking git history). Operates across four sequential stages seeded by any Phase 0 frame-problem Problem Frame Packet: (1) Research & Understanding Doc with Codebase Idioms and Fact-Check Gate, (2) Product & System Architecture Design Doc (Gate A Anti-Heuristic & altitude-check Checkpoint 2 Design Gate), (3) Adversarial Design Review, (3.5) Pre-Plan Contract Skeleton Strand on epic/<slug>, and (4) Pre-Weave Six-Pillar Adversarial Code Audit Pump with Contract Immutability (The Third Key Gate: Shelfware, Gate B Decision-Mechanism & Altitude Framing Disclosure, Gate C Pillar 6 Anti-Heuristic overriding Literal Fidelity + altitude-check Checkpoint 3, Carcass Purge, Green Mirage elimination, and Delta Re-Pump). Triggers: 'dialectical pump', 'run dialectical pump', 'pump perspectives', 'triadic deliberation', 'adversarial code audit', 'code audit pump', 'pre-weave audit', 'literal fidelity audit', 'contract skeleton'."
+description: "Drives empirical multi-perspective deliberation and synthesis across agent personas. Enforces the strict invariant that dialectical exchanges are NOT theatrical dialogue: every turn must be grounded in tool calls (reading file lines, executing tests, running benchmarks, checking git history). Operates across four sequential stages seeded by any Phase 0 frame-problem Problem Frame Packet: (1) Research & Understanding Doc with Codebase Idioms and Fact-Check Gate, (2) Product & System Architecture Design Doc (Gate A Anti-Heuristic & altitude-check Checkpoint 2 Design Gate), (3) Adversarial Design Review, (3.5) Pre-Plan Contract Skeleton Strand on epic/<slug>, and (4) Pre-Weave Six-Pillar Adversarial Code Audit Pump with Contract Immutability (The Third Key Gate: Shelfware, Gate B Decision-Mechanism, Altitude Framing & prune-changeset Changeset Minimalism Disclosure, Gate C Pillar 6 Anti-Heuristic overriding Literal Fidelity + altitude-check Checkpoint 3 + prune-changeset Checkpoint 2, Carcass Purge, Green Mirage elimination, and Delta Re-Pump). Triggers: 'dialectical pump', 'run dialectical pump', 'pump perspectives', 'triadic deliberation', 'adversarial code audit', 'code audit pump', 'pre-weave audit', 'literal fidelity audit', 'contract skeleton'."
 ---
 
 # `dialectical-pump`: Grounded Multi-Persona Deliberation Engine
@@ -228,10 +228,15 @@ The Thesis in a code review is neither a raw dump of files nor vague conversatio
 - Conditional Branches / Classifiers / Stopping Conditions: Every new branch, classifier, state transition, or loop exit added in this strand
 - Structural / Invariant Mechanism: Exact AST/type/schema/state-machine/model evaluation backing each decision (confirming zero arbitrary "sufficiency" cutoffs, magic count thresholds, word/substring control-flow matching, canned templates, or static word-blacklist pseudo-gates)
 
-## 2.6. Altitude Framing (Balanced Equilibrium Disclosure — Gate B / Checkpoint 3)
+## 2.6. Altitude Framing & Changeset Minimalism (Gate B / Checkpoints 1 & 3)
 - Target Seam & Lifecycle Invariant: Shared owner / invariant chosen (referencing any locked `frame-problem` Problem Frame Packet)
 - Sibling Callers Checked (Anti-Bandaid): Alternate callers or inputs verified against `CRIT-NARROW-BANDAID`
 - Restraint Justification (Anti-Bloat): Why no speculative wrappers, registries, or ungrounded abstractions were added (`CRIT-CONVOLUTED-BLOAT`)
+- Sibling Idioms & Diff Pruning (`prune-changeset`):
+  - Base Siblings Inspected: 1–2 existing sibling files on `main` / `epic/<slug>` checked for idiomatic parity (`CRIT-INVENTED-PATTERN`)
+  - Hunks & Side-Effects Pruned (Audit-Resolution Guard honored): Unnecessary hunks, extra pre-locks, hot-path log spam, and unneeded intermediate state trimmed while keeping all prior audit/contract/Problem Frame guards intact (`CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`)
+  - Test Folding & Rigor: New tests folded into existing `tests/test_*.*` suite (`--own` safe; 1 representative happy + boundary/no-op + negative controls per branch; zero per-task test files; `CRIT-TEST-BLOAT`)
+  - Hygiene & Explicit Staging: Internal ceremony/rubric/ticket tags stripped from code/tests; `git merge-tree --write-tree` clean against active sibling strands; files staged explicitly via `git add <file>` (never `git add -A`; `CRIT-HYGIENE-DRIFT`)
 
 ## 3. Test Evidence & Assertion Rigor
 - Test Suite Executed: Exact command and execution time
@@ -243,6 +248,13 @@ The Thesis in a code review is neither a raw dump of files nor vague conversatio
 - Changelog Target: Path to changelog (`CHANGELOG.md`) or explicitly marked bypass (`--allow-no-changelog`)
 - Unreleased Entry: Exact entry recorded under `## [Unreleased]` via `vine changelog`
 ```
+
+#### Pre-Submit Worker Self-Prune Checklist (`prune-changeset` Checkpoint 1 — Before `vine submit`)
+1. **Inspect 1–2 Base Siblings**: Confirm diff uses existing repo/Stage 1 `understanding.md` idioms only (no invented dynamic compilation, reflection walkers, global monkey-patching, dump fixtures, or wrapper classes).
+2. **Run 4-Step Hunk Necessity Check (Audit-Resolution Guard FIRST)**: Inspect prior `vine audit` rejections, `--seal` paths, locked `frame-problem` packets, and PR comments (`gh api`) before trimming anything; revert unnecessary hunks to `0` diff and eliminate collateral edits to unrelated existing tests outside `--own`.
+3. **Strip Side-Effect Bloat**: Remove extra pre-locks before atomic writes/Lua scripts, hot-path no-op `info`/metric logs, and redundant intermediate wrapper structs/tuples.
+4. **Fold & Right-Size Tests**: Fold into existing `tests/test_*.*` suites (respecting `--own` isolation) with 1 happy path + boundary/no-op + negative controls asserting structural equality (`assert actual == expected`); remove cartesian $N \times M$ duplicates and per-task test files.
+5. **Scrub Ceremony Tags, Check Sibling Merge-Tree & Stage Explicitly**: Strip `CRIT-*`, `Pillar 6`, `Gate B`, `Task X.Y`, `Round N`, `AC#` from code/test names and comments; run `git merge-tree --write-tree` against active sibling strands (`vine list`); stage files explicitly by path (`git add <file1> <file2>`, NEVER `git add -A`); ensure Claim Bundle paths and test counts match `git diff`.
 
 ### Step 4.2: The Six-Pillar Forensic Code Audit (Antithesis)
 
@@ -293,9 +305,9 @@ Assertion Rigor & Anti-Green-Mirage Mandate:
 4. Zero Happy-Path-Only Testing: Boundary values (empty, 0, 1, max, unicode, timeout, disconnection) must be explicitly exercised.
 </CRITICAL>
 
-#### Pillar 6: Anti-Heuristic, Non-Arbitrary Decision Logic & Altitude Framing (Gate C — Overrides Pillar 3 Literal Fidelity)
+#### Pillar 6: Anti-Heuristic, Non-Arbitrary Decision Logic, Altitude Framing & Changeset Minimalism (Gate C — Overrides Pillar 3 Literal Fidelity)
 <CRITICAL>
-Anti-Heuristic & Altitude Framing Quality Gate (Pillar 6 Overrides Pillar 3 Literal Fidelity):
+Anti-Heuristic, Altitude Framing & Changeset Minimalism Quality Gate (Pillar 6 Overrides Pillar 3 Literal Fidelity):
 1. **Anti-Heuristic Gate**: Reject (`CRIT-HEURISTIC-HANDWAVE` for unrequested heuristics; `CRIT-HEURISTIC-SPEC` when a task prompt, design spec, or addendum itself prescribed a heuristic) any strand diff that relies on:
    - **Arbitrary "Sufficiency" Concepts & Magic Thresholds**: Magic count, score, or hop cutoffs (`count >= N`, `score > X`, `hasSufficient...`) used as a proxy for structural or semantic completeness.
    - **Word / Substring / Prefix Matching as Control-Flow Decision Logic**: Using `contains`, `startsWith`, regex keyword bags, or static keyword lists to classify intent, infer state, or route execution where structural AST/type/schema/state-machine/model evaluation belongs.
@@ -304,6 +316,12 @@ Anti-Heuristic & Altitude Framing Quality Gate (Pillar 6 Overrides Pillar 3 Lite
 2. **Altitude Framing Check ([`altitude-check`](../altitude-check/SKILL.md) Checkpoint 3)**: Actively inspect both code-level and design-level diffs against `CRIT-WRONG-ALTITUDE`, verifying Gate B `Altitude Framing` disclosure and any Phase 0 [`frame-problem`](../frame-problem/SKILL.md) Break-It Test Recipe:
    - **`CRIT-NARROW-BANDAID`**: Reject tunnel-vision symptom patches at one call-site/flag when sibling callers or a shared lifecycle invariant remain broken.
    - **`CRIT-CONVOLUTED-BLOAT`**: Reject speculative premature abstractions, registries, or wrappers serving hypothetical future callers rather than verified present callers.
+3. **Changeset Minimalism Check ([`prune-changeset`](../prune-changeset/SKILL.md) Checkpoint 2 — With Audit-Resolution Guard)**: Compare the diff against 1–2 existing sibling files on base (`main` / `epic/<slug>`) and verify Gate B `Sibling Idioms & Diff Pruning`, strictly honoring the **Audit-Resolution Guard** (inspect prior Key 3 `vine audit` rejections, `--seal` paths, locked `frame-problem` packets, and PR review comments via `gh api` FIRST so guards/negative controls resolving prior defects are never rejected as bloat):
+   - **`CRIT-INVENTED-PATTERN`**: Reject foreign abstractions absent from base siblings and `understanding.md` idioms (dynamic eval/compilation, reflection walkers, global monkey-patching, dump fixtures, single-use wrapper or factory classes).
+   - **`CRIT-UNNECESSARY-HUNK`**: Reject production hunks failing the 4-step necessity check or causing collateral edits to unrelated existing tests outside `--own`.
+   - **`CRIT-SIDE-EFFECT-BLOAT`**: Reject extra pre-locking before atomic writes/Lua scripts, hot-path no-op `info`/metric log spam, or unneeded intermediate wrapper structs/tuples.
+   - **`CRIT-TEST-BLOAT`**: Reject standalone per-task test files, duplicate harnesses instead of folding into existing `tests/test_*.*` suites, unit tests placed in heavy integration suites, re-testing untouched base code, or cartesian $N \times M$ matrices instead of 1 representative happy + boundary/no-op + negative controls.
+   - **`CRIT-HYGIENE-DRIFT`**: Reject internal ceremony/rubric/ticket tags (`CRIT-1`, `Pillar 6`, `Gate B`, `Task 3.2`, `Round 2`, `AC#4`) inside source comments/identifiers/test names, unverified sibling `git merge-tree` collisions, bulk `git add -A` staging artifacts, or stale Claim Bundle paths/counts.
 Workers who discover a spec violates Gate A / Pillar 6 / `altitude-check` MUST halt or escalate via `[DESIGN ADDENDUM]` rather than implementing a heuristic or wrong-altitude patch verbatim.
 </CRITICAL>
 
@@ -379,7 +397,7 @@ Passing vague praise or empty justifications without empirical diff citations is
    - Auditors MUST NEVER edit `ROADMAP.md` or update roadmap statuses on behalf of workers.
    - Auditors MUST NEVER resolve `CHANGELOG.md` or code merge conflicts on behalf of workers.
    - If a strand has merge conflicts or a missing/conflicted changelog entry, the Auditor rejects the deliverable with a defect code (`REJECT: MERGE_CONFLICT` or `REJECT: CHANGELOG_VIOLATION`); the worker must resolve it cleanly inside the strand.
-4. **Defect Issuance**: If defects are discovered, the Auditor runs `vine audit reject <task_id> --auditor <auditor_name> --ticket <hex> --reason "<defects>" --listen` and records findings in `audit_report.md` with defect codes (`CRIT-XX`, `HIGH-XX`, `FIDELITY-XX`, `MIRAGE-XX`), exact file lines, and failure proof.
+4. **Defect Issuance**: If defects are discovered, the Auditor runs `vine audit reject <task_id> --auditor <auditor_name> --ticket <hex> --reason "<defects>" --listen` and records findings in `audit_report.md` with defect codes (`CRIT-XX`, `CRIT-INVENTED-PATTERN`, `CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`, `CRIT-TEST-BLOAT`, `CRIT-HYGIENE-DRIFT`, `HIGH-XX`, `FIDELITY-XX`, `MIRAGE-XX`), exact file lines, and failure proof.
 5. **In-Strand Remediation**: The worker fixes findings strictly inside the isolated Vine strand.
 6. **The Delta Re-Pump**: When resubmitting with `vine submit` (which generates a refreshed delivery ticket), the auditor audits the **exact delta** (`git diff <audit_commit>...HEAD`) to ensure fixes do not introduce secondary defects, while re-running the full project test suite (`vine gate`) to guarantee no regressions.
 7. **Exit Condition**: The pump loops until **ZERO open defects of severity CRIT, HIGH, or MED remain**, and all low/nit items are resolved or empirically justified.

@@ -6,6 +6,7 @@ import ../src/guide
 import ../src/seed
 import ../src/germinate
 import ../src/garden
+import ../src/review
 import ../src/update
 import ./test_helpers
 
@@ -136,9 +137,18 @@ suite "Garden Guide Management & Marker Suite":
     check CanonicalGuideContent.contains("CRIT-NARROW-BANDAID")
     check CanonicalGuideContent.contains("CRIT-CONVOLUTED-BLOAT")
     check CanonicalGuideContent.contains("Altitude Framing")
-    check CanonicalGuideContent.contains("`frame-problem`, `altitude-check`, `orchestrate-swarm`")
+    check CanonicalGuideContent.contains("Pre-Submit Changeset Pruning & Sibling Idiom Gate (`prune-changeset` Skill)")
+    check CanonicalGuideContent.contains("CRIT-INVENTED-PATTERN")
+    check CanonicalGuideContent.contains("CRIT-UNNECESSARY-HUNK")
+    check CanonicalGuideContent.contains("CRIT-SIDE-EFFECT-BLOAT")
+    check CanonicalGuideContent.contains("CRIT-TEST-BLOAT")
+    check CanonicalGuideContent.contains("CRIT-HYGIENE-DRIFT")
+    check CanonicalGuideContent.contains("Audit-Resolution Guard")
+    check CanonicalGuideContent.contains("git add <file>")
+    check CanonicalGuideContent.contains("`frame-problem`, `altitude-check`, `orchestrate-swarm`, `prune-changeset`, `rhizo`, `vine`")
     check readFile(getCurrentDir() / "AGENTS.md").replace("\r\n", "\n").contains(CanonicalGuideContent.strip().replace("\r\n", "\n"))
     check readFile(getCurrentDir() / "AGENTS.md").contains("Fresh Subagent Per Task Invariant (Zero Cross-Task Reuse — Context Hygiene)")
+    check readFile(getCurrentDir() / "AGENTS.md").contains("Pre-Submit Changeset Pruning & Sibling Idiom Gate (`prune-changeset` Skill)")
 
 suite "Garden CLI Compilation & Telemetry Suite":
 
@@ -825,6 +835,13 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     check prompt.contains("CRIT-CONVOLUTED-BLOAT")
     check prompt.contains("Altitude Framing")
     check prompt.contains("frame-problem")
+    check prompt.contains("Changeset Minimalism (`prune-changeset` Checkpoint 2)")
+    check prompt.contains("CRIT-INVENTED-PATTERN")
+    check prompt.contains("CRIT-UNNECESSARY-HUNK")
+    check prompt.contains("CRIT-SIDE-EFFECT-BLOAT")
+    check prompt.contains("CRIT-TEST-BLOAT")
+    check prompt.contains("CRIT-HYGIENE-DRIFT")
+    check prompt.contains("Audit-Resolution Guard")
     check prompt.contains("vine audit reject")
     check prompt.contains("vine audit approve")
     check prompt.contains("--ticket <hex>")
@@ -859,6 +876,10 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     check prompt.contains("Two-Point Diff Mandate")
     check prompt.contains("Gate B (Anti-Heuristic Implementation & Decision-Mechanism Disclosure in Claim Bundle)")
     check prompt.contains("Gate B Altitude Framing Disclosure (`altitude-check` Checkpoint 3)")
+    check prompt.contains("Gate B Pre-Submit Self-Prune (`prune-changeset` Checkpoint 1)")
+    check prompt.contains("Altitude Framing & Changeset Minimalism")
+    check prompt.contains("Audit-Resolution Guard")
+    check prompt.contains("git add <path>")
     check prompt.contains("Altitude Framing")
     check prompt.contains("CRIT-NARROW-BANDAID")
     check prompt.contains("CRIT-CONVOLUTED-BLOAT")
@@ -1296,7 +1317,11 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
         foundImpl = true
         check brief.contains("vine new \"task-123\"")
         check brief.contains("Gate B (Anti-Heuristic & Altitude Framing Disclosure)")
+        check brief.contains("Pre-Submit Changeset Self-Prune (`prune-changeset` Gate B)")
         check brief.contains("Deliverable Claim Bundle")
+        check brief.contains("Altitude Framing & Changeset Minimalism")
+        check brief.contains("Audit-Resolution Guard")
+        check brief.contains("git add <path>")
         check brief.contains("Altitude Framing")
         check brief.contains("CRIT-NARROW-BANDAID")
         check brief.contains("CRIT-CONVOLUTED-BLOAT")
@@ -1310,6 +1335,13 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
         check brief.contains("Anti-Heuristic & Non-Arbitrary Decision Logic")
         check brief.contains("CRIT-HEURISTIC-SPEC")
         check brief.contains("Altitude Check (Checkpoint 3 alongside Pillar 6)")
+        check brief.contains("Changeset Minimalism (`prune-changeset` Checkpoint 2)")
+        check brief.contains("CRIT-INVENTED-PATTERN")
+        check brief.contains("CRIT-UNNECESSARY-HUNK")
+        check brief.contains("CRIT-SIDE-EFFECT-BLOAT")
+        check brief.contains("CRIT-TEST-BLOAT")
+        check brief.contains("CRIT-HYGIENE-DRIFT")
+        check brief.contains("Audit-Resolution Guard")
         check brief.contains("CRIT-WRONG-ALTITUDE")
         check brief.contains("CRIT-NARROW-BANDAID")
         check brief.contains("CRIT-CONVOLUTED-BLOAT")
@@ -1397,7 +1429,11 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
     check archGerm.contains("CRIT-CONVOLUTED-BLOAT")
     let implGerm = generateGerminatePrompt(s, "garden-impl", "Implementation Lead", "implementer", "garden")
     check implGerm.contains("Germination Mandate (Gate B)")
+    check implGerm.contains("Pre-Submit Self-Prune (`prune-changeset` Gate B)")
     check implGerm.contains("Deliverable Claim Bundle")
+    check implGerm.contains("Altitude Framing & Changeset Minimalism")
+    check implGerm.contains("Audit-Resolution Guard")
+    check implGerm.contains("git add <path>")
     check implGerm.contains("Altitude Framing")
     check implGerm.contains("CRIT-NARROW-BANDAID")
     check implGerm.contains("CRIT-CONVOLUTED-BLOAT")
@@ -1407,6 +1443,13 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
     check auditGerm.contains("CRIT-HEURISTIC-HANDWAVE")
     check auditGerm.contains("CRIT-HEURISTIC-SPEC")
     check auditGerm.contains("Altitude Check (Checkpoint 3 alongside Pillar 6)")
+    check auditGerm.contains("Enforce Changeset Minimalism (`prune-changeset` Gate C)")
+    check auditGerm.contains("CRIT-INVENTED-PATTERN")
+    check auditGerm.contains("CRIT-UNNECESSARY-HUNK")
+    check auditGerm.contains("CRIT-SIDE-EFFECT-BLOAT")
+    check auditGerm.contains("CRIT-TEST-BLOAT")
+    check auditGerm.contains("CRIT-HYGIENE-DRIFT")
+    check auditGerm.contains("Audit-Resolution Guard")
     check auditGerm.contains("CRIT-WRONG-ALTITUDE")
     check auditGerm.contains("CRIT-NARROW-BANDAID")
     check auditGerm.contains("CRIT-CONVOLUTED-BLOAT")
@@ -1486,16 +1529,19 @@ suite "Garden Bin Riders Verification Suite":
     for staleFile in ["test_garden", "test_seed", "test_germinate", "test_roadmap", "test_update", "test_review", "test_riders.js"]:
       check not fileExists(getCurrentDir() / "tests" / staleFile)
 
-suite "Garden frame-problem & altitude-check Skills & Scrub Suite":
+suite "Garden frame-problem, altitude-check & prune-changeset Skills & Scrub Suite":
 
-  test "frame-problem and altitude-check skills exist with required sections and ecosystem integration":
+  test "frame-problem, altitude-check, and prune-changeset skills exist with required sections and ecosystem integration":
     let fpPath = getCurrentDir() / "skills" / "frame-problem" / "SKILL.md"
     let acPath = getCurrentDir() / "skills" / "altitude-check" / "SKILL.md"
+    let pcPath = getCurrentDir() / "skills" / "prune-changeset" / "SKILL.md"
     check fileExists(fpPath)
     check fileExists(acPath)
+    check fileExists(pcPath)
 
     let fpContent = readFile(fpPath).replace("\r\n", "\n")
     let acContent = readFile(acPath).replace("\r\n", "\n")
+    let pcContent = readFile(pcPath).replace("\r\n", "\n")
 
     check fpContent.startsWith("---\nname: frame-problem\n")
     for requiredFp in [
@@ -1533,24 +1579,149 @@ suite "Garden frame-problem & altitude-check Skills & Scrub Suite":
       "Checkpoint 2",
       "Checkpoint 3",
       "## 2.6. Altitude Framing",
+      "prune-changeset",
       "frame-problem"
     ]:
       check acContent.contains(requiredAc)
+
+    check pcContent.startsWith("---\nname: prune-changeset\n")
+    for requiredPc in [
+      "'prune changeset'",
+      "'prune diff'",
+      "'prune-changeset'",
+      "'minimal changeset'",
+      "'review for simplicity'",
+      "'trim bloat'",
+      "'following repo standards'",
+      "'test bloat'",
+      "CRIT-INVENTED-PATTERN",
+      "CRIT-UNNECESSARY-HUNK",
+      "CRIT-SIDE-EFFECT-BLOAT",
+      "CRIT-TEST-BLOAT",
+      "CRIT-HYGIENE-DRIFT",
+      "Core Purpose & Orthogonality to `altitude-check`",
+      "Lens 1: Follow Existing Repo & Sibling Idioms Only",
+      "Lens 2: The 4-Step Hunk Necessity Check & Audit-Resolution Guard",
+      "Audit-Resolution Guard",
+      "Lens 3: Zero Pre-Locking, Hot-Path Log Spam & Intermediate State Threading",
+      "Lens 4: Structural Test Right-Sizing & Suite Folding",
+      "Lens 5: Code/Comment Hygiene, Explicit Path Staging & Sibling-Strand `git merge-tree` Guard",
+      "git merge-tree --write-tree",
+      "git add <file1> <file2>",
+      "Checkpoint 1",
+      "Checkpoint 2",
+      "Checkpoint 3",
+      "## 2.6. Altitude Framing & Changeset Minimalism",
+      "Ranked Simplification Opportunities",
+      "Before vs. After",
+      "gh api"
+    ]:
+      check pcContent.contains(requiredPc)
+
+    # Structural limits only: verify zero arbitrary numeric line-count thresholds in prune-changeset
+    for arbitraryCutoff in ["<= 60 lines", "2x-3x", "300-400 lines", "15-70 lines"]:
+      check not pcContent.toLowerAscii().contains(arbitraryCutoff)
 
     for integratedSkill in [
       getCurrentDir() / "SKILL.md",
       getCurrentDir() / "skills" / "garden" / "SKILL.md",
       getCurrentDir() / "skills" / "dialectical-pump" / "SKILL.md",
       getCurrentDir() / "skills" / "orchestrate-swarm" / "SKILL.md",
-      getCurrentDir() / "skills" / "plan-implementation" / "SKILL.md"
+      getCurrentDir() / "skills" / "plan-implementation" / "SKILL.md",
+      getCurrentDir() / "skills" / "launch-workers" / "SKILL.md"
     ]:
       check fileExists(integratedSkill)
       let body = readFile(integratedSkill)
+      check body.contains("prune-changeset")
+      check body.contains("CRIT-INVENTED-PATTERN")
+      check body.contains("CRIT-UNNECESSARY-HUNK")
+      check body.contains("CRIT-SIDE-EFFECT-BLOAT")
+      check body.contains("CRIT-TEST-BLOAT")
+      check body.contains("CRIT-HYGIENE-DRIFT")
       check body.contains("frame-problem")
       check body.contains("altitude-check")
       check body.contains("CRIT-NARROW-BANDAID")
       check body.contains("CRIT-CONVOLUTED-BLOAT")
       check body.contains("Altitude Framing")
+
+    check readFile(getCurrentDir() / "skills" / "dialectical-pump" / "SKILL.md").contains("## 2.6. Altitude Framing & Changeset Minimalism")
+    check readFile(getCurrentDir() / "skills" / "dialectical-pump" / "SKILL.md").contains("Sibling Idioms & Diff Pruning")
+    check readFile(getCurrentDir() / "README.md").contains("The 8 Core Skills (+ Master Entrypoint)")
+    check readFile(getCurrentDir() / "README.md").contains("9 Garden skills")
+    check readFile(getCurrentDir() / "docs" / "ceremony_lifecycle.md").contains("prune-changeset")
+
+    # Verify buildReviewPlan integrates prune-changeset across Wave 1 lenses and Wave 2 triage
+    let pidStr = $getCurrentProcessId()
+    let revRepo = getTempDir() / ("garden_prune_review_test_" & pidStr)
+    let revProj = "prune-rev-proj-" & pidStr
+    removeDir(revRepo)
+    createDir(revRepo)
+    defer:
+      removeDir(revRepo)
+      try: removeDir(getGardenTempDir(revProj)) except CatchableError: discard
+
+    createDir(revRepo / "src")
+    createDir(revRepo / "tests")
+    writeFile(revRepo / "src" / "alpha.nim", "proc alpha*(): int = 1\n")
+    writeFile(revRepo / "tests" / "test_alpha.nim", "import ../src/alpha\nassert alpha() == 1\n")
+    for cmd in [
+      "git -C " & quoteShell(revRepo) & " init -q -b main",
+      "git -C " & quoteShell(revRepo) & " config core.autocrlf false",
+      "git -C " & quoteShell(revRepo) & " config user.email reviewer@example.com",
+      "git -C " & quoteShell(revRepo) & " config user.name ReviewTester",
+      "git -C " & quoteShell(revRepo) & " add .",
+      "git -C " & quoteShell(revRepo) & " commit -q -m init",
+      "git -C " & quoteShell(revRepo) & " checkout -q -b feat/prune-check"
+    ]:
+      let (outp, code) = execCmdEx(cmd)
+      doAssert code == 0, "git setup failed: " & cmd & "\n" & outp
+
+    writeFile(revRepo / "src" / "alpha.nim", "proc alpha*(): int = 2\n")
+    for cmd in [
+      "git -C " & quoteShell(revRepo) & " add src/alpha.nim",
+      "git -C " & quoteShell(revRepo) & " commit -q -m update-alpha"
+    ]:
+      let (outp, code) = execCmdEx(cmd)
+      doAssert code == 0, "git commit failed: " & cmd & "\n" & outp
+
+    let revPlan = buildReviewPlan(
+      projectDir = revRepo,
+      optProject = revProj,
+      optOrchAgent = "lead",
+      mode = rmDiff,
+      reviewerCount = 5
+    )
+    check revPlan.wave1Reviewers.len == 5
+    var checkedSystems = false
+    var checkedVerification = false
+    var checkedApiPurge = false
+    for r in revPlan.wave1Reviewers:
+      if r.roleSlug == "reviewer-systems":
+        checkedSystems = true
+        check r.prompt.contains("prune-changeset")
+        check r.prompt.contains("CRIT-INVENTED-PATTERN")
+        check r.prompt.contains("CRIT-UNNECESSARY-HUNK")
+        check r.prompt.contains("CRIT-SIDE-EFFECT-BLOAT")
+        check r.prompt.contains("Audit-Resolution Guard")
+      elif r.roleSlug == "reviewer-verification":
+        checkedVerification = true
+        check r.prompt.contains("prune-changeset")
+        check r.prompt.contains("CRIT-TEST-BLOAT")
+        check r.prompt.contains("CRIT-HYGIENE-DRIFT")
+        check r.prompt.contains("Audit-Resolution Guard")
+      elif r.roleSlug == "reviewer-api-purge":
+        checkedApiPurge = true
+        check r.prompt.contains("prune-changeset")
+        check r.prompt.contains("CRIT-UNNECESSARY-HUNK")
+        check r.prompt.contains("CRIT-INVENTED-PATTERN")
+        check r.prompt.contains("CRIT-HYGIENE-DRIFT")
+    check checkedSystems
+    check checkedVerification
+    check checkedApiPurge
+
+    check revPlan.wave2MetaReviewer.prompt.contains("prune-changeset")
+    for tok in ["CRIT-INVENTED-PATTERN", "CRIT-UNNECESSARY-HUNK", "CRIT-SIDE-EFFECT-BLOAT", "CRIT-TEST-BLOAT", "CRIT-HYGIENE-DRIFT", "Audit-Resolution Guard"]:
+      check revPlan.wave2MetaReviewer.prompt.contains(tok)
 
   test "Negative control: scrubbed skills contain zero forbidden external project, tracker, or personal tokens":
     let forbiddenSubstrings = [
@@ -1561,13 +1732,16 @@ suite "Garden frame-problem & altitude-check Skills & Scrub Suite":
       "property service", "wanderdb", "propertydb", "guesty", "hostaway",
       "prop-917", "property_beds", "parity_reconciler", "property_reconciler",
       "housepolicy", "unitaddress", "admitinsession", "#team-", "#product-", "#dept-",
-      "opus-5-5", "grok-4.7"
+      "opus-5-5", "grok-4.7",
+      "pg_dump", "jsonb_populate_recordset", "oxlint", "oxfmt", "prisma", "deno", "direnv",
+      "ts.transpilemodule", "origin/dev", "canary"
     ]
     let forbiddenExactTokens = ["kb", "pms", "gvr", "bff", "dao", "linear", "slack", "adapt"]
 
     for skillPath in [
       getCurrentDir() / "skills" / "frame-problem" / "SKILL.md",
-      getCurrentDir() / "skills" / "altitude-check" / "SKILL.md"
+      getCurrentDir() / "skills" / "altitude-check" / "SKILL.md",
+      getCurrentDir() / "skills" / "prune-changeset" / "SKILL.md"
     ]:
       let lowerBody = readFile(skillPath).toLowerAscii()
       for pat in forbiddenSubstrings:
