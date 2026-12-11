@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `--handoff` (with `--project-dir` and `--json` support) to `doStatus` emitting a compact handoff brief with canonical root, orchestrator leader lease (`rhizo leader status`), active strands (`vine list --json`), open seeds (`.garden/seeds`), and discovered `/tmp/vine-<project>/*/` gate/audit report paths.
 
 ### Changed
+- **Marketplace Plugin Copy, Metadata, and Search Keywords (`plugin/plugin.json`, `plugin/README.md`, `package.json`)**:
+  - Updated `plugin/plugin.json` metadata (`author` object, `homepage`, Marketplace `description`, and concise `suggestedPrompts`), rewrote `plugin/README.md` with Marketplace feature/architecture/skill documentation, and expanded `package.json` `keywords` for multi-agent orchestration and supported coding harnesses.
 - **Modularized Oversized Skill References (`SKILL.md`, `skills/garden/`, `skills/orchestrate-swarm/`, `skills/dialectical-pump/`, `plugin/skills/`, `scripts/sync_plugin_skills.sh`)**:
   - Split `skills/garden/SKILL.md` (and identical root `SKILL.md`), `skills/orchestrate-swarm/SKILL.md`, and `skills/dialectical-pump/SKILL.md` into concise `< 22,000`-byte `SKILL.md` entrypoints backed by `references/` documents (`ceremony_phases.md`, `wism_and_invariants.md`, `configuration.md`; `wism.md`, `sops.md`; `stage_templates.md`, `audit_rubric.md`) with zero lost content.
   - Updated `scripts/sync_plugin_skills.sh` summary output and synced updated Garden, `rhizo`, and `vine` skills plus `references/` into `plugin/skills/` so `agy plugin validate plugin --strict` passes with zero warnings or errors.

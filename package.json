@@ -36,12 +36,17 @@
   "keywords": [
     "multi-agent",
     "ai-agents",
-    "orchestration",
-    "dialectics",
-    "rhizo",
-    "vine",
-    "garden",
-    "swarm"
+    "agent-orchestration",
+    "git-worktrees",
+    "copy-on-write",
+    "code-review",
+    "redis",
+    "mcp",
+    "antigravity",
+    "claude-code",
+    "opencode",
+    "codex",
+    "gemini-cli"
   ],
   "author": "Axiomantic",
   "license": "MIT",

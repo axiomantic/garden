@@ -1,14 +1,18 @@
 {
   "name": "garden",
   "displayName": "Garden",
-  "description": "Garden, Rhizo, and Vine coordination skills and live MCP App dashboard for inspecting Vine strands, Rhizo cluster workers, Garden seeds, queues, and journal history.",
+  "description": "Not a factory: a hands-on software garden. Securely coordinate Antigravity, Claude Code, OpenCode, Codex, Gemini CLI, and Pi across any number of machines over Redis with copy-on-write workspaces, mechanical quality gates, and a live Antigravity dashboard.",
   "version": "0.2.39",
-  "author": "Axiomantic",
+  "author": {
+    "name": "Axiomantic",
+    "url": "https://github.com/axiomantic"
+  },
+  "homepage": "https://github.com/axiomantic/garden",
   "repository": "https://github.com/axiomantic/garden",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "Open the Garden dashboard and summarize active strands, workers, and open seeds",
-    "Run a Phase 0 frame-problem audit before starting implementation on this task",
-    "Run garden review across my branch changes and check Three-Key gate readiness"
+    "Open the Garden dashboard",
+    "Check this task against the codebase before we write any code",
+    "Review my branch and trim unnecessary edits"
   ]
 }
