@@ -531,6 +531,11 @@ Context compaction purges detailed operational invariants, ceremony rules, and p
    Upon waking from compaction, the agent MUST immediately read the required skills, verify its listener or session registration (`rhizo listen <agent>` in CLI harnesses or `rhizo open <agent>` in Multiplexed Router harnesses), check `implementation_plan.md`, and resume work under full ceremony discipline.
 </CRITICAL>
 
+<INVARIANT>
+Operator Status Update & `Logs:` Format:
+End every orchestrator turn-yield or swarm transition update cleanly: lead with ``**<Plain-English Step — Status>** · `<task_id>` ``, render agent handles as clickable `[@agent](conversation://<uuid>)` links (never raw UUIDs in parentheses) and code locations as `[file:line](file:///.../path#L123)` links, format 2+ items/findings as 1-line bullets (`- **<Plain-English Label>**: <what & why> in [file:line](file://...)`), and finish with a single **`Logs:`** footer line linking only real, observed files (such as `[Audit Report](file:///tmp/vine-<proj>/<task>/audit-round-<N>.md)`, `[Gate Output](file:///tmp/vine-<proj>/<task>/gate-latest.md)`, `[Test Output](file:///.../tasks/task-XXXX.log)`, and `[@agent Transcript](file:///.../logs/transcript.jsonl)`).
+</INVARIANT>
+
 ---
 
 ## 4. Responsiveness Watchdog & Operator Escalation Protocol (GVR-011)

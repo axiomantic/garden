@@ -120,6 +120,8 @@ Provide a 5-row structured table grounded in real code citations:
 | **4. Valid Empty vs. Not Configured vs. Timeout / Partial Read** | Distinct handling for legitimate empty results, missing configuration, and transport/timeout errors without collapsing errors into empty. |
 | **5. Retry & Recovery** | Idempotency keys, monotonic fencing tokens/leases, crash recovery, and safe replay behavior. |
 
+Diagrams are optional and never mandatory by default—include a compact `<= 8`-node Mermaid diagram only when Section `B` reveals branching or cyclic interactions across distinct state owners or sibling callers that a flat list obscures, with every node and edge grounded in exact `file:line` citations.
+
 ### Section `C`: Four-Trap Promise Check, Alternatives, Counter-Example & Break-It Recipe
 1. **Four-Trap Promise Check** (verify each against the proposed design):
    - **Trap 1 — Lost response after write**: Caller writes state, transport fails before acknowledgment arrives, and caller retries (for example, retry idempotency key ensures safe replay instead of duplicate mutation).

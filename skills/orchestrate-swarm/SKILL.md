@@ -279,6 +279,17 @@ stateDiagram-v2
 
 ---
 
+## Operator Status Update & `Logs:` Format
+
+Every orchestrator turn-yield or swarm transition update MUST use this compact, clickable status format:
+- **Header**: ``**<Plain-English Step — Status>** · `<task_id>` ``
+- **Inline Agent Links**: Always render agent handles as clickable `[@agent](conversation://<uuid>)` links in prose (never print raw UUIDs in parentheses next to agent names).
+- **Inline Code Links**: Render referenced file/line locations as clickable `[file:line](file:///.../path#L123)` links into the active strand or trunk.
+- **Bulleted Findings / Tasks**: When dispatching or reporting 2+ items/findings, use short 1-line bullets (`- **<Plain-English Label>**: <what & why> in [file:line](file://...)`) instead of comma-spliced sentences.
+- **`Logs:` Footer Line**: End every turn-yield / transition update with a single **`Logs:`** line linking only real, observed files (`[Audit Report](file:///tmp/vine-<proj>/<task>/audit-round-<N>.md)`, `[Gate Output](file:///tmp/vine-<proj>/<task>/gate-latest.md)`, `[Test Output](file:///.../tasks/task-XXXX.log)`, `[@agent Transcript](file:///.../logs/transcript.jsonl)`).
+
+---
+
 ## 3. Standard Operating Procedures
 
 ### SOP 1: Dispatching Tasks to Workers

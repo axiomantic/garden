@@ -61,6 +61,7 @@ type
     mergeBaseSha*: string
     baseResolutionMethod*: string
     includeUncommitted*: bool
+    includeGraph*: bool
     filterPaths*: seq[string]
     coverageUnits*: seq[CoverageUnit]
     wave1Reviewers*: seq[ReviewerAssignment]
@@ -244,35 +245,156 @@ proc resolveDiffBase*(
     inferredFilterPath: inferredFilter
   )
 
+const
+  SupportedCodeExts = [".nim", ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".rs", ".go"]
+  SourceRoots = ["src", "lib", "app", "pkg", "cmd"]
+  TestRoots = ["tests", "test", "__tests__"]
+  IgnoredWalkDirs = [".git", "node_modules", "__pycache__", ".pytest_cache", "target", "dist", "build", ".venv", "venv"]
+
+proc parseCodeFile(fileName: string): tuple[isCode: bool, rawStem, ext: string] =
+  let (_, stem, ext) = splitFile(fileName)
+  let lowerExt = ext.toLowerAscii()
+  if lowerExt in SupportedCodeExts:
+    return (true, stem, lowerExt)
+  return (false, stem, lowerExt)
+
+proc stripContractSuffix(stem: string): string =
+  if stem.endsWith(".contract") and stem.len > 9:
+    return stem[0 ..< stem.len - 9]
+  return stem
+
+proc stripTestAffixes(rawStem: string): tuple[isTest: bool, cleanStem: string] =
+  var s = rawStem
+  var matched = false
+  var changed = true
+  while changed:
+    changed = false
+    for suf in [".test", ".spec", "_test", "_spec"]:
+      if s.endsWith(suf):
+        s = s[0 ..< s.len - suf.len]
+        matched = true
+        changed = true
+        break
+  if s.startsWith("test_"):
+    s = s[5 .. ^1]
+    matched = true
+  elif s.startsWith("spec_"):
+    s = s[5 .. ^1]
+    matched = true
+  if matched:
+    s = stripContractSuffix(s)
+  return (matched, s)
+
+proc collectSourceModules(repoDir: string): seq[string] =
+  result = @[]
+  for root in SourceRoots:
+    let srcDir = repoDir / root
+    if not dirExists(srcDir):
+      continue
+    for kind, path in walkDir(srcDir):
+      let entryName = path.extractFilename()
+      if kind in {pcDir, pcLinkToDir}:
+        if entryName notin TestRoots and entryName notin IgnoredWalkDirs and entryName notin result:
+          result.add(entryName)
+      elif kind in {pcFile, pcLinkToFile}:
+        let (isCode, rawStem, _) = parseCodeFile(entryName)
+        if not isCode:
+          continue
+        let (isTest, _) = stripTestAffixes(rawStem)
+        if not isTest:
+          let modName = stripContractSuffix(rawStem)
+          if modName.len > 0 and modName notin result:
+            result.add(modName)
+
+proc matchModuleStem(modules: seq[string], candidate: string): string =
+  if candidate.len == 0:
+    return ""
+  if candidate in modules:
+    return candidate
+  var best = ""
+  for m in modules:
+    if candidate == m or candidate.startsWith(m & "_") or candidate.startsWith(m & "-") or candidate.startsWith(m & "."):
+      if m.len > best.len:
+        best = m
+  return best
+
+proc isPairedTestFilename(fname, targetStem: string): bool =
+  let (isCode, rawStem, _) = parseCodeFile(fname)
+  if not isCode:
+    return false
+  let (isTest, cleanStem) = stripTestAffixes(rawStem)
+  if not isTest or cleanStem.len == 0:
+    return false
+  return cleanStem == targetStem or
+         cleanStem.startsWith(targetStem & "_") or
+         cleanStem.startsWith(targetStem & "-")
+
+proc relPathFromRepo(repoDir, fullPath: string): string =
+  if fullPath.startsWith(repoDir):
+    return normalizeRelPath(fullPath[repoDir.len .. ^1])
+  return normalizeRelPath(relativePath(fullPath, repoDir))
+
+proc walkTestTree(repoDir, dirPath, targetStem: string, acc: var seq[string]) =
+  if not dirExists(dirPath):
+    return
+  for kind, path in walkDir(dirPath):
+    let name = path.extractFilename()
+    if kind in {pcDir, pcLinkToDir}:
+      if name notin IgnoredWalkDirs and not name.startsWith("."):
+        walkTestTree(repoDir, path, targetStem, acc)
+    elif kind in {pcFile, pcLinkToFile}:
+      if isPairedTestFilename(name, targetStem):
+        let rel = relPathFromRepo(repoDir, path)
+        if rel.len > 0 and rel notin acc:
+          acc.add(rel)
+
 proc classifyModuleGroup*(repoDir, filePath: string): string =
   let normPath = normalizeRelPath(filePath)
   if normPath.len == 0:
     return "root"
 
   let parts = normPath.split('/')
-  if parts.len >= 2 and parts[0] == "src" and normPath.endsWith(".nim"):
-    let (_, name, _) = splitFile(normPath)
-    if name.len > 0:
-      return name
+  let (isCode, rawStem, _) = parseCodeFile(parts[^1])
+  let (isTestName, cleanTestStem) = if isCode: stripTestAffixes(rawStem) else: (false, "")
 
-  if parts.len >= 2 and parts[0] == "tests" and normPath.endsWith(".nim"):
-    let tail = parts[^1]
-    if tail.startsWith("test_") and tail.len > 9:
-      let rest = tail[5 ..< tail.len - 4]
-      let srcDir = repoDir / "src"
-      if fileExists(srcDir / (rest & ".nim")):
-        return rest
-      var bestStem = ""
-      if dirExists(srcDir):
-        for kind, path in walkDir(srcDir):
-          if kind in {pcFile, pcLinkToFile} and path.endsWith(".nim"):
-            let (_, stem, _) = splitFile(path)
-            if rest == stem or rest.startsWith(stem & "_") or rest.startsWith(stem & "-"):
-              if stem.len > bestStem.len:
-                bestStem = stem
-      if bestStem.len > 0:
-        return bestStem
-      return rest
+  if parts.len >= 2 and parts[0] in SourceRoots:
+    if parts.len >= 3:
+      if parts[1] notin TestRoots:
+        return parts[1]
+    elif isCode:
+      if isTestName:
+        let baseStem = stripContractSuffix(cleanTestStem)
+        if baseStem.len > 0:
+          let modules = collectSourceModules(repoDir)
+          let matched = matchModuleStem(modules, baseStem)
+          return if matched.len > 0: matched else: baseStem
+      else:
+        let baseStem = stripContractSuffix(rawStem)
+        if baseStem.len > 0:
+          return baseStem
+
+  let inTestRoot = parts.len >= 2 and (parts[0] in TestRoots or (parts.len >= 3 and parts[0] in SourceRoots and parts[1] in TestRoots))
+  if inTestRoot:
+    let modules = collectSourceModules(repoDir)
+    if isCode and cleanTestStem.len > 0:
+      let matched = matchModuleStem(modules, cleanTestStem)
+      if matched.len > 0:
+        return matched
+      if parts[0] in TestRoots and parts.len >= 3:
+        let dirMatched = matchModuleStem(modules, parts[1])
+        if dirMatched.len > 0:
+          return dirMatched
+      if isTestName:
+        return cleanTestStem
+    elif parts[0] in TestRoots and parts.len >= 3:
+      let dirMatched = matchModuleStem(modules, parts[1])
+      if dirMatched.len > 0:
+        return dirMatched
+
+  if parts.len == 1 and isTestName and cleanTestStem.len > 0:
+    let modules = collectSourceModules(repoDir)
+    let matched = matchModuleStem(modules, cleanTestStem)
+    return if matched.len > 0: matched else: cleanTestStem
 
   if parts.len >= 3 and parts[0] == "skills":
     return "skills/" & parts[1]
@@ -292,25 +414,35 @@ proc findPairedTests*(repoDir, filePath, moduleGroup: string): seq[string] =
   result = @[]
   let normPath = normalizeRelPath(filePath)
   let parts = normPath.split('/')
-  if parts.len < 2 or parts[0] != "src" or not normPath.endsWith(".nim"):
+  if parts.len < 2 or parts[0] notin SourceRoots:
     return result
 
-  let (_, stem, _) = splitFile(normPath)
+  let (isCode, rawStem, _) = parseCodeFile(parts[^1])
+  if not isCode:
+    return result
+  let (isTestSelf, _) = stripTestAffixes(rawStem)
+  if isTestSelf:
+    return result
+
+  let stem = stripContractSuffix(rawStem)
   if stem.len == 0:
     return result
 
-  let testsDir = repoDir / "tests"
-  if not dirExists(testsDir):
-    return result
+  # 1. Co-located tests in the source file's directory (and <dir>/__tests__)
+  let dirRel = parts[0 ..< ^1].join("/")
+  for localDir in @[repoDir / dirRel, repoDir / dirRel / "__tests__"]:
+    if dirExists(localDir):
+      for kind, path in walkDir(localDir):
+        if kind in {pcFile, pcLinkToFile}:
+          if isPairedTestFilename(path.extractFilename(), stem):
+            let rel = relPathFromRepo(repoDir, path)
+            if rel.len > 0 and rel notin result:
+              result.add(rel)
 
-  let prefix = "test_" & stem
-  for kind, path in walkDir(testsDir):
-    if kind in {pcFile, pcLinkToFile} and path.endsWith(".nim"):
-      let fname = path.extractFilename()
-      if fname == (prefix & ".nim") or fname.startsWith(prefix & "_") or fname.startsWith(prefix & "-"):
-        let rel = "tests/" & fname
-        if rel notin result:
-          result.add(rel)
+  # 2. Dedicated test roots (tests/, test/, __tests__/)
+  for testRoot in TestRoots:
+    walkTestTree(repoDir, repoDir / testRoot, stem, result)
+
   result.sort()
 
 proc matchesFilterPaths*(filePath: string, filterPaths: seq[string]): bool =
@@ -737,7 +869,68 @@ proc renderReviewerSubagentBrief(r: ReviewerAssignment, plan: ReviewPlan): strin
   result &= "VERIFICATION_EVIDENCE: <exact_commands_and_file_line_citations>\n"
   result &= "```\n"
 
-proc buildReviewReportMarkdown*(plan: ReviewPlan): string =
+type
+  ModuleGroupRollupEntry = object
+    group: string
+    fileCount: int
+    addedLines: int
+    removedLines: int
+    pairedTests: seq[string]
+    changeKinds: seq[string]
+
+proc collectModuleGroupStats(units: seq[CoverageUnit]): seq[ModuleGroupRollupEntry] =
+  var byGroup = initTable[string, ModuleGroupRollupEntry]()
+  for u in units:
+    let g = if u.moduleGroup.len > 0: u.moduleGroup else: "root"
+    var entry = if byGroup.hasKey(g): byGroup[g] else: ModuleGroupRollupEntry(group: g)
+    inc entry.fileCount
+    entry.addedLines += u.addedLines
+    entry.removedLines += u.removedLines
+    for pt in u.pairedTests:
+      if pt.len > 0 and pt notin entry.pairedTests:
+        entry.pairedTests.add(pt)
+    if u.changeKind.len > 0 and u.changeKind notin entry.changeKinds:
+      entry.changeKinds.add(u.changeKind)
+    byGroup[g] = entry
+
+  var groupNames: seq[string] = @[]
+  for k in byGroup.keys:
+    groupNames.add(k)
+  groupNames.sort()
+
+  result = @[]
+  for g in groupNames:
+    var entry = byGroup[g]
+    entry.pairedTests.sort()
+    entry.changeKinds.sort()
+    result.add(entry)
+
+proc formatModuleGroupRollup(units: seq[CoverageUnit]): string =
+  let stats = collectModuleGroupStats(units)
+  if stats.len == 0:
+    return "_No coverage units._\n"
+  result = "| Module Group | Files | Lines (+Add/-Del) | Paired Tests | Change Kinds |\n"
+  result &= "| :--- | :--- | :--- | :--- | :--- |\n"
+  for entry in stats:
+    let linesStr = "+" & $entry.addedLines & "/-" & $entry.removedLines
+    let testsStr = if entry.pairedTests.len > 0: $entry.pairedTests.len & " (`" & entry.pairedTests.join(", ") & "`)"
+                   else: "0"
+    let kindsStr = if entry.changeKinds.len > 0: "`" & entry.changeKinds.join(", ") & "`" else: "-"
+    result &= "| `" & entry.group & "` | " & $entry.fileCount & " | " & linesStr & " | " & testsStr & " | " & kindsStr & " |\n"
+
+proc formatDiffGroupGraph(plan: ReviewPlan): string =
+  let stats = collectModuleGroupStats(plan.coverageUnits)
+  let rootLabel = ((if plan.project.len > 0: plan.project else: "review") & " (" & $plan.mode & ")").replace("\"", "'")
+  result = "```mermaid\nflowchart LR\n"
+  result &= "    Root[\"" & rootLabel & "\"]\n"
+  for idx, entry in stats:
+    let nodeId = "G" & $idx
+    let label = (entry.group & " (" & $entry.fileCount & " file(s), +" & $entry.addedLines & "/-" & $entry.removedLines & ", " & $entry.pairedTests.len & " paired test(s))").replace("\"", "'")
+    result &= "    " & nodeId & "[\"" & label & "\"]\n"
+    result &= "    Root --> " & nodeId & "\n"
+  result &= "```\n"
+
+proc buildReviewReportMarkdown*(plan: ReviewPlan, includeGraph: bool = false): string =
   result = "# Garden Two-Wave Review Report: `" & plan.reviewId & "`\n\n"
   result &= "- **Project**: `" & plan.project & "`\n"
   result &= "- **Target Repo**: `" & plan.targetRepo & "`\n"
@@ -749,6 +942,11 @@ proc buildReviewReportMarkdown*(plan: ReviewPlan): string =
     result &= "- **Diff Range**: `" & plan.baseRef & "` .. `" & plan.headRef & "` (merge-base `" & plan.mergeBaseSha & "`, resolution: `" & plan.baseResolutionMethod & "`, uncommitted: `" & $plan.includeUncommitted & "`)\n"
   if plan.filterPaths.len > 0:
     result &= "- **Filter Paths**: `" & plan.filterPaths.join(", ") & "`\n"
+  result &= "\n## Module Group Rollup\n\n"
+  result &= formatModuleGroupRollup(plan.coverageUnits)
+  if plan.includeGraph or includeGraph:
+    result &= "\n## Diff Group Graph\n\n"
+    result &= formatDiffGroupGraph(plan)
   result &= "\n## Coverage Matrix (" & $plan.coverageUnits.len & " file(s))\n\n"
   result &= formatUnitsMarkdownList(plan.coverageUnits) & "\n"
 
@@ -846,6 +1044,7 @@ proc planToJson*(plan: ReviewPlan): JsonNode =
     "merge_base_sha": plan.mergeBaseSha,
     "base_resolution_method": plan.baseResolutionMethod,
     "include_uncommitted": plan.includeUncommitted,
+    "include_graph": plan.includeGraph,
     "filter_paths": plan.filterPaths,
     "coverage_units": jCov,
     "wave1_reviewers": jW1,
@@ -1041,6 +1240,7 @@ proc buildReviewPlan*(
   explicitHead: string = "HEAD",
   positionalTarget: string = "",
   includeUncommitted: bool = false,
+  includeGraph: bool = false,
   filterPaths: seq[string] = @[],
   writePath: string = "",
   sownSeeds: seq[Seed] = @[],
@@ -1187,6 +1387,7 @@ proc buildReviewPlan*(
     mergeBaseSha: mergeBaseSha,
     baseResolutionMethod: resMethod,
     includeUncommitted: effectiveUncommitted,
+    includeGraph: includeGraph,
     filterPaths: effectiveFilters,
     coverageUnits: coverage,
     wave1Reviewers: wave1,
@@ -1291,6 +1492,7 @@ proc doReview*(
   explicitHead: string = "HEAD",
   positionalTarget: string = "",
   includeUncommitted: bool = false,
+  includeGraph: bool = false,
   filterPaths: seq[string] = @[],
   writePath: string = "",
   inlineOutput: bool = false,
@@ -1373,6 +1575,7 @@ proc doReview*(
       explicitHead = explicitHead,
       positionalTarget = positionalTarget,
       includeUncommitted = includeUncommitted,
+      includeGraph = includeGraph,
       filterPaths = filterPaths,
       writePath = writePath,
       hooks = hooks

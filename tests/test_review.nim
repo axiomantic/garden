@@ -431,7 +431,12 @@ suite "Garden Two-Wave Review Ceremony Suite":
     check fileExists(writtenPath)
     check fileExists(tmplPath)
     check readFile(writtenPath) == readFile(tmplPath)
-    check readFile(writtenPath).contains("## 4-Bucket Disposition Scorecard")
+    let defaultReport = readFile(writtenPath)
+    check j["include_graph"].getBool() == false
+    check defaultReport.contains("## Module Group Rollup")
+    check defaultReport.find("## Module Group Rollup") < defaultReport.find("## Coverage Matrix")
+    check not defaultReport.contains("## Diff Group Graph")
+    check defaultReport.contains("## 4-Bucket Disposition Scorecard")
 
     for p in walkDirRec(tmpDir):
       check not p.endsWith(".json")
@@ -548,3 +553,126 @@ suite "Garden Two-Wave Review Ceremony Suite":
     check refCode == 1
     let (_, ngCode) = runGardenInProcess(@["review", "--diff", "--project-dir", nonGitDir])
     check ngCode == 1
+
+  test "Polyglot classifyModuleGroup, findPairedTests, Module Group Rollup, and opt-in --graph":
+    let pidStr = $getCurrentProcessId()
+    let tmpDir = getTempDir() / ("garden_rev_poly_" & pidStr)
+    let proj = "rev-poly-proj-" & pidStr
+    removeDir(tmpDir)
+    createDir(tmpDir)
+    defer:
+      removeDir(tmpDir)
+      try: removeDir(getGardenTempDir(proj)) except CatchableError: discard
+
+    initTestGitRepo(tmpDir)
+    for d in [
+      "src/auth", "lib", "app", "pkg/worker", "cmd",
+      "tests/billing", "test", "__tests__"
+    ]:
+      createDir(tmpDir / d)
+
+    # Nim
+    writeFile(tmpDir / "src" / "alpha.nim", "proc alpha*(): int = 1\n")
+    writeFile(tmpDir / "tests" / "test_alpha.nim", "import ../src/alpha\nassert alpha() == 1\n")
+    writeFile(tmpDir / "tests" / "test_alpha_extra.nim", "import ../src/alpha\nassert alpha() == 1\n")
+    writeFile(tmpDir / "tests" / "test_alphabet.nim", "assert true\n")
+    # TypeScript / TSX / MJS
+    writeFile(tmpDir / "src" / "auth" / "login.ts", "export function login() { return true; }\n")
+    writeFile(tmpDir / "src" / "auth" / "login.test.ts", "import { login } from './login';\n")
+    writeFile(tmpDir / "src" / "auth.contract.ts", "export interface AuthContract {}\n")
+    writeFile(tmpDir / "app" / "routes.tsx", "export const Routes = () => null;\n")
+    writeFile(tmpDir / "__tests__" / "routes.spec.tsx", "test('routes', () => {});\n")
+    writeFile(tmpDir / "src" / "util.mjs", "export const ok = true;\n")
+    writeFile(tmpDir / "tests" / "util.test.mjs", "import { ok } from '../src/util.mjs';\n")
+    # Python
+    writeFile(tmpDir / "lib" / "parser.py", "def parse():\n    return 1\n")
+    writeFile(tmpDir / "tests" / "test_parser.py", "from lib.parser import parse\n")
+    writeFile(tmpDir / "app" / "billing.py", "def bill():\n    return 2\n")
+    writeFile(tmpDir / "tests" / "billing" / "test_billing.py", "from app.billing import bill\n")
+    # Rust & Go
+    writeFile(tmpDir / "src" / "engine.rs", "pub fn run() {}\n")
+    writeFile(tmpDir / "test" / "engine_test.rs", "#[test] fn t() {}\n")
+    writeFile(tmpDir / "pkg" / "worker" / "pool.go", "package worker\n")
+    writeFile(tmpDir / "pkg" / "worker" / "pool_test.go", "package worker\n")
+    writeFile(tmpDir / "cmd" / "cli.go", "package main\n")
+    writeFile(tmpDir / "cmd" / "cli_test.go", "package main\n")
+
+    discard gitExec(tmpDir, "add .")
+    discard gitExec(tmpDir, "commit -q -m init")
+
+    check classifyModuleGroup(tmpDir, "src/alpha.nim") == "alpha"
+    check classifyModuleGroup(tmpDir, "tests/test_alpha.nim") == "alpha"
+    check classifyModuleGroup(tmpDir, "tests/test_alpha_extra.nim") == "alpha"
+    check classifyModuleGroup(tmpDir, "tests/test_alphabet.nim") == "alphabet"
+    check classifyModuleGroup(tmpDir, "src/auth/login.ts") == "auth"
+    check classifyModuleGroup(tmpDir, "src/auth/login.test.ts") == "auth"
+    check classifyModuleGroup(tmpDir, "src/auth.contract.ts") == "auth"
+    check classifyModuleGroup(tmpDir, "app/routes.tsx") == "routes"
+    check classifyModuleGroup(tmpDir, "__tests__/routes.spec.tsx") == "routes"
+    check classifyModuleGroup(tmpDir, "src/util.mjs") == "util"
+    check classifyModuleGroup(tmpDir, "tests/util.test.mjs") == "util"
+    check classifyModuleGroup(tmpDir, "lib/parser.py") == "parser"
+    check classifyModuleGroup(tmpDir, "tests/test_parser.py") == "parser"
+    check classifyModuleGroup(tmpDir, "app/billing.py") == "billing"
+    check classifyModuleGroup(tmpDir, "tests/billing/test_billing.py") == "billing"
+    check classifyModuleGroup(tmpDir, "src/engine.rs") == "engine"
+    check classifyModuleGroup(tmpDir, "test/engine_test.rs") == "engine"
+    check classifyModuleGroup(tmpDir, "pkg/worker/pool.go") == "worker"
+    check classifyModuleGroup(tmpDir, "pkg/worker/pool_test.go") == "worker"
+    check classifyModuleGroup(tmpDir, "cmd/cli.go") == "cli"
+    check classifyModuleGroup(tmpDir, "cmd/cli_test.go") == "cli"
+
+    check findPairedTests(tmpDir, "src/alpha.nim", "alpha") == @["tests/test_alpha.nim", "tests/test_alpha_extra.nim"]
+    check findPairedTests(tmpDir, "src/auth/login.ts", "auth") == @["src/auth/login.test.ts"]
+    check findPairedTests(tmpDir, "src/auth/login.test.ts", "auth") == newSeq[string]()
+    check findPairedTests(tmpDir, "app/routes.tsx", "routes") == @["__tests__/routes.spec.tsx"]
+    check findPairedTests(tmpDir, "src/util.mjs", "util") == @["tests/util.test.mjs"]
+    check findPairedTests(tmpDir, "lib/parser.py", "parser") == @["tests/test_parser.py"]
+    check findPairedTests(tmpDir, "app/billing.py", "billing") == @["tests/billing/test_billing.py"]
+    check findPairedTests(tmpDir, "src/engine.rs", "engine") == @["test/engine_test.rs"]
+    check findPairedTests(tmpDir, "pkg/worker/pool.go", "worker") == @["pkg/worker/pool_test.go"]
+    check findPairedTests(tmpDir, "cmd/cli.go", "cli") == @["cmd/cli_test.go"]
+
+    # Diff branch touching auth + parser + engine + cli
+    discard gitExec(tmpDir, "checkout -q -b feat/poly-rollup")
+    writeFile(tmpDir / "src" / "auth" / "login.ts", "export function login(u: string) { return u.length > 0; }\n")
+    writeFile(tmpDir / "lib" / "parser.py", "def parse(s):\n    return len(s)\n")
+    writeFile(tmpDir / "src" / "engine.rs", "pub fn run() -> bool { true }\n")
+    discard gitExec(tmpDir, "add src/auth/login.ts lib/parser.py src/engine.rs")
+    discard gitExec(tmpDir, "commit -q -m poly-diff")
+
+    let (noGraphOut, noGraphCode) = runGardenInProcess(@[
+      "review", "--diff", "--write", "reports/no-graph.md", "--project", proj, "--project-dir", tmpDir, "--json"
+    ])
+    check noGraphCode == 0
+    let ngJson = parseJson(noGraphOut.strip())
+    check ngJson["include_graph"].getBool() == false
+    let ngMd = readFile(ngJson["written_report_path"].getStr())
+    check ngMd.contains("## Module Group Rollup")
+    check ngMd.contains("| Module Group | Files | Lines (+Add/-Del) | Paired Tests | Change Kinds |")
+    check ngMd.contains("| `auth` | 1 | +1/-1 | 1 (`src/auth/login.test.ts`) | `modified` |")
+    check ngMd.contains("| `engine` | 1 | +1/-1 | 1 (`test/engine_test.rs`) | `modified` |")
+    check ngMd.contains("| `parser` | 1 | +2/-2 | 1 (`tests/test_parser.py`) | `modified` |")
+    check ngMd.find("## Module Group Rollup") < ngMd.find("## Coverage Matrix")
+    check not ngMd.contains("## Diff Group Graph")
+    check not ngMd.contains("flowchart LR")
+
+    let (graphOut, graphCode) = runGardenInProcess(@[
+      "review", "--diff", "--graph", "--write", "reports/with-graph.md", "--project", proj, "--project-dir", tmpDir, "--json"
+    ])
+    check graphCode == 0
+    let gJson = parseJson(graphOut.strip())
+    check gJson["include_graph"].getBool() == true
+    let gMd = readFile(gJson["written_report_path"].getStr())
+    check gMd.contains("## Module Group Rollup")
+    check gMd.contains("## Diff Group Graph")
+    check gMd.contains("```mermaid\nflowchart LR\n")
+    check gMd.contains("G0[\"auth (1 file(s), +1/-1, 1 paired test(s))\"]")
+    check gMd.contains("G1[\"engine (1 file(s), +1/-1, 1 paired test(s))\"]")
+    check gMd.contains("G2[\"parser (1 file(s), +2/-2, 1 paired test(s))\"]")
+    check gMd.find("## Module Group Rollup") < gMd.find("## Diff Group Graph")
+    check gMd.find("## Diff Group Graph") < gMd.find("## Coverage Matrix")
+
+    let (helpOut, helpCode) = runGardenInProcess(@["review", "--help"])
+    check helpCode == 0
+    check helpOut.contains("--graph")

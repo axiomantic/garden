@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Operator Turn-Yield Status & `Logs:` Format (`skills/orchestrate-swarm/SKILL.md`, `SKILL.md`, `skills/garden/SKILL.md`, `src/guide.nim`, `AGENTS.md`, `src/garden.nim`)**:
+  - Added the `Operator Status Update & \`Logs:\` Format` specification across `skills/orchestrate-swarm/SKILL.md`, `SKILL.md` / `skills/garden/SKILL.md`, `CanonicalGuideContent` (`src/guide.nim`), and `AGENTS.md` (clickable `[@agent](conversation://<uuid>)` and `[file:line](file:///...)` links, 1-line bulleted findings/tasks, and a single `Logs:` footer linking observed report/log/transcript files).
+  - Added `REPORT_PATH: <gate_or_audit_report_path_or_none>` to `generateSubagentBrief` (`src/garden.nim`) referencing persistent Markdown `gate_report_path` / `audit_report_path` outputs.
+- **Polyglot Review Grouping, `Module Group Rollup` & Opt-In `--graph` (`src/review.nim`, `src/garden.nim`, `skills/frame-problem/SKILL.md`)**:
+  - Generalized `classifyModuleGroup` and `findPairedTests` (`src/review.nim`) across `.nim`, `.py`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts`, `.cts`, `.rs`, and `.go` under `src/`, `lib/`, `app/`, `pkg/`, `cmd/`, co-located test files, and `tests/` / `test/` / `__tests__/`.
+  - Added `## Module Group Rollup` before `## Coverage Matrix` in `buildReviewReportMarkdown`, plus opt-in `includeGraph` / `--graph` emitting a deterministic Mermaid `flowchart LR` under `## Diff Group Graph` (omitted by default).
+  - Added the optional `<= 8`-node Mermaid diagram rule to `skills/frame-problem/SKILL.md` Section `B`.
 - **Post-Seam Changeset Minimalism & Hygiene Gate (`skills/prune-changeset/SKILL.md`)**:
   - Added `skills/prune-changeset/SKILL.md` defining the post-seam minimalism gate orthogonal to `altitude-check` across 5 structural lenses (`CRIT-INVENTED-PATTERN` base-sibling idiom conformity, `CRIT-UNNECESSARY-HUNK` 4-step hunk necessity with the **Audit-Resolution Guard**, `CRIT-SIDE-EFFECT-BLOAT` zero pre-locking/hot-path log spam/redundant wrapper state, `CRIT-TEST-BLOAT` existing test-suite folding & structural equality without cartesian matrices, and `CRIT-HYGIENE-DRIFT` ceremony-tag scrubbing, sibling `git merge-tree --write-tree` guard, and explicit `git add <file>` staging) enforced at Gate B pre-submit self-prune, Gate C Key 3 audit, and `garden review` Wave 1 / Wave 2 `Gate 4` (plus standalone `Ranked Simplification Opportunities` + `Before vs. After` summaries).
 - **Phase 0 Pre-Build Problem Framing (`skills/frame-problem/SKILL.md`) & Three-Checkpoint Altitude Gate (`skills/altitude-check/SKILL.md`)**:

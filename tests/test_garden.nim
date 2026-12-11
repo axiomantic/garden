@@ -146,6 +146,9 @@ suite "Garden Guide Management & Marker Suite":
     check CanonicalGuideContent.contains("Audit-Resolution Guard")
     check CanonicalGuideContent.contains("git add <file>")
     check CanonicalGuideContent.contains("`frame-problem`, `altitude-check`, `orchestrate-swarm`, `prune-changeset`, `rhizo`, `vine`")
+    check CanonicalGuideContent.contains("* **Operator Status Update & `Logs:` Format**:")
+    check CanonicalGuideContent.contains("[@agent](conversation://<uuid>)")
+    check CanonicalGuideContent.contains("[file:line](file:///")
     check readFile(getCurrentDir() / "AGENTS.md").replace("\r\n", "\n").contains(CanonicalGuideContent.strip().replace("\r\n", "\n"))
     check readFile(getCurrentDir() / "AGENTS.md").contains("Fresh Subagent Per Task Invariant (Zero Cross-Task Reuse — Context Hygiene)")
     check readFile(getCurrentDir() / "AGENTS.md").contains("Pre-Submit Changeset Pruning & Sibling Idiom Gate (`prune-changeset` Skill)")
@@ -1372,6 +1375,10 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
     check directBrief.contains("Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)")
     check directBrief.contains("THIS single task (`task-direct-456`) only")
     check directBrief.contains("rhizo close garden-test-fresh")
+    check directBrief.contains("REPORT_PATH: <gate_or_audit_report_path_or_none>")
+    check directBrief.contains("gate_report_path")
+    check directBrief.contains("audit_report_path")
+    check directBrief.contains("Logs:")
 
     # Verify garden prompts --subagent CLI text output enforces Fresh Subagent Per Task
     let (txtOut, txtCode) = runGardenInProcess(@["prompts", "--project", tmpProj, "--harness", "Antigravity IDE", "--subagent", "--task", "task-123", "--force"])
@@ -1563,7 +1570,9 @@ suite "Garden frame-problem, altitude-check & prune-changeset Skills & Scrub Sui
       "Break-It Test Recipe",
       "Mandatory Q1 Alignment on `A0`",
       "# PROBLEM FRAME PACKET",
-      "altitude-check"
+      "altitude-check",
+      "Diagrams are optional and never mandatory by default",
+      "<= 8`-node Mermaid diagram"
     ]:
       check fpContent.contains(requiredFp)
 
@@ -1644,6 +1653,15 @@ suite "Garden frame-problem, altitude-check & prune-changeset Skills & Scrub Sui
       check body.contains("CRIT-CONVOLUTED-BLOAT")
       check body.contains("Altitude Framing")
 
+    check readFile(getCurrentDir() / "SKILL.md") == readFile(getCurrentDir() / "skills" / "garden" / "SKILL.md")
+    check readFile(getCurrentDir() / "SKILL.md").contains("Operator Status Update & `Logs:` Format:")
+    check readFile(getCurrentDir() / "SKILL.md").contains("[@agent](conversation://<uuid>)")
+    let orchSkill = readFile(getCurrentDir() / "skills" / "orchestrate-swarm" / "SKILL.md")
+    check orchSkill.contains("## Operator Status Update & `Logs:` Format")
+    check orchSkill.contains("**<Plain-English Step — Status>** · `<task_id>`")
+    check orchSkill.contains("[@agent](conversation://<uuid>)")
+    check orchSkill.contains("[file:line](file:///.../path#L123)")
+    check orchSkill.contains("`Logs:` Footer Line")
     check readFile(getCurrentDir() / "skills" / "dialectical-pump" / "SKILL.md").contains("## 2.6. Altitude Framing & Changeset Minimalism")
     check readFile(getCurrentDir() / "skills" / "dialectical-pump" / "SKILL.md").contains("Sibling Idioms & Diff Pruning")
     check readFile(getCurrentDir() / "README.md").contains("The 8 Core Skills (+ Master Entrypoint)")

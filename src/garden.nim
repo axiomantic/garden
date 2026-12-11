@@ -167,6 +167,7 @@ Options for 'review':
   --tmux                   Prepare tmux worker windows (sets execution_mode=tmux)
   --force-prompts, --cards Force 10-backtick prompt cards mode
   --write, -o [file]       Write Markdown review report template to file
+  --graph                  Include Mermaid Diff Group Graph in Markdown report
   --inline, -i             Print raw 10-backtick prompt cards / briefs directly to stdout
   --sow <title>            Sow ratified review finding as a botanical seed (repeatable)
   --season <name>          Season for sown review seeds (default: spring)
@@ -1165,12 +1166,13 @@ proc generateSubagentBrief*(
     result &= formatTrellisGuidanceSection(effCaps, trellisScope, epicHint) & "\n"
 
   result &= "### 4. Return Envelope\n"
-  result &= "End your response with this structured summary (no blocking `rhizo listen` loop needed; parent uses `send_message` for same-task follow-ups only):\n"
+  result &= "End your response with this structured summary (no blocking `rhizo listen` loop needed; parent uses `send_message` for same-task follow-ups only). Note that `vine submit` / `vine audit` emit persistent Markdown report paths (`gate_report_path`, `audit_report_path`) so Orchestrator status cards link them cleanly under `Logs:`:\n"
   result &= "```text\n"
   result &= "STATUS: <READY_FOR_AUDIT | AUDIT_RATIFIED | AUDIT_REJECTED | COMPLETED | BLOCKED>\n"
   result &= "AGENT: " & w.name & "\n"
   result &= "STRAND: <strand_path_or_none>\n"
   result &= "GATE_TICKET: <hex_or_none>\n"
+  result &= "REPORT_PATH: <gate_or_audit_report_path_or_none>\n"
   result &= "CHANGED_FILES: <comma_separated_list_or_none>\n"
   result &= "VERIFICATION_EVIDENCE: <exact_commands_and_assertions_observed>\n"
   result &= "```\n"
@@ -2645,7 +2647,7 @@ proc printSubcommandHelp*(subcmd: string, args: seq[string] = @[]): bool =
     echo "Usage: garden teardown [--project <name>]"
     return true
   of "review":
-    echo "Usage: garden review [target] [--diff|--audit|--full] [--base <ref>] [--head <ref>] [--uncommitted] [--paths <csv>] [--strategy <auto|multi-lens|sharded>] [-n <count>] [--mode <mode>] [--subagent] [--tmux] [--force-prompts] [--write [file]] [--inline] [--sow <title>] [--season <name>] [--sunlight <level>] [--project <proj>] [--project-dir <dir>] [--harness <h>] [--orchestrator <name>] [--json]"
+    echo "Usage: garden review [target] [--diff|--audit|--full] [--base <ref>] [--head <ref>] [--uncommitted] [--paths <csv>] [--strategy <auto|multi-lens|sharded>] [-n <count>] [--mode <mode>] [--subagent] [--tmux] [--force-prompts] [--write [file]] [--graph] [--inline] [--sow <title>] [--season <name>] [--sunlight <level>] [--project <proj>] [--project-dir <dir>] [--harness <h>] [--orchestrator <name>] [--json]"
     echo ""
     echo "Options:"
     echo "  [target]                 Commit, range (base..head / base...head), or path filter"
@@ -2662,6 +2664,7 @@ proc printSubcommandHelp*(subcmd: string, args: seq[string] = @[]): bool =
     echo "  --tmux                   Prepare tmux worker windows (execution_mode=tmux)"
     echo "  --force-prompts, --cards Force 10-backtick prompt cards mode"
     echo "  --write, -o [file]       Write Markdown review report template to file"
+    echo "  --graph                  Include Mermaid Diff Group Graph in Markdown report"
     echo "  --inline, -i             Print raw 10-backtick prompt cards / briefs directly to stdout"
     echo "  --sow <title>            Sow ratified review finding as a botanical seed (repeatable)"
     echo "  --season <name>          Season for sown seeds (default: spring)"
@@ -3309,6 +3312,7 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
     var explicitBase = ""
     var explicitHead = "HEAD"
     var includeUncommitted = false
+    var includeGraph = false
     var filterPaths: seq[string] = @[]
     var requestedStrategy = "auto"
     var reviewerCount = 3
@@ -3328,8 +3332,8 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
     var jsonOutput = false
     var positionalTarget = ""
 
-    const reviewValidOpts = "--diff, --audit, --full, --base, -b, --head, --uncommitted, --dirty, --paths, --scope, --strategy, --reviewers, -n, --count, --mode, --subagent, --subagents, --tmux, --force-prompts, --cards, --write, -o, --inline, -i, --sow, --season, --sunlight, --project, -p, --project-dir, --harness, --orchestrator, -a, --orchestrator-agent, --json, -j"
-    const reviewUsage = "garden review [target] [--diff|--audit|--full] [--base <ref>] [--head <ref>] [--uncommitted] [--paths <csv>] [--strategy <name>] [-n <count>] [--mode <mode>] [--subagent] [--tmux] [--force-prompts] [--write [file]] [--inline] [--sow <title>] [--season <name>] [--sunlight <level>] [--project <proj>] [--project-dir <dir>] [--harness <h>] [--orchestrator <name>] [--json]"
+    const reviewValidOpts = "--diff, --audit, --full, --base, -b, --head, --uncommitted, --dirty, --paths, --scope, --strategy, --reviewers, -n, --count, --mode, --subagent, --subagents, --tmux, --force-prompts, --cards, --write, -o, --graph, --inline, -i, --sow, --season, --sunlight, --project, -p, --project-dir, --harness, --orchestrator, -a, --orchestrator-agent, --json, -j"
+    const reviewUsage = "garden review [target] [--diff|--audit|--full] [--base <ref>] [--head <ref>] [--uncommitted] [--paths <csv>] [--strategy <name>] [-n <count>] [--mode <mode>] [--subagent] [--tmux] [--force-prompts] [--write [file]] [--graph] [--inline] [--sow <title>] [--season <name>] [--sunlight <level>] [--project <proj>] [--project-dir <dir>] [--harness <h>] [--orchestrator <name>] [--json]"
 
     let wantJsonOnError = ("--json" in params) or ("-j" in params)
     template failReviewFlag(msg: string) =
@@ -3357,6 +3361,8 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         explicitAudit = true
       elif a in ["--uncommitted", "--dirty"]:
         includeUncommitted = true
+      elif a == "--graph":
+        includeGraph = true
       elif a in ["--subagent", "--subagents"]:
         optSubagent = true
       elif a == "--tmux":
@@ -3499,6 +3505,7 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
       explicitHead = explicitHead,
       positionalTarget = positionalTarget,
       includeUncommitted = includeUncommitted,
+      includeGraph = includeGraph,
       filterPaths = filterPaths,
       writePath = writePath,
       inlineOutput = inlineOutput,
