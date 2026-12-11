@@ -88,7 +88,7 @@ Before drafting any question for the user, reject or rewrite any candidate quest
 
 ## 4. Step 2: Full Written Walkthrough (`A0, A–D`) Before Question 1
 
-Print the full walkthrough (`A0`, `A`, `B`, `C`, `D`) directly in chat **BEFORE** calling `ask_question` for Q1. (For large multi-seed audits, also save a full copy as a Markdown session artifact while keeping a complete, self-contained walkthrough in chat.)
+Print the complete, self-contained walkthrough (`A0`, `A`, `B`, `C`, `D`) directly in chat as a **standalone turn with NO `ask_question` tool call** so the operator can read the entire overview without an interrupting modal. End that turn by inviting the operator to proceed (or answer Q1 directly), and invoke `ask_question` only in a **subsequent turn** after the operator has seen the printed overview. (For large multi-seed audits, also save a full copy as a Markdown session artifact while keeping a complete, self-contained walkthrough in chat.)
 
 ### Section `A0`: Premise Validity, Cluster Zoom-Out & Altitude Check (Checkpoint 1)
 - **Premise Validity on `HEAD`**: List Verified Facts vs. Broken / Stale Premises with `file:line` citations and commit references.
@@ -148,7 +148,7 @@ Before asking Question 1, give the user a complete map of every open question:
 
 1. **One Seed / Task at a Time**: Never mix multiple unrelated seeds or initiatives into one alignment pass.
 2. **One Question at a Time**: Call `ask_question` for **one question per turn**. Never bundle Q1 + Q2 into a multi-question batch when Q1 determines whether the work reshapes or cancels.
-3. **Full Written Context First**: Verify that the operator already has the relevant `A0`–`D` context and plain-English tradeoffs visible in chat before invoking `ask_question`.
+3. **Full Written Context First (Standalone Turn Rule)**: NEVER call `ask_question` in the same turn that prints the initial `A0`–`D` walkthrough, and never call `ask_question` before the operator has read the full `A0`–`D` overview in a prior visible turn. Wait for a subsequent turn after presenting `A0`–`D` before calling `ask_question` for Q1.
 4. **Mandatory Q1 Alignment on `A0`**: Question 1 MUST align on Section `A0` (Premise Validity, `altitude-check` Checkpoint 1 Verdict, and Recommended Disposition). Only advance to Q2+ once the operator confirms building or reshaping the target problem.
 5. **Clean Peer / Team Escalation Drafts (When Requested)**:
    If resolving an open question requires checking with another engineer, team, or external service owner, draft a concise plain-English message containing only:
