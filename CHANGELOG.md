@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.39] - 2026-12-11
+
 ### Added
 - **Operator Turn-Yield Status & `Logs:` Format (`skills/orchestrate-swarm/SKILL.md`, `SKILL.md`, `skills/garden/SKILL.md`, `src/guide.nim`, `AGENTS.md`, `src/garden.nim`)**:
   - Added the `Operator Status Update & \`Logs:\` Format` specification across `skills/orchestrate-swarm/SKILL.md`, `SKILL.md` / `skills/garden/SKILL.md`, `CanonicalGuideContent` (`src/guide.nim`), and `AGENTS.md` (clickable `[@agent](conversation://<uuid>)` and `[file:line](file:///...)` links, 1-line bulleted findings/tasks, and a single `Logs:` footer linking observed report/log/transcript files).
@@ -30,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Integrated Phase 0 `frame-problem` and Checkpoints 1–3 `altitude-check` across `skills/garden/SKILL.md` (synced byte-identical to root `SKILL.md`), `skills/dialectical-pump/SKILL.md`, `skills/orchestrate-swarm/SKILL.md`, `skills/plan-implementation/SKILL.md`, `skills/launch-workers/SKILL.md`, `README.md`, and `docs/ceremony_lifecycle.md`.
   - Updated `CanonicalGuideContent` in `src/guide.nim` (re-synced into `AGENTS.md` via `garden guide install`), `generateGerminatePrompt` (`src/germinate.nim`), and `loadSwarmConfig` / `generateWorkerPrompt` / `generateSubagentBrief` (`src/garden.nim`) so Gate A (`CRIT-WRONG-ALTITUDE`), Gate B (`Altitude Framing` Claim Bundle disclosure), and Gate C (`CRIT-NARROW-BANDAID` / `CRIT-CONVOLUTED-BLOAT`) propagate automatically to all workers and auditors.
   - Added unit and scrub-verification coverage in `tests/test_garden.nim` verifying skill structure, downstream skill/guide/prompt integration, and zero leaked external project/tracker tokens.
+- **Release Bump to `0.2.39` (`garden.nimble`, `package.json`, `package-lock.json`, `src/garden.nim`, `tests/test_garden.nim`)**:
+  - Bumped `@axiomantic/garden` release version to `0.2.39`.
 
 ## [0.2.38] - 2026-12-10
 
