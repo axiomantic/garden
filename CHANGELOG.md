@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `--handoff` (with `--project-dir` and `--json` support) to `doStatus` emitting a compact handoff brief with canonical root, orchestrator leader lease (`rhizo leader status`), active strands (`vine list --json`), open seeds (`.garden/seeds`), and discovered `/tmp/vine-<project>/*/` gate/audit report paths.
 
 ### Changed
+- **Cross-Repo Guide Sync (`AGENTS.md`)**: Synced embedded Rhizo (`v2.1`) and Vine (`v1.9`) guide blocks via `rhizo guide install`, `vine guide install`, and `garden guide install`.
 - **Decoupled `ROADMAP.md` Auto-Mutation (`src/garden.nim`, `src/review.nim`, `skills/garden/SKILL.md`, `SKILL.md`)**:
   - Removed automatic `ROADMAP.md` disk rewrites from `doPlant` (`garden plant`) and `sowReviewFindings` (`garden review --sow`); `garden roadmap --write` / `--sync` remains the explicit generator.
 - **Layer-Scoped `AGENTS.md` Guide & Ceremony Tiers (`src/guide.nim`, `AGENTS.md`, `skills/garden/SKILL.md`, `SKILL.md`)**:
