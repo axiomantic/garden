@@ -9,6 +9,7 @@
 !.copier-answers.yml
 !.github/
 !.momus.yaml
+!.gitleaksignore
 
 # OS & Editor
 Thumbs.db
