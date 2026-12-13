@@ -851,6 +851,10 @@ export function readJournalEntries(options = {}) {
       seedFile = resolveExistingFile(path.join(projectDir, ".garden", "seeds", `${seedId}.toml`));
     }
 
+    const traceUrl = details && typeof details.trace_url === "string"
+      ? validateLocalhostTraceUrl(details.trace_url)
+      : "";
+
     return {
       ts: String(obj.ts || ""),
       epoch,
@@ -872,6 +876,7 @@ export function readJournalEntries(options = {}) {
       reportUri: reportFile?.uri || "",
       seedFilePath: seedFile?.path || "",
       seedFileUri: seedFile?.uri || "",
+      traceUrl,
     };
   });
 }
@@ -895,6 +900,27 @@ function discoverProjectDocs(projectDir) {
     }
   }
   return docs;
+}
+
+export function validateLocalhostTraceUrl(raw) {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return "";
+  }
+  if (parsed.protocol !== "http:") return "";
+  if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") return "";
+  if (parsed.username !== "" || parsed.password !== "") return "";
+  if (parsed.port !== "") {
+    if (!/^\d+$/.test(parsed.port)) return "";
+    const portNum = Number(parsed.port);
+    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return "";
+  }
+  return parsed.href;
 }
 
 function isSafeConversationId(value) {

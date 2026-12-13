@@ -52,6 +52,9 @@ proc detectJournalContext*(): JournalContext =
     result.harness = "ChatGPT Desktop / Codex"
   elif getEnv("PI_SESSION_ID", "").len > 0:
     result.harness = "Pi"
+  elif getEnv("EEK_SESSION_ID", "").strip().len > 0 or
+       getEnv("RHIZO_SESSION_ID", "").strip().toLowerAscii().startsWith("eek:"):
+    result.harness = "EEK"
   else:
     result.harness = ""
 

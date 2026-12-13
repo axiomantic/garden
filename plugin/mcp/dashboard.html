@@ -685,7 +685,7 @@
           { key: "agent", label: "Agent", defaultVisible: true, sortValue: (j) => j.agent || "" },
           { key: "auditor", label: "Auditor", defaultVisible: true, sortValue: (j) => j.auditor || "" },
           { key: "summary", label: "Summary", defaultVisible: true, sortValue: (j) => j.summary || "" },
-          { key: "links", label: "Links", defaultVisible: true, sortValue: (j) => j.transcriptUri || j.reportUri || j.seedFileUri || "" },
+          { key: "links", label: "Links", defaultVisible: true, sortValue: (j) => j.transcriptUri || j.reportUri || j.seedFileUri || j.traceUrl || "" },
         ],
         queues: [
           { key: "queue", label: "Queue", defaultVisible: true, sortValue: (q) => q.queue || "" },
@@ -891,17 +891,46 @@
         return "status-text status-info";
       }
 
+      function validateLocalhostTraceUrl(raw) {
+        if (typeof raw !== "string") return "";
+        const trimmed = raw.trim();
+        if (!trimmed) return "";
+        let parsed;
+        try {
+          parsed = new URL(trimmed);
+        } catch {
+          return "";
+        }
+        if (parsed.protocol !== "http:") return "";
+        if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") return "";
+        if (parsed.username !== "" || parsed.password !== "") return "";
+        if (parsed.port !== "") {
+          if (!/^\d+$/.test(parsed.port)) return "";
+          const portNum = Number(parsed.port);
+          if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return "";
+        }
+        return parsed.href;
+      }
+
       async function openExternalLink(url) {
-        if (!url) return;
+        if (!url || typeof url !== "string") return;
+        let parsed;
+        try {
+          parsed = new URL(url.trim());
+        } catch {
+          return;
+        }
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return;
+        const safeUrl = parsed.href;
         if (state.hostCapabilities && state.hostCapabilities.openLinks) {
           try {
-            await sendRequest("ui/open-link", { url });
+            await sendRequest("ui/open-link", { url: safeUrl });
             return;
           } catch {
             // Fall through to anchor/window fallback.
           }
         }
-        window.open(url, "_blank", "noopener,noreferrer");
+        window.open(safeUrl, "_blank", "noopener,noreferrer");
       }
 
       async function openFileInAuxPane(uri, fallbackPath, fallbackTitle) {
@@ -1767,6 +1796,14 @@
                   openFileInAuxPane(row.seedFileUri, row.seedFilePath, `${row.seed_id || "seed"}.toml`)
                 );
                 rowBtns.appendChild(seedBtn);
+              }
+              const safeTraceUrl = validateLocalhostTraceUrl(row.traceUrl || (row.details && row.details.trace_url));
+              if (safeTraceUrl) {
+                const traceBtn = createTextEl("button", "mini-btn", "Trace");
+                traceBtn.type = "button";
+                traceBtn.title = safeTraceUrl;
+                traceBtn.addEventListener("click", () => openExternalLink(safeTraceUrl));
+                rowBtns.appendChild(traceBtn);
               }
               if (!rowBtns.firstChild) {
                 td.appendChild(createTextEl("span", "muted", "-"));

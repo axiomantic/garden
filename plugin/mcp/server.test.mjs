@@ -27,6 +27,7 @@ import {
   isAllowedReportPath,
   isTempWorkspacePath,
   readJournalEntries,
+  validateLocalhostTraceUrl,
 } from "./server.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -980,7 +981,10 @@ test("readJournalEntries parses JSONL newest-first, tolerates malformed lines, e
       auditor: "garden-aud",
       transcript_path: directTranscript,
       summary: "Gate passed",
-      details: { gate_report_path: gateReport },
+      details: {
+        gate_report_path: gateReport,
+        trace_url: "http://127.0.0.1:8080/session/abc",
+      },
     }),
     JSON.stringify({
       ts: "2026-12-11T02:00:00Z",
@@ -992,7 +996,10 @@ test("readJournalEntries parses JSONL newest-first, tolerates malformed lines, e
       agent: "garden-b",
       auditor: "garden-aud",
       summary: "Approved same-second tie-break",
-      details: { audit_report_path: "/nonexistent/missing-audit.md" },
+      details: {
+        audit_report_path: "/nonexistent/missing-audit.md",
+        trace_url: "javascript:alert(1)",
+      },
     }),
   ];
   fs.writeFileSync(journalPath, `${rows.join("\n")}\n`, "utf8");
@@ -1007,10 +1014,47 @@ test("readJournalEntries parses JSONL newest-first, tolerates malformed lines, e
 
     const [auditEntry, gateEntry, plantEntry] = entries;
     assert.equal(auditEntry.reportUri, "");
+    assert.equal(auditEntry.traceUrl, "");
     assert.equal(gateEntry.transcriptUri, pathToFileURL(fs.realpathSync(directTranscript)).href);
     assert.equal(gateEntry.reportUri, pathToFileURL(fs.realpathSync(gateReport)).href);
+    assert.equal(gateEntry.traceUrl, "http://127.0.0.1:8080/session/abc");
     assert.equal(plantEntry.transcriptUri, pathToFileURL(fs.realpathSync(brainTranscript)).href);
     assert.equal(plantEntry.seedFileUri, pathToFileURL(fs.realpathSync(seedFile)).href);
+    assert.equal(plantEntry.traceUrl, "");
+
+    // Strict localhost-only trace_url allowlist positive & negative controls
+    assert.equal(
+      validateLocalhostTraceUrl("http://127.0.0.1:8080/session/abc"),
+      "http://127.0.0.1:8080/session/abc"
+    );
+    assert.equal(
+      validateLocalhostTraceUrl("http://localhost:3000/trace"),
+      "http://localhost:3000/trace"
+    );
+    assert.equal(
+      validateLocalhostTraceUrl("http://127.0.0.1/trace"),
+      "http://127.0.0.1/trace"
+    );
+    for (const badTraceUrl of [
+      "",
+      "not-a-url",
+      "javascript:alert(1)",
+      "https://evil.com/trace",
+      "https://127.0.0.1:8080/trace",
+      "http://127.0.0.1.evil.com/x",
+      "http://0.0.0.0:8080/x",
+      "http://user:pass@127.0.0.1:8080/x",
+      "file:///etc/passwd",
+      "data:text/html,<script>alert(1)</script>",
+      "http://127.0.0.1:0/trace",
+    ]) {
+      assert.equal(validateLocalhostTraceUrl(badTraceUrl), "", `Expected rejection for '${badTraceUrl}'`);
+    }
+
+    const dashboardHtml = fs.readFileSync(path.join(HERE, "dashboard.html"), "utf8");
+    assert.ok(dashboardHtml.includes("function validateLocalhostTraceUrl"));
+    assert.ok(dashboardHtml.includes('createTextEl("button", "mini-btn", "Trace")'));
+    assert.ok(dashboardHtml.includes('parsed.protocol !== "http:" && parsed.protocol !== "https:"'));
 
     const capped = readJournalEntries({ journalPath, projectDir: projDir, homeDir, limit: 2 });
     assert.equal(capped.length, 2);

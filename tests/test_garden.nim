@@ -2137,6 +2137,34 @@ suite "Garden Doctor, Release, Decoupled Roadmap & Handoff Suite":
     let (_, unkCode) = runGardenInProcess(@["journal", "--unknown-flag"])
     check unkCode == 2
 
+    # 3. detectJournalContext EEK harness detection (EEK_SESSION_ID, RHIZO_SESSION_ID=eek:..., negative control)
+    let harnessVars = [
+      "ANTIGRAVITY_APP_DIR", "CLAUDE_CODE", "OPENCODE_DESKTOP", "OPENCODE_SESSION_ID",
+      "CODEX_CLI", "CODEX_SESSION_ID", "PI_SESSION_ID", "EEK_SESSION_ID", "RHIZO_SESSION_ID"
+    ]
+    var savedHarnessEnv: seq[tuple[key: string, had: bool, val: string]] = @[]
+    for k in harnessVars:
+      savedHarnessEnv.add((k, existsEnv(k), getEnv(k, "")))
+      delEnv(k)
+    defer:
+      for item in savedHarnessEnv:
+        if item.had: putEnv(item.key, item.val)
+        else: delEnv(item.key)
+
+    putEnv("EEK_SESSION_ID", "eek-sess-42")
+    check detectJournalContext().harness == "EEK"
+    delEnv("EEK_SESSION_ID")
+
+    putEnv("RHIZO_SESSION_ID", "eek:session-99")
+    check detectJournalContext().harness == "EEK"
+
+    putEnv("RHIZO_SESSION_ID", "other:session-99")
+    check detectJournalContext().harness == ""
+
+    putEnv("PI_SESSION_ID", "pi-1")
+    putEnv("EEK_SESSION_ID", "eek-sess-42")
+    check detectJournalContext().harness == "Pi"
+
 
 
 

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **EEK Harness Detection & Localhost-Allowlisted Trace Links (`src/journal.nim`, `plugin/mcp/server.mjs`, `plugin/mcp/dashboard.html`)**:
+  - Updated `detectJournalContext` in `src/journal.nim` to recognize `EEK_SESSION_ID` and `RHIZO_SESSION_ID` prefixed with `eek:` as harness `"EEK"`.
+  - Added strict `validateLocalhostTraceUrl` allowlist (`http://127.0.0.1[:port]` and `http://localhost[:port]` only, rejecting credentials and non-localhost/non-HTTP schemes) in `plugin/mcp/server.mjs` and `plugin/mcp/dashboard.html`, surfacing validated `details.trace_url` values as `traceUrl` and rendering a `Trace` link button in the Garden Dashboard Journal tab while guarding `openExternalLink` to `http:`/`https:`.
+
 ### Changed
 - **Logo Alignment & GitHub Plugin Install Docs (`plugin/assets/logo.svg`, `README.md`, `plugin/README.md`)**: Adjusted the `plugin/assets/logo.svg` stem (`M64 41V88`, `stroke-linecap="butt"`) to end flush at `y=88`, placed the logo above `# Garden` in `README.md`, and added `agy plugin install https://github.com/axiomantic/garden/tree/main/plugin` instructions to `README.md` and `plugin/README.md`.
 
