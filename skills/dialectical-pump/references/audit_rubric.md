@@ -36,13 +36,15 @@ The Thesis in a code review is neither a raw dump of files nor vague conversatio
 
 ## 2.6. Altitude Framing & Changeset Minimalism (Gate B / Checkpoints 1 & 3)
 - Target Seam & Lifecycle Invariant: Shared owner / invariant chosen (referencing any locked `frame-problem` Problem Frame Packet)
+- Module Cohesion: Existing single-lifecycle module extended, or cohesive sibling module created with thin call-site wiring (avoiding `CRIT-MONOLITH-ACCRETION` and generic grab-bag modules)
 - Sibling Callers Checked (Anti-Bandaid): Alternate callers or inputs verified against `CRIT-NARROW-BANDAID`
-- Restraint Justification (Anti-Bloat): Why no speculative wrappers, registries, or ungrounded abstractions were added (`CRIT-CONVOLUTED-BLOAT`)
+- Restraint Justification (Anti-Bloat): Why no speculative wrappers, registries, grab-bag modules, or ungrounded abstractions were added (`CRIT-CONVOLUTED-BLOAT`)
 - Sibling Idioms & Diff Pruning (`prune-changeset`):
   - Base Siblings Inspected: 1–2 existing sibling files on `main` / `epic/<slug>` checked for idiomatic parity (`CRIT-INVENTED-PATTERN`)
   - Hunks & Side-Effects Pruned (Audit-Resolution Guard honored): Unnecessary hunks, extra pre-locks, hot-path log spam, and unneeded intermediate state trimmed while keeping all prior audit/contract/Problem Frame guards intact (`CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`)
   - Test Folding & Rigor: New tests folded into existing `tests/test_*.*` suite (`--own` safe; 1 representative happy + boundary/no-op + negative controls per branch; zero per-task test files; `CRIT-TEST-BLOAT`)
   - Hygiene & Explicit Staging: Internal ceremony/rubric/ticket tags stripped from code/tests; `git merge-tree --write-tree` clean against active sibling strands; files staged explicitly via `git add <file>` (never `git add -A`; `CRIT-HYGIENE-DRIFT`)
+- Modularization Opportunities Spotted (Optional): Out-of-scope multi-lifecycle monoliths or V1/V2 coexistence noted for `garden plant` (or `None`)
 
 ## 3. Test Evidence & Assertion Rigor
 - Test Suite Executed: Exact command and execution time
@@ -119,9 +121,10 @@ Anti-Heuristic, Altitude Framing & Changeset Minimalism Quality Gate (Pillar 6 O
    - **Word / Substring / Prefix Matching as Control-Flow Decision Logic**: Using `contains`, `startsWith`, regex keyword bags, or static keyword lists to classify intent, infer state, or route execution where structural AST/type/schema/state-machine/model evaluation belongs.
    - **Hardcoded Canned Templates or Domain/Benchmark Spoofing**: Emitting static canned templates or domain-specific bypass branches instead of genuine data-driven synthesis.
    - **Static Word-Blacklist Pseudo-Gates**: Hardcoded keyword blacklists masquerading as semantic quality verification.
-2. **Altitude Framing Check ([`altitude-check`](../../altitude-check/SKILL.md) Checkpoint 3)**: Actively inspect both code-level and design-level diffs against `CRIT-WRONG-ALTITUDE`, verifying Gate B `Altitude Framing` disclosure and any Phase 0 [`frame-problem`](../../frame-problem/SKILL.md) Break-It Test Recipe:
+2. **Altitude Framing & Module Cohesion Check ([`altitude-check`](../../altitude-check/SKILL.md) Checkpoint 3)**: Actively inspect both code-level and design-level diffs against `CRIT-WRONG-ALTITUDE`, verifying Gate B `Altitude Framing` and `Module Cohesion` disclosures and any Phase 0 [`frame-problem`](../../frame-problem/SKILL.md) Break-It Test Recipe:
    - **`CRIT-NARROW-BANDAID`**: Reject tunnel-vision symptom patches at one call-site/flag when sibling callers or a shared lifecycle invariant remain broken.
-   - **`CRIT-CONVOLUTED-BLOAT`**: Reject speculative premature abstractions, registries, or wrappers serving hypothetical future callers rather than verified present callers.
+   - **`CRIT-MONOLITH-ACCRETION`**: Reject appending a new lifecycle, external integration, or independent subsystem onto an existing multi-concern file when a clean sibling module boundary exists.
+   - **`CRIT-CONVOLUTED-BLOAT`**: Reject speculative premature abstractions, registries, 1-caller pass-through wrappers, empty adapters, or generic grab-bag modules (`utils`, `helpers`, `common`, `misc`) without an existing repo convention. Extracting a cohesive sibling submodule from a multi-lifecycle file is REQUIRED and must never be rejected as `CRIT-CONVOLUTED-BLOAT`.
 3. **Changeset Minimalism Check ([`prune-changeset`](../../prune-changeset/SKILL.md) Checkpoint 2 — With Audit-Resolution Guard)**: Compare the diff against 1–2 existing sibling files on base (`main` / `epic/<slug>`) and verify Gate B `Sibling Idioms & Diff Pruning`, strictly honoring the **Audit-Resolution Guard** (inspect prior Key 3 `vine audit` rejections, `--seal` paths, locked `frame-problem` packets, and PR review comments via `gh api` FIRST so guards/negative controls resolving prior defects are never rejected as bloat):
    - **`CRIT-INVENTED-PATTERN`**: Reject foreign abstractions absent from base siblings and `understanding.md` idioms (dynamic eval/compilation, reflection walkers, global monkey-patching, dump fixtures, single-use wrapper or factory classes).
    - **`CRIT-UNNECESSARY-HUNK`**: Reject production hunks failing the 4-step necessity check or causing collateral edits to unrelated existing tests outside `--own`.
@@ -203,7 +206,7 @@ Passing vague praise or empty justifications without empirical diff citations is
    - Auditors MUST NEVER edit `ROADMAP.md` or update roadmap statuses on behalf of workers.
    - Auditors MUST NEVER resolve `CHANGELOG.md` or code merge conflicts on behalf of workers.
    - If a strand has merge conflicts or a missing/conflicted changelog entry, the Auditor rejects the deliverable with a defect code (`REJECT: MERGE_CONFLICT` or `REJECT: CHANGELOG_VIOLATION`); the worker must resolve it cleanly inside the strand.
-4. **Defect Issuance**: If defects are discovered, the Auditor runs `vine audit reject <task_id> --auditor <auditor_name> --ticket <hex> --reason "<defects>" --listen` and records findings in `audit_report.md` with defect codes (`CRIT-XX`, `CRIT-INVENTED-PATTERN`, `CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`, `CRIT-TEST-BLOAT`, `CRIT-HYGIENE-DRIFT`, `HIGH-XX`, `FIDELITY-XX`, `MIRAGE-XX`), exact file lines, and failure proof.
+4. **Defect Issuance**: If defects are discovered, the Auditor runs `vine audit reject <task_id> --auditor <auditor_name> --ticket <hex> --reason "<defects>" --listen` and records findings in `audit_report.md` with defect codes (`CRIT-XX`, `CRIT-MONOLITH-ACCRETION`, `CRIT-INVENTED-PATTERN`, `CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`, `CRIT-TEST-BLOAT`, `CRIT-HYGIENE-DRIFT`, `HIGH-XX`, `FIDELITY-XX`, `MIRAGE-XX`), exact file lines, and failure proof.
 5. **In-Strand Remediation**: The worker fixes findings strictly inside the isolated Vine strand.
 6. **The Delta Re-Pump**: When resubmitting with `vine submit` (which generates a refreshed delivery ticket), the auditor audits the **exact delta** (`git diff <audit_commit>...HEAD`) to ensure fixes do not introduce secondary defects, while re-running the full project test suite (`vine gate`) to guarantee no regressions.
 7. **Exit Condition**: The pump loops until **ZERO open defects of severity CRIT, HIGH, or MED remain**, and all low/nit items are resolved or empirically justified.

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Structural Modularization & Cohesion Gates (`skills/**`, `plugin/skills/**`, `src/review.nim`, `src/garden.nim`, `src/germinate.nim`)**:
+  - Added the 5 Structural Modularization Criteria, Placement Decision Rule, 3-Tier Evolving-Code Rule, Anti-Grab-Bag Rule, and symmetric `CRIT-MONOLITH-ACCRETION` defect code (paired with `CRIT-NARROW-BANDAID` and `CRIT-CONVOLUTED-BLOAT`, including the explicit non-contradiction boundary for cohesive sibling extraction) across `altitude-check`, `frame-problem`, `prune-changeset`, `dialectical-pump`, `plan-implementation`, `orchestrate-swarm`, `launch-workers`, `garden` (`SKILL.md`), and bundled `plugin/skills/` copies.
+  - Added `Module Cohesion` and optional `Modularization Opportunities Spotted` disclosures to Claim Bundle Section 2.6 and worker/auditor prompt templates in `src/garden.nim` and `src/germinate.nim`.
+  - Extended `src/review.nim` Wave 1 prompts (`reviewer-systems`, `reviewer-api-purge`, and `--audit` module shards) to flag multi-lifecycle monoliths, V1/V2 coexistence, and generic grab-bag modules (`utils`/`helpers`/`common`/`misc`) as sowable `garden plant` seeds, and updated Wave 2 triage checks with `CRIT-MONOLITH-ACCRETION` and the non-contradiction boundary.
+
 ## [0.2.41] - 2026-12-13
 
 ### Added
@@ -50,7 +56,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Triad Diagnostics (`garden doctor`, `src/doctor.nim`, `src/garden.nim`)**:
   - Added read-only health diagnostics across Redis connectivity (`rhizo ping`), installed binary versions (`garden`, `rhizo`, `vine`, `rift`), `AGENTS.md` guide blocks and version parity, active/orphaned Vine strands (`vine list --json`), and active/stale Rhizo handles (`rhizo who --all --json`), plus safe `--fix` repairs (guide re-installs and `rhizo sweep`) and `--json` output.
 - **Cross-File Release Parity & Version Bump (`garden release`, `src/release.nim`, `src/garden.nim`)**:
-  - Added `garden release <version> [--check] [--allow-dirty] [--dir <path>] [--json]` normalizing `X.Y.Z` / `vX.Y.Z`, enforcing clean git working tree checks, dynamically discovering `*.nimble`, `package.json`, `package-lock.json`, `src/*.nim` package version constants (excluding `GuideVersion`), and `CHANGELOG.md`, and atomically bumping versions while promoting `## [Unreleased]` to `## [<version>] - YYYY-MM-DD` (UTC).
+  - Added `garden release <version> [--check] [--allow-dirty] [--dir <path>] [--json]` normalizing `X.Y.Z` / `vX.Y.Z`, enforcing clean git working tree checks, dynamically discovering `*.nimble`, `package.json`, `package-lock.json`, `src/*.nim` package version constants (excluding `GuideVersion`), and `CHANGELOG.md`, and atomically bumping versions while promoting `## [Unreleased]
+
+### Added
+- **Structural Modularization & Cohesion Gates (`skills/**`, `plugin/skills/**`, `src/review.nim`, `src/garden.nim`, `src/germinate.nim`)**:
+  - Added the 5 Structural Modularization Criteria, Placement Decision Rule, 3-Tier Evolving-Code Rule, Anti-Grab-Bag Rule, and symmetric `CRIT-MONOLITH-ACCRETION` defect code (paired with `CRIT-NARROW-BANDAID` and `CRIT-CONVOLUTED-BLOAT`, including the explicit non-contradiction boundary for cohesive sibling extraction) across `altitude-check`, `frame-problem`, `prune-changeset`, `dialectical-pump`, `plan-implementation`, `orchestrate-swarm`, `launch-workers`, `garden` (`SKILL.md`), and bundled `plugin/skills/` copies.
+  - Added `Module Cohesion` and optional `Modularization Opportunities Spotted` disclosures to Claim Bundle Section 2.6 and worker/auditor prompt templates in `src/garden.nim` and `src/germinate.nim`.
+  - Extended `src/review.nim` Wave 1 prompts (`reviewer-systems`, `reviewer-api-purge`, and `--audit` module shards) to flag multi-lifecycle monoliths, V1/V2 coexistence, and generic grab-bag modules (`utils`/`helpers`/`common`/`misc`) as sowable `garden plant` seeds, and updated Wave 2 triage checks with `CRIT-MONOLITH-ACCRETION` and the non-contradiction boundary.` to `## [<version>] - YYYY-MM-DD` (UTC).
 - **Session Handoff Brief (`garden status --handoff`, `src/garden.nim`)**:
   - Added `--handoff` (with `--project-dir` and `--json` support) to `doStatus` emitting a compact handoff brief with canonical root, orchestrator leader lease (`rhizo leader status`), active strands (`vine list --json`), open seeds (`.garden/seeds`), and discovered `/tmp/vine-<project>/*/` gate/audit report paths.
 

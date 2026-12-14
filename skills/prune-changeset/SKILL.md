@@ -14,9 +14,10 @@ description: "Post-seam changeset minimalism, sibling idiom conformity, hunk nec
 
 `altitude-check` and `prune-changeset` enforce two orthogonal dimensions of engineering quality:
 
-1. **[`altitude-check`](../altitude-check/SKILL.md) selects the architectural seam**:
+1. **[`altitude-check`](../altitude-check/SKILL.md) selects the architectural seam and module boundary**:
    - Rejects **too narrow** symptom patches that leave sibling callers or shared state owners broken (`CRIT-NARROW-BANDAID`).
-   - Rejects **too high** speculative frameworks, plugin registries, or layers built for hypothetical callers (`CRIT-CONVOLUTED-BLOAT`).
+   - Rejects **monolith accretion** that appends a new lifecycle, external integration, or independent subsystem onto an existing multi-concern file when a clean sibling module boundary exists (`CRIT-MONOLITH-ACCRETION`).
+   - Rejects **too high** speculative frameworks, plugin registries, 1-caller pass-through wrappers, or generic grab-bag modules (`utils`, `helpers`, `common`, `misc`) built without a clear state or dependency boundary (`CRIT-CONVOLUTED-BLOAT`).
 2. **`prune-changeset` minimizes the diff footprint inside that chosen seam**:
    - Enforces **sibling idiom conformity** against existing files on base (`main` or `epic/<slug>`) so implementations never introduce foreign patterns (`CRIT-INVENTED-PATTERN`).
    - Eliminates **unnecessary hunks**, dead exports, and collateral test churn while preserving fixes required by prior audits or sealed contracts (`CRIT-UNNECESSARY-HUNK`).
@@ -40,6 +41,8 @@ Execute all five lenses with empirical tool evidence (`read_file`, `git diff`, `
   - Global prototype or module monkey-patching when siblings pass dependencies explicitly as parameters or hooks.
   - Heavy dump fixtures or self-hash manifest locks when siblings construct inputs with inline test helpers.
   - Single-use factory, adapter, or wrapper classes that merely re-indent callers or rename parameters without enforcing a real lifecycle boundary.
+  - Generic grab-bag modules (`utils`, `helpers`, `common`, `misc`) with no clear state or dependency boundary, unless the repository already uses that exact sibling convention (name new modules after the concrete domain or lifecycle they own).
+- **Non-Contradiction Boundary with `CRIT-MONOLITH-ACCRETION`**: Extracting a cohesive sibling submodule from a multi-lifecycle file (leaving thin call-site wiring in the existing file) is REQUIRED under [`altitude-check`](../altitude-check/SKILL.md) and must never be misflagged as `CRIT-INVENTED-PATTERN` or `CRIT-CONVOLUTED-BLOAT`.
 
 ### Lens 2: The 4-Step Hunk Necessity Check & Audit-Resolution Guard (`CRIT-UNNECESSARY-HUNK`)
 Run these four steps in exact order on every production file and diff hunk:
@@ -96,13 +99,15 @@ Every `@implementer` Deliverable Claim Bundle combines [`altitude-check`](../alt
 ```markdown
 ## 2.6. Altitude Framing & Changeset Minimalism (Gate B / Checkpoints 1 & 3)
 - Target Seam & Lifecycle Invariant: <Shared owner / seam chosen, referencing locked Problem Frame Packet>
+- Module Cohesion: <Existing single-lifecycle module extended, or cohesive sibling module created with thin call-site wiring; zero monolith accretion (`CRIT-MONOLITH-ACCRETION`) and zero grab-bag modules>
 - Sibling Callers Checked (Anti-Bandaid): <Sibling paths / alternate inputs verified or covered by the same invariant>
-- Restraint Justification (Anti-Bloat): <Why no speculative wrappers, registries, or ungrounded abstractions were added>
+- Restraint Justification (Anti-Bloat): <Why no speculative wrappers, registries, grab-bag modules, or ungrounded abstractions were added>
 - Sibling Idioms & Diff Pruning (prune-changeset):
   - Base Siblings Inspected: <1–2 base files checked for idiomatic parity>
   - Hunks & Side-Effects Pruned (Audit-Resolution Guard honored): <Unnecessary hunks/locks/logs reverted, or 'None needed'; confirm prior audit/contract guards preserved>
   - Test Folding & Rigor: <Existing test suite extended + 1 happy/boundary/negative control per branch; zero per-task test files>
   - Hygiene & Explicit Staging: <Zero ceremony/ticket tags in code/tests; sibling `git merge-tree` status; explicit `git add <paths>` confirmed>
+- Modularization Opportunities Spotted (Optional): <Out-of-scope multi-lifecycle monoliths or V1/V2 coexistence noted for `garden plant`, or 'None'>
 ```
 
 ### Gate C: Key 3 Rejection Criteria (`prune-changeset` Defect Codes)
@@ -136,7 +141,7 @@ When invoked standalone (e.g. `prune changeset`, `review for simplicity`) or sum
 
 ## 5. Related Skills
 
-- [`altitude-check`](../altitude-check/SKILL.md): Upstream orthogonal gate choosing the right systemic seam (`CRIT-NARROW-BANDAID` vs. `CRIT-CONVOLUTED-BLOAT`).
+- [`altitude-check`](../altitude-check/SKILL.md): Upstream orthogonal gate choosing the right systemic seam and cohesive module boundary (`CRIT-NARROW-BANDAID`, `CRIT-MONOLITH-ACCRETION`, and `CRIT-CONVOLUTED-BLOAT`).
 - [`dialectical-pump`](../dialectical-pump/SKILL.md): Integrates Stage 4.1 (`Gate B` pre-submit self-prune + `## 2.6`) and Stage 4.2 (`Gate C` Key 3 audit + Audit-Resolution Guard).
 - [`orchestrate-swarm`](../orchestrate-swarm/SKILL.md): Enforces `prune-changeset` across Gate B Claim Bundles, Gate C Key 3 audits, explicit staging, and `garden review` `Gate 4`.
 - [`plan-implementation`](../plan-implementation/SKILL.md): Assigns test-suite folding targets and disjoint `--own` globs to prevent sibling strand collisions.

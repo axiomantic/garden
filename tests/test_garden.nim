@@ -876,7 +876,10 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     check prompt.contains("Audit-Resolution Guard")
     check prompt.contains("git add <path>")
     check prompt.contains("Altitude Framing")
+    check prompt.contains("Module Cohesion")
+    check prompt.contains("Modularization Opportunities Spotted")
     check prompt.contains("CRIT-NARROW-BANDAID")
+    check prompt.contains("CRIT-MONOLITH-ACCRETION")
     check prompt.contains("CRIT-CONVOLUTED-BLOAT")
     check prompt.contains("frame-problem")
     check prompt.contains("YOU ARE NOT THE AUDITOR")
@@ -1425,6 +1428,7 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
     check archGerm.contains("Gate A Altitude Check")
     check archGerm.contains("CRIT-WRONG-ALTITUDE")
     check archGerm.contains("CRIT-NARROW-BANDAID")
+    check archGerm.contains("CRIT-MONOLITH-ACCRETION")
     check archGerm.contains("CRIT-CONVOLUTED-BLOAT")
     let implGerm = generateGerminatePrompt(s, "garden-impl", "Implementation Lead", "implementer", "garden")
     check implGerm.contains("Germination Mandate (Gate B)")
@@ -1434,7 +1438,10 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
     check implGerm.contains("Audit-Resolution Guard")
     check implGerm.contains("git add <path>")
     check implGerm.contains("Altitude Framing")
+    check implGerm.contains("Module Cohesion")
+    check implGerm.contains("Modularization Opportunities Spotted")
     check implGerm.contains("CRIT-NARROW-BANDAID")
+    check implGerm.contains("CRIT-MONOLITH-ACCRETION")
     check implGerm.contains("CRIT-CONVOLUTED-BLOAT")
     let auditGerm = generateGerminatePrompt(s, "garden-audit", "Adversarial Auditor", "auditor", "garden")
     check auditGerm.contains("Six Pillars")
@@ -1451,8 +1458,10 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
     check auditGerm.contains("Audit-Resolution Guard")
     check auditGerm.contains("CRIT-WRONG-ALTITUDE")
     check auditGerm.contains("CRIT-NARROW-BANDAID")
+    check auditGerm.contains("CRIT-MONOLITH-ACCRETION")
     check auditGerm.contains("CRIT-CONVOLUTED-BLOAT")
     check auditGerm.contains("Altitude Framing")
+    check auditGerm.contains("Module Cohesion")
 
     # Negative control: --force-prompts overrides --subagent back to prompts even on Antigravity IDE
     let (fpOut, fpCode) = runGardenInProcess(@["prompts", "--project", tmpProj, "--harness", "Antigravity IDE", "--subagent", "--force-prompts", "--json"])
@@ -1572,7 +1581,14 @@ suite "Garden frame-problem, altitude-check & prune-changeset Skills & Scrub Sui
     for requiredAc in [
       "CRIT-WRONG-ALTITUDE",
       "CRIT-NARROW-BANDAID",
+      "CRIT-MONOLITH-ACCRETION",
       "CRIT-CONVOLUTED-BLOAT",
+      "5 Structural Modularization Criteria",
+      "Placement Decision Rule",
+      "3-Tier Evolving-Code Rule",
+      "Anti-Grab-Bag Rule",
+      "Module Cohesion",
+      "Modularization Opportunities Spotted",
       "Zoom Out",
       "Zoom In",
       "Balanced Equilibrium",
@@ -1642,8 +1658,18 @@ suite "Garden frame-problem, altitude-check & prune-changeset Skills & Scrub Sui
       check body.contains("frame-problem")
       check body.contains("altitude-check")
       check body.contains("CRIT-NARROW-BANDAID")
+      check body.contains("CRIT-MONOLITH-ACCRETION")
       check body.contains("CRIT-CONVOLUTED-BLOAT")
       check body.contains("Altitude Framing")
+      check body.contains("Module Cohesion")
+
+    for syncedSkill in [
+      "altitude-check", "frame-problem", "prune-changeset",
+      "dialectical-pump", "plan-implementation", "orchestrate-swarm",
+      "launch-workers", "garden"
+    ]:
+      check readFile(getCurrentDir() / "skills" / syncedSkill / "SKILL.md") ==
+            readFile(getCurrentDir() / "plugin" / "skills" / syncedSkill / "SKILL.md")
 
     check readFile(getCurrentDir() / "SKILL.md") == readFile(getCurrentDir() / "skills" / "garden" / "SKILL.md")
     check readFile(getCurrentDir() / "SKILL.md").contains("Operator Status Update & `Logs:` Format:")
@@ -1709,6 +1735,10 @@ suite "Garden frame-problem, altitude-check & prune-changeset Skills & Scrub Sui
       if r.roleSlug == "reviewer-systems":
         checkedSystems = true
         check r.prompt.contains("prune-changeset")
+        check r.prompt.contains("CRIT-MONOLITH-ACCRETION")
+        check r.prompt.contains("multi-lifecycle monoliths")
+        check r.prompt.contains("V1/V2 coexistence")
+        check r.prompt.contains("generic grab-bag modules")
         check r.prompt.contains("CRIT-INVENTED-PATTERN")
         check r.prompt.contains("CRIT-UNNECESSARY-HUNK")
         check r.prompt.contains("CRIT-SIDE-EFFECT-BLOAT")
@@ -1722,6 +1752,9 @@ suite "Garden frame-problem, altitude-check & prune-changeset Skills & Scrub Sui
       elif r.roleSlug == "reviewer-api-purge":
         checkedApiPurge = true
         check r.prompt.contains("prune-changeset")
+        check r.prompt.contains("multi-lifecycle monoliths")
+        check r.prompt.contains("V1/V2 coexistence")
+        check r.prompt.contains("generic grab-bag modules")
         check r.prompt.contains("CRIT-UNNECESSARY-HUNK")
         check r.prompt.contains("CRIT-INVENTED-PATTERN")
         check r.prompt.contains("CRIT-HYGIENE-DRIFT")
@@ -1730,7 +1763,7 @@ suite "Garden frame-problem, altitude-check & prune-changeset Skills & Scrub Sui
     check checkedApiPurge
 
     check revPlan.wave2MetaReviewer.prompt.contains("prune-changeset")
-    for tok in ["CRIT-INVENTED-PATTERN", "CRIT-UNNECESSARY-HUNK", "CRIT-SIDE-EFFECT-BLOAT", "CRIT-TEST-BLOAT", "CRIT-HYGIENE-DRIFT", "Audit-Resolution Guard"]:
+    for tok in ["CRIT-MONOLITH-ACCRETION", "CRIT-CONVOLUTED-BLOAT", "CRIT-INVENTED-PATTERN", "CRIT-UNNECESSARY-HUNK", "CRIT-SIDE-EFFECT-BLOAT", "CRIT-TEST-BLOAT", "CRIT-HYGIENE-DRIFT", "Audit-Resolution Guard"]:
       check revPlan.wave2MetaReviewer.prompt.contains(tok)
 
   test "Negative control: scrubbed skills contain zero forbidden external project, tracker, or personal tokens":

@@ -676,3 +676,24 @@ suite "Garden Two-Wave Review Ceremony Suite":
     let (helpOut, helpCode) = runGardenInProcess(@["review", "--help"])
     check helpCode == 0
     check helpOut.contains("--graph")
+
+    let auditPlan = buildReviewPlan(
+      projectDir = tmpDir,
+      optProject = proj,
+      optOrchAgent = "lead",
+      mode = rmAudit,
+      reviewerCount = 2
+    )
+    check auditPlan.wave1Reviewers.len == 2
+    var checkedShard = false
+    for r in auditPlan.wave1Reviewers:
+      if r.profile == "investigation":
+        checkedShard = true
+        check r.prompt.contains("multi-lifecycle monoliths")
+        check r.prompt.contains("V1/V2 coexistence")
+        check r.prompt.contains("generic grab-bag modules")
+        check r.prompt.contains("garden plant")
+    check checkedShard
+    check auditPlan.wave2MetaReviewer.prompt.contains("CRIT-MONOLITH-ACCRETION")
+    check auditPlan.wave2MetaReviewer.prompt.contains("CRIT-CONVOLUTED-BLOAT")
+    check auditPlan.wave2MetaReviewer.prompt.contains("non-contradiction boundary")

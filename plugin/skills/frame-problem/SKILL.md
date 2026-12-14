@@ -64,7 +64,8 @@ Before printing any walkthrough or asking the user any question, run a silent, t
 - Explicitly invoke [`altitude-check`](../altitude-check/SKILL.md) (**Checkpoint 1**):
   - **Zoom Out** to upstream/downstream callers, siblings, and authoritative state ownership.
   - **Zoom In** to exact `file:line` runtime mechanics and error paths.
-  - Evaluate whether the requested change risks `CRIT-NARROW-BANDAID` (patching one symptom while leaving siblings broken) or `CRIT-CONVOLUTED-BLOAT` (inventing generic layers for hypothetical callers).
+  - **Responsibility & `--own` Cohesion Check**: List the distinct lifecycles any target file already owns. Apply the `altitude-check` Placement Decision Rule and 3-Tier Evolving-Code Rule: extend an existing single-lifecycle owner, extract a cohesive sibling module with thin call-site wiring when the target file already owns 2+ unrelated lifecycles (avoiding `CRIT-MONOLITH-ACCRETION`), approve an opportunistic local split when it simplifies the active task and its tests, and note out-of-scope monoliths or V1/V2 coexistence for `garden plant`.
+  - Evaluate whether the requested change risks `CRIT-NARROW-BANDAID` (patching one symptom while leaving siblings broken), `CRIT-MONOLITH-ACCRETION` (appending an independent lifecycle onto a multi-concern file), or `CRIT-CONVOLUTED-BLOAT` (inventing generic layers or grab-bag modules for hypothetical callers).
 
 ### C. Four-Bucket Finding Classification
 Classify every discovery internally before drafting Step 2:
@@ -93,7 +94,8 @@ Print the complete, self-contained walkthrough (`A0`, `A`, `B`, `C`, `D`) direct
 ### Section `A0`: Premise Validity, Cluster Zoom-Out & Altitude Check (Checkpoint 1)
 - **Premise Validity on `HEAD`**: List Verified Facts vs. Broken / Stale Premises with `file:line` citations and commit references.
 - **Cluster Zoom-Out**: Summarize adjacent `.garden/seeds/*.toml` seeds or sibling paths in `ROADMAP.md` and the codebase that overlap, supersede, or depend on this work.
-- **Altitude Check (`altitude-check` Checkpoint 1)**: State the requested change boundary vs. the zoomed-out lifecycle boundary and zoomed-in `file:line` mechanics. Explicitly rule out `CRIT-NARROW-BANDAID` and `CRIT-CONVOLUTED-BLOAT`.
+- **Altitude Check (`altitude-check` Checkpoint 1)**: State the requested change boundary vs. the zoomed-out lifecycle boundary and zoomed-in `file:line` mechanics. Explicitly rule out `CRIT-NARROW-BANDAID`, `CRIT-MONOLITH-ACCRETION`, and `CRIT-CONVOLUTED-BLOAT`.
+- **Responsibility & `--own` Cohesion Check**: List each distinct lifecycle an existing target file already owns. Apply the Placement Decision Rule and 3-Tier Evolving-Code Rule: keep changes inside a cohesive single-lifecycle owner, place new capabilities in a cohesive sibling module with thin call-site wiring when the nearest file owns 2+ unrelated lifecycles, approve an opportunistic local split if it simplifies the active task and its tests, and sow out-of-scope monolith splits or V1/V2 coexistence cleanups via `garden plant` rather than expanding active scope.
 - **Recommended Disposition** (state one clearly):
   - `Build as-is`
   - `Reshape or simplify`
@@ -174,7 +176,7 @@ Once Q1..Qn are resolved (or if `Cancel` is chosen, close/update notes cleanly a
   3. What the System Can Actually Know: ...
   4. What Must Never Happen: ...
   5. What Will Convince Us: ...
-- Altitude Verdict (Checkpoint 1): <Target shared seam / lifecycle owner; sibling paths covered; rejected bandaid & bloat alternatives>
+- Altitude Verdict (Checkpoint 1): <Target shared seam / lifecycle owner; module placement & cohesion decision; sibling paths covered; rejected bandaid, monolith accretion & bloat alternatives>
 - Fact & Failure Matrix Lock: <Key owner, competing writers, invalidation, error-vs-empty, and retry invariants>
 - 4-Trap Guards: <Lost-response retry, open-session revocation, warm-cache invalidation, mixed-version writer protections>
 - Resolved Alignment Decisions: <Q1..Qn operator decisions>
@@ -192,8 +194,8 @@ Once Q1..Qn are resolved (or if `Cancel` is chosen, close/update notes cleanly a
 Pass the locked Problem Frame Packet downstream as a binding contract:
 1. **[`dialectical-pump`](../dialectical-pump/SKILL.md) & [`plan-implementation`](../plan-implementation/SKILL.md) (Checkpoint 2 — Gate A)**:
    - Seed `understanding.md` directly with Sections `A0`, `B`, and `C`.
-   - Enforce Gate A (`CRIT-HEURISTIC-SPEC` + `CRIT-WRONG-ALTITUDE`: `CRIT-NARROW-BANDAID` | `CRIT-CONVOLUTED-BLOAT`) on `design.md`, `implementation_plan.md`, and any `[DESIGN ADDENDUM]`.
+   - Enforce Gate A (`CRIT-HEURISTIC-SPEC` + `CRIT-WRONG-ALTITUDE`: `CRIT-NARROW-BANDAID` | `CRIT-MONOLITH-ACCRETION` | `CRIT-CONVOLUTED-BLOAT`) on `design.md`, `implementation_plan.md`, and any `[DESIGN ADDENDUM]`.
 2. **Worker Deliverable Claim Bundles (Checkpoint 3 — Gate B)**:
-   - Implementers MUST include `Altitude Framing` (Section 2.6) alongside `Decision & Transition Mechanisms` (Section 2.5), citing the locked Problem Frame Packet seam and sibling invariants.
+   - Implementers MUST include `Altitude Framing`, `Module Cohesion`, and optional `Modularization Opportunities Spotted` (Section 2.6) alongside `Decision & Transition Mechanisms` (Section 2.5), citing the locked Problem Frame Packet seam and sibling invariants.
 3. **Key 3 Adversarial Audit & Break-It Verification (Checkpoint 3 — Gate C)**:
-   - Key 3 `@auditor` sessions inspect diffs against Pillar 6 AND [`altitude-check`](../altitude-check/SKILL.md) (`CRIT-NARROW-BANDAID` / `CRIT-CONVOLUTED-BLOAT`), and verify the Break-It Test Recipe from Section `C` against the live entry point before `vine audit approve`.
+   - Key 3 `@auditor` sessions inspect diffs against Pillar 6 AND [`altitude-check`](../altitude-check/SKILL.md) (`CRIT-NARROW-BANDAID` / `CRIT-MONOLITH-ACCRETION` / `CRIT-CONVOLUTED-BLOAT`), and verify the Break-It Test Recipe from Section `C` against the live entry point before `vine audit approve`.

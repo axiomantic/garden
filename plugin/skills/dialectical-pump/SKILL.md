@@ -58,8 +58,8 @@ flowchart TD
 
 - **Stage 1 (`understanding.md`)**: Inspect any locked Phase 0 **Problem Frame Packet** from [`frame-problem`](../frame-problem/SKILL.md) (and `altitude-check` Checkpoint 1), explore live files/tests, extract **Existing Codebase Idioms, Type Conventions & Test Patterns**, and pass the Fact-Check Gate (`test -f`, exact symbol signatures).
 - **Stage 1.5 (Trellis Discovery)**: Run `garden trellis discover --json` and `garden trellis init` (`--no-trellis` only for trivial 1-file tweaks) to lock language, type checker, runtime schema library, `build_command`, `test_command`, and sealed paths into `vine.toml`.
-- **Stage 2 (`design.md`)**: Architect (Thesis) -> Purist Auditor (Antithesis) -> DevEx Lead (Synthesis) enforcing **Gate A**: zero heuristic cutoffs/substring routing/canned templates/word blacklists (`CRIT-HEURISTIC-SPEC`) and [`altitude-check`](../altitude-check/SKILL.md) **Checkpoint 2** (`CRIT-WRONG-ALTITUDE`: `CRIT-NARROW-BANDAID` vs `CRIT-CONVOLUTED-BLOAT`).
-- **Stage 3 (`audit_report.md`)**: Forensic line-by-line review (`CRIT-01`, `CRIT-HEURISTIC-SPEC`, `CRIT-WRONG-ALTITUDE`, `WARN-02`, `DOC-03`); clears only when **0 critical/blocker defects remain**.
+- **Stage 2 (`design.md`)**: Architect (Thesis) -> Purist Auditor (Antithesis) -> DevEx Lead (Synthesis) enforcing **Gate A**: zero heuristic cutoffs/substring routing/canned templates/word blacklists (`CRIT-HEURISTIC-SPEC`), cohesive target module placement (applying the Placement Decision Rule and Anti-Grab-Bag Rule), and [`altitude-check`](../altitude-check/SKILL.md) **Checkpoint 2** (`CRIT-WRONG-ALTITUDE`: `CRIT-NARROW-BANDAID` | `CRIT-MONOLITH-ACCRETION` | `CRIT-CONVOLUTED-BLOAT`).
+- **Stage 3 (`audit_report.md`)**: Forensic line-by-line review (`CRIT-01`, `CRIT-HEURISTIC-SPEC`, `CRIT-WRONG-ALTITUDE`, `CRIT-MONOLITH-ACCRETION`, `WARN-02`, `DOC-03`); clears only when **0 critical/blocker defects remain**.
 - **Stage 3.5 (Contract Skeleton Strand on `epic/<slug>`)**: Provision `vine new task-<slug>-skeleton --parent epic/<slug>`, commit idiomatic public types, `UNIMPLEMENTED_CONTRACT` stubs, and red contract tests, run `garden trellis check --skeleton --json` and `vine submit --skeleton --seal "<globs>"`, pass Key 3 (`vine audit inspect` + `vine audit approve --evidence "..."`), and `vine weave` into `epic/<slug>` before [`plan-implementation`](../plan-implementation/SKILL.md).
 
 *Full verbatim templates & step-by-step instructions: [references/stage_templates.md](references/stage_templates.md).*
@@ -79,13 +79,15 @@ Implementers assemble a structured Claim Bundle (`1. Contract & Deliverables`, `
 ```markdown
 ## 2.6. Altitude Framing & Changeset Minimalism (Gate B / Checkpoints 1 & 3)
 - Target Seam & Lifecycle Invariant: Shared owner / invariant chosen (referencing any locked `frame-problem` Problem Frame Packet)
+- Module Cohesion: Existing single-lifecycle module extended, or cohesive sibling module created with thin call-site wiring (avoiding `CRIT-MONOLITH-ACCRETION` and generic grab-bag modules)
 - Sibling Callers Checked (Anti-Bandaid): Alternate callers or inputs verified against `CRIT-NARROW-BANDAID`
-- Restraint Justification (Anti-Bloat): Why no speculative wrappers, registries, or ungrounded abstractions were added (`CRIT-CONVOLUTED-BLOAT`)
+- Restraint Justification (Anti-Bloat): Why no speculative wrappers, registries, grab-bag modules, or ungrounded abstractions were added (`CRIT-CONVOLUTED-BLOAT`)
 - Sibling Idioms & Diff Pruning (`prune-changeset`):
   - Base Siblings Inspected: 1–2 existing sibling files on `main` / `epic/<slug>` checked for idiomatic parity (`CRIT-INVENTED-PATTERN`)
   - Hunks & Side-Effects Pruned (Audit-Resolution Guard honored): Unnecessary hunks, extra pre-locks, hot-path log spam, and unneeded intermediate state trimmed while keeping all prior audit/contract/Problem Frame guards intact (`CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`)
   - Test Folding & Rigor: New tests folded into existing `tests/test_*.*` suite (`--own` safe; 1 representative happy + boundary/no-op + negative controls per branch; zero per-task test files; `CRIT-TEST-BLOAT`)
   - Hygiene & Explicit Staging: Internal ceremony/rubric/ticket tags stripped from code/tests; `git merge-tree --write-tree` clean against active sibling strands; files staged explicitly via `git add <file>` (never `git add -A`; `CRIT-HYGIENE-DRIFT`)
+- Modularization Opportunities Spotted (Optional): Out-of-scope multi-lifecycle monoliths or V1/V2 coexistence noted for `garden plant` (or `None`)
 ```
 
 ### Step 4.2: Six-Pillar Forensic Audit (Gate C) & Contract Immutability
@@ -98,7 +100,7 @@ The independent `@auditor` runs `vine audit inspect <task_id>` (single-strand is
 - **Pillar 5 (Structural Assertion Rigor)**: Complete equality (`assert actual == expected`) + negative controls + boundary cases; reject loose assertions (`assert "foo" in bar`).
 - **Pillar 6 (Anti-Heuristic, `altitude-check` Checkpoint 3 & `prune-changeset` Checkpoint 2 — Overrides Pillar 3 Literal Fidelity)**:
   - Reject (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`) arbitrary cutoffs/thresholds, word/substring control-flow matching, canned templates, or static word-blacklist pseudo-gates.
-  - Reject wrong-altitude patches (`CRIT-NARROW-BANDAID` / `CRIT-CONVOLUTED-BLOAT`) and verify any Phase 0 [`frame-problem`](../frame-problem/SKILL.md) Break-It Test Recipe.
+  - Reject wrong-altitude patches (`CRIT-NARROW-BANDAID` / `CRIT-MONOLITH-ACCRETION` / `CRIT-CONVOLUTED-BLOAT`, honoring the non-contradiction boundary that cohesive sibling extraction from multi-lifecycle files is required while generic grab-bag modules are rejected) and verify any Phase 0 [`frame-problem`](../frame-problem/SKILL.md) Break-It Test Recipe.
   - Enforce [`prune-changeset`](../prune-changeset/SKILL.md) against 1–2 base siblings (`CRIT-INVENTED-PATTERN`, `CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`, `CRIT-TEST-BLOAT`, `CRIT-HYGIENE-DRIFT`) while strictly honoring the **Audit-Resolution Guard** (check prior `vine audit` rejections, `--seal` paths, locked `frame-problem` packets, and `gh api` comments first).
 - **Contract Immutability (`epic/<slug>`)**: Child strands MUST NOT alter exported signatures or weaken Stage 3.5 contract tests without an approved `docs/addenda/addendum_<topic>.md`.
 

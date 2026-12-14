@@ -1,6 +1,6 @@
 ---
 name: altitude-check
-description: "Three-checkpoint macro-invariant vs. micro-mechanism framing gate across Phase 0 discovery, Gate A design/spec review, and Gate B/C implementation & audit. Prevents both tunnel-vision narrow bandaids (CRIT-NARROW-BANDAID) and speculative premature over-engineering (CRIT-CONVOLUTED-BLOAT). Triggers: 'altitude check', 'altitude-check', 'right level of abstraction', 'too narrow', 'over-engineered', 'zoom out', 'bandaid vs abstraction', 'CRIT-WRONG-ALTITUDE', 'CRIT-NARROW-BANDAID', 'CRIT-CONVOLUTED-BLOAT'."
+description: "Three-checkpoint macro-invariant, structural modularization, and micro-mechanism framing gate across Phase 0 discovery, Gate A design/spec review, and Gate B/C implementation & audit. Prevents tunnel-vision narrow bandaids (CRIT-NARROW-BANDAID), appending new lifecycles onto multi-concern monoliths (CRIT-MONOLITH-ACCRETION), and speculative premature over-engineering or grab-bag splitting (CRIT-CONVOLUTED-BLOAT). Triggers: 'altitude check', 'altitude-check', 'right level of abstraction', 'too narrow', 'over-engineered', 'zoom out', 'bandaid vs abstraction', 'module cohesion', 'monolith accretion', 'CRIT-WRONG-ALTITUDE', 'CRIT-NARROW-BANDAID', 'CRIT-MONOLITH-ACCRETION', 'CRIT-CONVOLUTED-BLOAT'."
 ---
 
 # `altitude-check`: Macro-Invariant vs. Micro-Mechanism Framing Gate
@@ -12,18 +12,25 @@ description: "Three-checkpoint macro-invariant vs. micro-mechanism framing gate 
 
 ## 1. Core Purpose & Wrong-Altitude Failure Modes
 
-Agents fail at architectural altitude in two symmetric ways:
+Agents fail at architectural altitude and module cohesion in three symmetric ways:
 
-1. **Zoomed Too Low — Tunnel-Vision Bandaid (`CRIT-NARROW-BANDAID`)**:
+1. **Zoomed Too Low: Tunnel-Vision Bandaid (`CRIT-NARROW-BANDAID`)**:
    - Patching a single failing call-site, conditional branch, or caller-specific workaround when the real invariant belongs one layer higher, across sibling callers, or inside shared state ownership.
    - Example: Adding a duplicate retry check inside one webhook handler while two sibling RPC endpoints write to the exact same state store without idempotency enforcement.
    - Example: Checking token revocation inside one route guard while WebSocket upgrade and background refresh paths still admit revoked sessions.
-2. **Zoomed Too High — Speculative Premature Bloat (`CRIT-CONVOLUTED-BLOAT`)**:
+2. **Tangled Ownership: Multi-Concern Monolith Accretion (`CRIT-MONOLITH-ACCRETION`)**:
+   - Appending a new lifecycle, external integration, or independent subsystem onto an existing multi-concern file when a clean sibling module boundary exists.
+   - Example: Adding a new billing webhook verifier and persistence layer directly into a CLI dispatcher file that already mixes argument parsing, config loading, and terminal rendering.
+3. **Zoomed Too High: Speculative Premature Bloat (`CRIT-CONVOLUTED-BLOAT`)**:
    - Inventing new abstraction layers, plugin registries, generic policy engines, indirection wrappers, or speculative configuration flags for hypothetical future callers instead of solving verified present callers directly.
-   - Example: Building an extensible multi-provider `RetryPolicyRegistry` with dynamic strategy registration when the repository has one synchronous HTTP client needing a bounded 15-line backoff helper.
-3. **Classic Wrong-Altitude Anti-Patterns**:
-   - **Fake Holism**: Wrapping a 5-line concrete fix inside a 3-file abstraction framework for a single caller.
+   - Splitting a single cohesive lifecycle into 1-caller pass-through wrappers, empty adapters, or generic grab-bag modules (`utils`, `helpers`, `common`, `misc`) with no clear state or dependency boundary.
+   - Example: Building an extensible multi-provider `RetryPolicyRegistry` with dynamic strategy registration when the repository has one synchronous HTTP client needing a bounded backoff helper.
+4. **Classic Wrong-Altitude Anti-Patterns**:
+   - **Fake Holism**: Wrapping a small concrete fix inside a multi-file abstraction framework for a single caller.
    - **Lazy Pragmatism**: Patching 1 failing caller when 3 sibling callers share the exact same broken invariant.
+   - **Monolith Dumping**: Appending an independent capability onto a catch-all file instead of placing it in a cohesive sibling module with thin call-site wiring.
+
+**Explicit Non-Contradiction Boundary & Anti-Grab-Bag Rule**: Extracting a cohesive sibling submodule from a multi-lifecycle file is REQUIRED and must never be misflagged as `CRIT-CONVOLUTED-BLOAT`. Generic grab-bag module names (`utils`, `helpers`, `common`, `misc`) are rejected as `CRIT-CONVOLUTED-BLOAT` unless the repository already uses that exact sibling convention; name new modules after the concrete domain or lifecycle they own.
 
 Once `altitude-check` selects the balanced architectural seam, [`prune-changeset`](../prune-changeset/SKILL.md) acts orthogonally inside that seam to verify sibling idiom conformity (`CRIT-INVENTED-PATTERN`), 4-step hunk necessity honoring the Audit-Resolution Guard (`CRIT-UNNECESSARY-HUNK`), zero side-effect bloat (`CRIT-SIDE-EFFECT-BLOAT`), existing test-suite folding (`CRIT-TEST-BLOAT`), and commit/strand hygiene (`CRIT-HYGIENE-DRIFT`).
 
@@ -55,7 +62,31 @@ Test any candidate design, task spec, addendum, or diff against both falsifiable
    > *"Does every new abstraction, parameter, registry, or layer earn its keep from 2+ concrete present callers or a verified lifecycle invariant, OR does it serve hypothetical future callers?"*
    - If **hypothetical** $\to$ **Fail (`CRIT-CONVOLUTED-BLOAT`)**. Collapse the change to the simplest structural mechanism covering the verified present callers.
 
-Only changes passing **both** checks hold Balanced Equilibrium.
+Only changes passing **both** checks and the Structural Modularization & Cohesion Rules below hold Balanced Equilibrium.
+
+---
+
+## 2.5. Structural Modularization & Cohesion Rules (Zero Line-Count Heuristics)
+
+Module placement decisions rely strictly on ownership, dependency boundaries, testability, and parallel isolation (zero arbitrary numeric line-count cutoffs).
+
+### A. The 5 Structural Modularization Criteria
+When a capability triggers **2 or more** of these criteria, it belongs in its own cohesive module (or an existing sibling module already owning that concern):
+1. **Distinct State or Lifecycle Ownership**: Owns its own state, cache, schema, protocol envelope, or resource lifecycle.
+2. **Independent Reason to Change**: Changes to this capability should not require editing unrelated subsystems in the same file.
+3. **Clean, Narrow Dependency Boundary**: Explicit inputs and outputs (small set of types and procs) without passing half of the caller's internal state or creating circular imports.
+4. **Independent Testability**: Core behavior can be unit-tested directly against its public procs without booting the parent runtime (HTTP server, CLI dispatcher, Redis loop).
+5. **Parallel Ownership (`--own`)**: Parallel tasks on unrelated features can own disjoint files cleanly without colliding on one shared monolith.
+
+### B. Placement Decision Rule (Phase 0 / Gate A)
+1. If an existing cohesive module already owns this exact lifecycle, extend it there.
+2. If the nearest existing file already owns 2+ unrelated lifecycles (e.g., CLI parsing + business logic + persistence, or server routing + execution engine + UI rendering), **do not append to it**. Create a cohesive sibling module with explicit imports and keep only thin call-site wiring in the existing file.
+3. If this is a brand-new capability with its own state, types, or external boundary, place it in a new cohesive module from day one and wire the live consumer call-site (Two-Point Diff).
+
+### C. 3-Tier Evolving-Code Rule (Spotting Modularization Opportunities Without Scope Creep)
+- **Touch-adjacent extraction (do now, same strand)**: When adding a new capability onto a multi-concern file, place the new capability in a cohesive sibling module and keep edits to the old file to thin wiring.
+- **Opportunistic local split (Phase 0 / Gate A or mid-task `[DESIGN ADDENDUM]`)**: When modifying an already-tangled block where separating one clean concern makes the current task and its tests materially simpler and safer, approve that split in the Problem Frame Packet / plan or via `[DESIGN ADDENDUM]`.
+- **Out-of-scope monoliths & V1/V2 coexistence (sow, do not hijack)**: When spotting a larger multi-lifecycle monolith, duplicated subsystem, or legacy V1 living alongside V2 outside the active task's scope, do not refactor it in-flight; record it in the Claim Bundle under `Modularization Opportunities Spotted` so the Lead Orchestrator sows a dedicated split or cleanup seed via `garden plant`.
 
 ---
 
@@ -63,9 +94,9 @@ Only changes passing **both** checks hold Balanced Equilibrium.
 
 | Checkpoint | Ceremony Phase & Gate | Owner | Mandatory Enforcement & Codes |
 | :--- | :--- | :--- | :--- |
-| **Checkpoint 1** | **Phase 0 Pre-Build Discovery** ([`frame-problem`](../frame-problem/SKILL.md) Step 1, `A0`, `A.2`) | Lead / Investigator | Challenge the problem premise, cluster scope, and proposed target seam *before* locking a spec or germinating a seed. Decide whether to build as-is, reshape to the right altitude, fold/re-sequence, or cancel. |
-| **Checkpoint 2** | **Pre-Dispatch Design & Addendum Gate** ([`dialectical-pump`](../dialectical-pump/SKILL.md) Stage 2/3 & [`orchestrate-swarm`](../orchestrate-swarm/SKILL.md) Gate A) | `@architect` / `@orchestrator` | Enforce finding codes `CRIT-WRONG-ALTITUDE` (`CRIT-NARROW-BANDAID` \| `CRIT-CONVOLUTED-BLOAT`). Reject task specs, RFCs, or `[DESIGN ADDENDUM]` proposals that either special-case one symptom or invent ungrounded abstraction layers. |
-| **Checkpoint 3** | **Implementation & Independent Audit** (Gate B + Gate C in [`orchestrate-swarm`](../orchestrate-swarm/SKILL.md) & [`dialectical-pump`](../dialectical-pump/SKILL.md) Stage 4) | `@implementer` (Gate B) & `@auditor` (Gate C) | **Gate B**: Worker Deliverable Claim Bundle MUST include a concise `Altitude Framing` disclosure explaining why the change sits at the right systemic altitude. **Gate C**: Key 3 auditors actively inspect diffs alongside Pillar 6 against `CRIT-NARROW-BANDAID` and `CRIT-CONVOLUTED-BLOAT` (both code-level AND design-level) and run `vine audit reject` if unresolved. |
+| **Checkpoint 1** | **Phase 0 Pre-Build Discovery** ([`frame-problem`](../frame-problem/SKILL.md) Step 1, `A0`, `A.2`) | Lead / Investigator | Challenge the problem premise, cluster scope, target file lifecycle count, and proposed target seam *before* locking a spec or germinating a seed. Apply the Placement Decision Rule and 3-Tier Evolving-Code Rule to decide whether to build as-is, extract a cohesive sibling module, reshape to the right altitude, fold/re-sequence, or cancel. |
+| **Checkpoint 2** | **Pre-Dispatch Design & Addendum Gate** ([`dialectical-pump`](../dialectical-pump/SKILL.md) Stage 2/3 & [`orchestrate-swarm`](../orchestrate-swarm/SKILL.md) Gate A) | `@architect` / `@orchestrator` | Enforce finding codes `CRIT-WRONG-ALTITUDE` (`CRIT-NARROW-BANDAID` \| `CRIT-MONOLITH-ACCRETION` \| `CRIT-CONVOLUTED-BLOAT`). Reject task specs, RFCs, or `[DESIGN ADDENDUM]` proposals that special-case one symptom, append new lifecycles onto multi-concern files, or invent ungrounded abstraction layers or grab-bag modules. |
+| **Checkpoint 3** | **Implementation & Independent Audit** (Gate B + Gate C in [`orchestrate-swarm`](../orchestrate-swarm/SKILL.md) & [`dialectical-pump`](../dialectical-pump/SKILL.md) Stage 4) | `@implementer` (Gate B) & `@auditor` (Gate C) | **Gate B**: Worker Deliverable Claim Bundle MUST include a concise `Altitude Framing` and `Module Cohesion` disclosure explaining why the change sits at the right systemic altitude and module boundary (plus optional `Modularization Opportunities Spotted` for out-of-scope monoliths/V1-V2 coexistence). **Gate C**: Key 3 auditors actively inspect diffs alongside Pillar 6 against `CRIT-NARROW-BANDAID`, `CRIT-MONOLITH-ACCRETION`, and `CRIT-CONVOLUTED-BLOAT` (respecting the non-contradiction boundary) and run `vine audit reject` if unresolved. |
 
 ---
 
@@ -77,15 +108,20 @@ Every implementer Deliverable Claim Bundle must include:
 ```markdown
 ## 2.6. Altitude Framing & Changeset Minimalism (Balanced Equilibrium & Diff Pruning — Gate B)
 - Target Seam & Lifecycle Invariant: <Exact owner / shared seam chosen, referencing any locked Problem Frame Packet>
+- Module Cohesion: <Existing single-lifecycle module extended, or new cohesive sibling module created with thin call-site wiring; zero monolith accretion and zero grab-bag modules>
 - Sibling Callers Checked (Anti-Bandaid): <List of sibling paths / alternate inputs verified or covered by the same invariant>
-- Restraint Justification (Anti-Bloat): <Why no speculative registries, extra wrappers, or hypothetical layers were added; concrete present callers >= 2 or direct local fix>
+- Restraint Justification (Anti-Bloat): <Why no speculative registries, extra wrappers, grab-bag modules, or hypothetical layers were added; concrete present callers >= 2 or direct local fix>
 - Sibling Idioms & Diff Pruning (`prune-changeset`): <1–2 base siblings checked; unnecessary hunks/side-effects pruned honoring Audit-Resolution Guard; tests folded into existing suite; ceremony tags scrubbed; explicit `git add <file>` verified>
+- Modularization Opportunities Spotted (Optional): <Out-of-scope multi-lifecycle monoliths or V1/V2 coexistence noted for `garden plant`, or 'None'>
 ```
 
 ### Gate C: Key 3 Auditor Rejection Criteria (`CRIT-WRONG-ALTITUDE`)
 Alongside Pillar 6 (Anti-Heuristic, overriding Pillar 3 Literal Fidelity), Key 3 `@auditor` sessions reject (`vine audit reject`) whenever:
 - **`CRIT-NARROW-BANDAID`**: The diff patches one caller, flag, or case while leaving identical sibling callers, alternate entry points, or the upstream state owner vulnerable to the same failure (even if a literal narrow prompt only mentioned one caller).
-- **`CRIT-CONVOLUTED-BLOAT`**: The diff introduces unrequested generic layers, factory/plugin indirection, pass-through wrappers, or speculative configuration knobs serving fewer than 2 concrete present callers without a verified lifecycle invariant.
+- **`CRIT-MONOLITH-ACCRETION`**: The diff appends a new lifecycle, external integration, or independent subsystem onto an existing multi-concern file when a clean sibling module boundary exists.
+- **`CRIT-CONVOLUTED-BLOAT`**: The diff introduces unrequested generic layers, factory/plugin indirection, 1-caller pass-through wrappers, empty adapters, generic grab-bag modules (`utils`, `helpers`, `common`, `misc`) without an existing repo convention, or speculative configuration knobs serving fewer than 2 concrete present callers without a verified lifecycle invariant.
+
+*Non-Contradiction Boundary*: Extracting a cohesive sibling submodule from a multi-lifecycle file is REQUIRED and must never be rejected as `CRIT-CONVOLUTED-BLOAT`.
 
 ---
 

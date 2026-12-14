@@ -51,7 +51,7 @@ Once research is fact-checked, the pump shifts to product and technical design:
 
 ### Step 2.1: The Thesis (Systems Architect)
 The Systems Architect proposes the macro architecture:
-- Module decomposition adhering to discovered codebase idioms.
+- Module decomposition adhering to discovered codebase idioms, the Placement Decision Rule (extend a single-lifecycle owner, or create a cohesive sibling module with thin call-site wiring instead of appending to a multi-concern file), and the Anti-Grab-Bag Rule (name new modules after the concrete domain or lifecycle they own).
 - Data structures and wire formats.
 - Concurrency model and lifecycle states.
 
@@ -67,7 +67,7 @@ The DevEx Lead resolves the dialectic:
 - Hardens the API contracts: specifies exact public types, headers/interfaces, exported procedure/function signatures, and contract test cases adhering to discovered idioms.
 - Enforces **Gate A (Design & Spec Anti-Heuristic + Altitude Gate)**:
   - Ensures `design.md` never prescribes arbitrary "sufficiency" thresholds, magic count/score/hop cutoffs, word/substring/prefix matching to classify intent or decide control flow where structural AST/type/schema/state-machine/model evaluation belongs, hardcoded canned templates, or static word-blacklist pseudo-gates (`CRIT-HEURISTIC-SPEC`).
-  - Explicitly runs [`altitude-check`](../../altitude-check/SKILL.md) (**Checkpoint 2**) against any locked [`frame-problem`](../../frame-problem/SKILL.md) Problem Frame Packet: verifies the design neither settles for narrow single-caller bandaids (`CRIT-NARROW-BANDAID`) nor invents ungrounded speculative abstraction layers (`CRIT-CONVOLUTED-BLOAT`).
+  - Explicitly runs [`altitude-check`](../../altitude-check/SKILL.md) (**Checkpoint 2**) against any locked [`frame-problem`](../../frame-problem/SKILL.md) Problem Frame Packet: verifies cohesive target module placement (zero monolith accretion or generic grab-bag modules) and confirms the design avoids narrow single-caller bandaids (`CRIT-NARROW-BANDAID`), multi-concern file accretion (`CRIT-MONOLITH-ACCRETION`), and speculative abstraction layers (`CRIT-CONVOLUTED-BLOAT`).
 - Produces the ratified **`design.md`**.
 
 ---
@@ -76,8 +76,8 @@ The DevEx Lead resolves the dialectic:
 
 ### Step 3.1: Forensic Audit Inspection
 An Auditor persona performs a line-by-line inspection of `design.md` against single-source truth, ISO standards, and **Gate A (Anti-Heuristic & Altitude Design/Spec Gate)**, generating **`audit_report.md`**:
-- Defect codes: `CRIT-01`, `CRIT-HEURISTIC-SPEC`, `CRIT-WRONG-ALTITUDE` (`CRIT-NARROW-BANDAID` | `CRIT-CONVOLUTED-BLOAT`), `WARN-02`, `DOC-03`.
-- Any design section, contract, or task spec that prescribes heuristic hand-waves (`CRIT-HEURISTIC-SPEC`) or fails `altitude-check` Checkpoint 2 (`CRIT-NARROW-BANDAID` or `CRIT-CONVOLUTED-BLOAT`) is rejected back to Stage 2 before entering Stage 3.5 or Stage 4.
+- Defect codes: `CRIT-01`, `CRIT-HEURISTIC-SPEC`, `CRIT-WRONG-ALTITUDE` (`CRIT-NARROW-BANDAID` | `CRIT-MONOLITH-ACCRETION` | `CRIT-CONVOLUTED-BLOAT`), `WARN-02`, `DOC-03`.
+- Any design section, contract, or task spec that prescribes heuristic hand-waves (`CRIT-HEURISTIC-SPEC`) or fails `altitude-check` Checkpoint 2 (`CRIT-NARROW-BANDAID`, `CRIT-MONOLITH-ACCRETION`, or `CRIT-CONVOLUTED-BLOAT`) is rejected back to Stage 2 before entering Stage 3.5 or Stage 4.
 - Root cause analysis.
 - Specific non-prescriptive recommendation options.
 
