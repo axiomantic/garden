@@ -7,14 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.41] - 2026-12-13
+
 ### Added
 - **EEK Harness Detection & Localhost-Allowlisted Trace Links (`src/journal.nim`, `plugin/mcp/server.mjs`, `plugin/mcp/dashboard.html`)**:
   - Updated `detectJournalContext` in `src/journal.nim` to recognize `EEK_SESSION_ID` and `RHIZO_SESSION_ID` prefixed with `eek:` as harness `"EEK"`.
   - Added strict `validateLocalhostTraceUrl` allowlist (`http://127.0.0.1[:port]` and `http://localhost[:port]` only, rejecting credentials and non-localhost/non-HTTP schemes) in `plugin/mcp/server.mjs` and `plugin/mcp/dashboard.html`, surfacing validated `details.trace_url` values as `traceUrl` and rendering a `Trace` link button in the Garden Dashboard Journal tab while guarding `openExternalLink` to `http:`/`https:`.
+- **Cross-Repo Integration & Shared-Parallelism Roadmaps (`docs/eek_integration_roadmap.md`, `docs/shared_parallelism_roadmap.md`, `ROADMAP.md`)**:
+  - Added the EEK cross-repo integration roadmap (`docs/eek_integration_roadmap.md`) and shared-file parallelism & merge reconciliation roadmap (`docs/shared_parallelism_roadmap.md`, incorporating wave-based concurrency planning), and synchronized `ROADMAP.md` seed status (including marking EEK Wave A seeds `WOVEN` and cleaning up stale seeds).
 
 ### Changed
 - **Polyform Template Upgrade (`v0.2.2` → `v0.8.1`)**: Adopted bounded Nim test suite execution (`garden.nimble` + `scripts/bounded_run.nim` + `just test-fast`), cross-workspace compiler caching and prefix-map normalization (`config.nims`, `.envrc`, `tests/config.nims`), Nimony strict check recipe (`just check-nimony`), branch protection ruleset tooling (`.github/rulesets/main-protection.json`, `scripts/protect_repo.py`), onboarding/template-update automation (`scripts/onboard.py`, `just finish-onboarding`, `just update-template`), and explicit-opt-in `.gitignore` hygiene while preserving all Garden customizations.
 - **Logo Alignment & GitHub Plugin Install Docs (`plugin/assets/logo.svg`, `README.md`, `plugin/README.md`)**: Adjusted the `plugin/assets/logo.svg` stem (`M64 41V88`, `stroke-linecap="butt"`) to end flush at `y=88`, placed the logo above `# Garden` in `README.md`, and added `agy plugin install https://github.com/axiomantic/garden/tree/main/plugin` instructions to `README.md` and `plugin/README.md`.
+
+### Tests
+- Extended `tests/test_garden.nim` and `plugin/mcp/server.test.mjs` covering `EEK_SESSION_ID` / `eek:` harness detection in `detectJournalContext` and `validateLocalhostTraceUrl` / `traceUrl` rendering & scheme-guard behavior.
 
 ## [0.2.40] - 2026-12-11
 
