@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.43] - 2026-12-17
+
 ### Added
 - **Replacement-Disposition Gate & `CRIT-UNPURGED-LEGACY` Pillar 4 Enforcement (`skills/**`, `plugin/skills/**`, `SKILL.md`, `src/garden.nim`, `src/germinate.nim`, `tests/test_garden.nim`)**:
   - Added a **Superseded Legacy Inventory** requirement in Phase 0 Step 1, a mandatory plain-English **Replacement Disposition** question in Section `D` and Step 3 (defaulting to deleting replaced legacy code in the same change vs. temporary retention behind an explicit flag with a sown sunset seed vs. keeping both intentionally), and a locked `Replacement Disposition` field in the `PROBLEM FRAME PACKET` template in `skills/frame-problem/SKILL.md`.
@@ -19,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Parsed `[ownership].shared_paths` from `vine.toml` / `.vine.toml` and added `--shared <globs>` to `garden trellis check`, permitting modified files matching declared `shared_paths` alongside `owned_paths` (preserving sealed-path precedence) and reporting declared `shared_paths` and non-fatal `shared_overlaps` in JSON/CLI output while failing on undeclared overlaps or out-of-bounds edits.
   - Folded wave-based concurrency scheduling (`--own` / `--shared` for parallel waves, `--depends-on` for serialized dependencies, and mandatory `vine sync` + Key 3 `git diff --cc` reconciliation on shared files) into `skills/plan-implementation/SKILL.md`.
   - Added the 3-line `Shared-File Reconciliation` disclosure inside Claim Bundle `## 2.6` and added `CRIT-SIBLING-CLOBBER` and `CRIT-SEMANTIC-CONFLICT` merge-reconciliation defect codes (verified via `vine audit inspect` `git diff --cc` and `upstream_commits_since_fork`) across Gate B/C prompts (`src/garden.nim`, `src/germinate.nim`) and synchronized skills (`skills/**`, `plugin/skills/**`, `SKILL.md`).
+
+### Changed
+- **Version Bump (`0.2.42` → `0.2.43`)**: Bumped `@axiomantic/garden` to `0.2.43` across `package.json`, `package-lock.json`, `garden.nimble`, `src/garden.nim`, `src/doctor.nim`, `plugin/plugin.json`, `plugin/mcp/server.mjs`, `plugin/mcp/dashboard.html`, and `tests/test_garden.nim`.
 
 ## [0.2.42] - 2026-12-17
 
