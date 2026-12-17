@@ -87,6 +87,10 @@ Implementers assemble a structured Claim Bundle (`1. Contract & Deliverables`, `
   - Hunks & Side-Effects Pruned (Audit-Resolution Guard honored): Unnecessary hunks, extra pre-locks, hot-path log spam, and unneeded intermediate state trimmed while keeping all prior audit/contract/Problem Frame guards intact (`CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`)
   - Test Folding & Rigor: New tests folded into existing `tests/test_*.*` suite (`--own` safe; 1 representative happy + boundary/no-op + negative controls per branch; zero per-task test files; `CRIT-TEST-BLOAT`)
   - Hygiene & Explicit Staging: Internal ceremony/rubric/ticket tags stripped from code/tests; `git merge-tree --write-tree` clean against active sibling strands; files staged explicitly via `git add <file>` (never `git add -A`; `CRIT-HYGIENE-DRIFT`)
+- Shared-File Reconciliation:
+  - Overlapping Files: `shared_overlap_files` or merge-commit files touched (or `None`)
+  - Sibling Upstream Changes Preserved: Upstream sibling commits/edits preserved across `vine sync` / merge (or `None`)
+  - Zero-Clobber Verification: `git diff --cc` / test verification confirming zero dropped sibling logic and zero semantic conflicts (or `None`)
 - Modularization Opportunities Spotted (Optional): Out-of-scope multi-lifecycle monoliths or V1/V2 coexistence noted for `garden plant` (or `None`)
 ```
 
@@ -102,6 +106,7 @@ The independent `@auditor` runs `vine audit inspect <task_id>` (single-strand is
   - Reject (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`) arbitrary cutoffs/thresholds, word/substring control-flow matching, canned templates, or static word-blacklist pseudo-gates.
   - Reject wrong-altitude patches (`CRIT-NARROW-BANDAID` / `CRIT-MONOLITH-ACCRETION` / `CRIT-CONVOLUTED-BLOAT`, honoring the non-contradiction boundary that cohesive sibling extraction from multi-lifecycle files is required while generic grab-bag modules are rejected) and verify any Phase 0 [`frame-problem`](../frame-problem/SKILL.md) Break-It Test Recipe.
   - Enforce [`prune-changeset`](../prune-changeset/SKILL.md) against 1–2 base siblings (`CRIT-INVENTED-PATTERN`, `CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`, `CRIT-TEST-BLOAT`, `CRIT-HYGIENE-DRIFT`) while strictly honoring the **Audit-Resolution Guard** (check prior `vine audit` rejections, `--seal` paths, locked `frame-problem` packets, and `gh api` comments first).
+  - Enforce **Merge-Reconciliation Integrity** whenever `shared_overlap_files` or merge commits appear in `vine audit inspect` (`git diff --cc` and `upstream_commits_since_fork`): reject **`CRIT-SIBLING-CLOBBER`** (merge resolution silently dropped or reverted an upstream sibling change) and **`CRIT-SEMANTIC-CONFLICT`** (mechanically clean merge introduces a logical/semantic conflict across shared files or subsystems).
 - **Contract Immutability (`epic/<slug>`)**: Child strands MUST NOT alter exported signatures or weaken Stage 3.5 contract tests without an approved `docs/addenda/addendum_<topic>.md`.
 
 ### Step 4.3–4.4: Delta Re-Pump & Gate Clearance

@@ -458,6 +458,7 @@ sealed_paths = [
 ]
 
 [ownership]
+shared_paths = ["src/shared/**", "CHANGELOG.md"]
 task_api = ["src/api/**", "tests/test_api.py"]
 task_db = ["src/db/**"]
 """)
@@ -469,6 +470,8 @@ task_db = ["src/db/**"]
     check caps.contractPrimitive == "custom pyright + protocols + CUSTOM_STUB"
     check caps.contractPrimitives == @["UNIMPLEMENTED_CONTRACT", "CUSTOM_STUB"]
     check caps.sealedPaths == @["src/core/contracts.py", "tests/contracts/**"]
+    check caps.sharedPaths == @["src/shared/**", "CHANGELOG.md"]
+    check caps.toJson()["shared_paths"] == %(@["src/shared/**", "CHANGELOG.md"])
     var expectedOwn = initTable[string, seq[string]]()
     expectedOwn["task_api"] = @["src/api/**", "tests/test_api.py"]
     expectedOwn["task_db"] = @["src/db/**"]
@@ -816,6 +819,7 @@ suite "Trellis End-to-End Vine Integration Suite":
         commitTestFile(repo, "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n", "add changelog")
         commitTestFile(repo, "src/contracts.py", "def verify_token(tok: str) -> bool:\n    raise NotImplementedError('placeholder')\n", "add contract stub placeholder")
         commitTestFile(repo, "src/consumer.py", "from contracts import verify_token\n\ndef handle(tok: str) -> bool:\n    return verify_token(tok)\n", "add consumer")
+        commitTestFile(repo, "src/shared_reg.py", "ROUTES = []\n", "add shared registry")
         commitTestFile(repo, "tests/__init__.py", "", "add tests package init")
         commitTestFile(repo, "tests/test_contract_api.py", "import unittest\n\nclass PlaceholderTest(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n", "add test placeholder")
 
@@ -904,6 +908,8 @@ class ContractTest(unittest.TestCase):
         check jTs["vine_strands"]["strands"].len >= 1
 
         # Case 4 (Negative Control): Sibling --own collision between two active strands on main -> Exit 9 Ownership Violation
+        if dirExists(skelDir):
+          removeDir(skelDir)
         let sibA = "task-trellis-sib-a-" & $getCurrentProcessId()
         let sibB = "task-trellis-sib-b-" & $getCurrentProcessId()
         let (newAOut, newACode) = execCmdEx(cleanEnvPrefixCmd() & quoteShell(vineBin) & " new " & sibA & " --repo " & quoteShell(repo) & " --parent main --own " & quoteShell("src/contracts.py"))
@@ -928,6 +934,72 @@ class ContractTest(unittest.TestCase):
         let jCol = parseJson(colOut)
         check jCol["clean"].getBool() == false
         check jCol["status"].getStr() == "ownership_violation"
+
+        # Case 5a (Negative Control): Out-of-bounds edit without --shared fails exit 9
+        commitTestFile(dirA, "src/shared_reg.py", "ROUTES = ['a']\n", "sib A shared edit")
+        commitTestFile(dirB, "src/shared_reg.py", "ROUTES = ['b']\n", "sib B shared edit")
+        let (oobOut, oobCode) = runGardenInProcess(@[
+          "trellis", "check", "--task", sibB,
+          "--dir", dirB, "--base", "main",
+          "--own", "src/consumer.py",
+          "--json"
+        ])
+        check oobCode == 9
+        let jOob = parseJson(oobOut)
+        check jOob["clean"].getBool() == false
+        check jOob["status"].getStr() == "ownership_violation"
+
+        # Case 5b (Positive Control): CLI --shared and [ownership].shared_paths pass trellis check with non-fatal shared_overlaps
+        let (shCliOut, shCliCode) = runGardenInProcess(@[
+          "trellis", "check", "--task", sibB,
+          "--dir", dirB, "--base", "main",
+          "--own", "src/consumer.py",
+          "--shared", "src/shared_reg.py,CHANGELOG.md",
+          "--json"
+        ])
+        check shCliCode == 0
+        let jShCli = parseJson(shCliOut)
+        check jShCli["clean"].getBool() == true
+        check jShCli["has_collisions"].getBool() == false
+        check jShCli["shared_paths"] == %(@["src/shared_reg.py", "CHANGELOG.md"])
+        check jShCli["has_shared_overlaps"].getBool() == true
+        var shOvFiles: seq[string] = @[]
+        for item in jShCli["shared_overlaps"]:
+          shOvFiles.add(item["file"].getStr())
+        check "src/shared_reg.py" in shOvFiles
+        check "CHANGELOG.md" in shOvFiles
+
+        # Also verify [ownership].shared_paths from vine.toml works without CLI --shared
+        let origVineTomlB = readFile(dirB / "vine.toml")
+        writeFile(dirB / "vine.toml", origVineTomlB & "\n[ownership]\nshared_paths = [\"src/shared_reg.py\", \"CHANGELOG.md\", \"vine.toml\"]\n")
+        let (shTomlOut, shTomlCode) = runGardenInProcess(@[
+          "trellis", "check", "--task", sibB,
+          "--dir", dirB, "--base", "main",
+          "--own", "src/consumer.py",
+          "--json"
+        ])
+        check shTomlCode == 0
+        let jShToml = parseJson(shTomlOut)
+        check jShToml["clean"].getBool() == true
+        check jShToml["has_collisions"].getBool() == false
+        check jShToml["shared_paths"] == %(@["src/shared_reg.py", "CHANGELOG.md", "vine.toml"])
+        check jShToml["has_shared_overlaps"].getBool() == true
+        writeFile(dirB / "vine.toml", origVineTomlB)
+
+        # Case 5c (Negative Control): Sealed path takes precedence over --shared (exit 8 contract_tampered)
+        commitTestFile(dirB, "src/contracts.py", "def verify_token(tok: str) -> bool:\n    return True\n", "tamper sealed contract")
+        let (sealPrecOut, sealPrecCode) = runGardenInProcess(@[
+          "trellis", "check", "--task", sibB,
+          "--dir", dirB, "--base", "main",
+          "--own", "src/consumer.py",
+          "--seal", "src/contracts.py",
+          "--shared", "src/contracts.py,src/shared_reg.py,CHANGELOG.md",
+          "--json"
+        ])
+        check sealPrecCode == 8
+        let jSealPrec = parseJson(sealPrecOut)
+        check jSealPrec["clean"].getBool() == false
+        check jSealPrec["status"].getStr() == "contract_tampered"
       finally:
         setCurrentDir(origCwd)
         if origWs.len > 0: putEnv("VINE_WORKSPACES_DIR", origWs) else: delEnv("VINE_WORKSPACES_DIR")

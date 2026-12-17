@@ -107,6 +107,10 @@ Every `@implementer` Deliverable Claim Bundle combines [`altitude-check`](../alt
   - Hunks & Side-Effects Pruned (Audit-Resolution Guard honored): <Unnecessary hunks/locks/logs reverted, or 'None needed'; confirm prior audit/contract guards preserved>
   - Test Folding & Rigor: <Existing test suite extended + 1 happy/boundary/negative control per branch; zero per-task test files>
   - Hygiene & Explicit Staging: <Zero ceremony/ticket tags in code/tests; sibling `git merge-tree` status; explicit `git add <paths>` confirmed>
+- Shared-File Reconciliation:
+  - Overlapping Files: <`shared_overlap_files` or merge-commit files touched, or 'None'>
+  - Sibling Upstream Changes Preserved: <Upstream sibling commits/edits preserved across `vine sync` / merge, or 'None'>
+  - Zero-Clobber Verification: <`git diff --cc` / test verification confirming zero dropped sibling logic and zero semantic conflicts, or 'None'>
 - Modularization Opportunities Spotted (Optional): <Out-of-scope multi-lifecycle monoliths or V1/V2 coexistence noted for `garden plant`, or 'None'>
 ```
 

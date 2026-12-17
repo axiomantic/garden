@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Trellis `shared_paths`, Wave-Based Concurrency Scheduling & Merge-Reconciliation Audit Gates (`src/trellis.nim`, `src/garden.nim`, `src/germinate.nim`, `skills/**`, `plugin/skills/**`, `SKILL.md`)**:
+  - Parsed `[ownership].shared_paths` from `vine.toml` / `.vine.toml` and added `--shared <globs>` to `garden trellis check`, permitting modified files matching declared `shared_paths` alongside `owned_paths` (preserving sealed-path precedence) and reporting declared `shared_paths` and non-fatal `shared_overlaps` in JSON/CLI output while failing on undeclared overlaps or out-of-bounds edits.
+  - Folded wave-based concurrency scheduling (`--own` / `--shared` for parallel waves, `--depends-on` for serialized dependencies, and mandatory `vine sync` + Key 3 `git diff --cc` reconciliation on shared files) into `skills/plan-implementation/SKILL.md`.
+  - Added the 3-line `Shared-File Reconciliation` disclosure inside Claim Bundle `## 2.6` and added `CRIT-SIBLING-CLOBBER` and `CRIT-SEMANTIC-CONFLICT` merge-reconciliation defect codes (verified via `vine audit inspect` `git diff --cc` and `upstream_commits_since_fork`) across Gate B/C prompts (`src/garden.nim`, `src/germinate.nim`) and synchronized skills (`skills/**`, `plugin/skills/**`, `SKILL.md`).
+
 ## [0.2.42] - 2026-12-17
 
 ### Added

@@ -112,6 +112,10 @@ Every implementer Deliverable Claim Bundle must include:
 - Sibling Callers Checked (Anti-Bandaid): <List of sibling paths / alternate inputs verified or covered by the same invariant>
 - Restraint Justification (Anti-Bloat): <Why no speculative registries, extra wrappers, grab-bag modules, or hypothetical layers were added; concrete present callers >= 2 or direct local fix>
 - Sibling Idioms & Diff Pruning (`prune-changeset`): <1–2 base siblings checked; unnecessary hunks/side-effects pruned honoring Audit-Resolution Guard; tests folded into existing suite; ceremony tags scrubbed; explicit `git add <file>` verified>
+- Shared-File Reconciliation:
+  - Overlapping Files: <`shared_overlap_files` or merge-commit files touched, or 'None'>
+  - Sibling Upstream Changes Preserved: <Upstream sibling commits/edits preserved across `vine sync` / merge, or 'None'>
+  - Zero-Clobber Verification: <`git diff --cc` / test verification confirming zero dropped sibling logic and zero semantic conflicts, or 'None'>
 - Modularization Opportunities Spotted (Optional): <Out-of-scope multi-lifecycle monoliths or V1/V2 coexistence noted for `garden plant`, or 'None'>
 ```
 

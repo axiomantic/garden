@@ -16,6 +16,7 @@ type
     contractPrimitive*: string
     contractPrimitives*: seq[string]
     sealedPaths*: seq[string]
+    sharedPaths*: seq[string]
     ownership*: Table[string, seq[string]]
     discoverySource*: string
     availableTools*: seq[string]
@@ -42,6 +43,7 @@ proc toJson*(caps: ContractCapabilities): JsonNode =
   result["contract_primitive"] = %caps.contractPrimitive
   result["contract_primitives"] = %caps.contractPrimitives
   result["sealed_paths"] = %caps.sealedPaths
+  result["shared_paths"] = %caps.sharedPaths
 
   var ownObj = newJObject()
   var ownKeys: seq[string] = @[]
@@ -435,7 +437,11 @@ proc parseLayer1VineToml(repoDir: string, caps: var ContractCapabilities): tuple
       for k, v in sections["ownership"]:
         let list = tomlValAsList(v)
         if list.len > 0:
-          caps.ownership[k.toLowerAscii()] = list
+          let normK = k.toLowerAscii().replace("-", "_")
+          if normK in ["shared_paths", "sharedpaths"]:
+            caps.sharedPaths = list
+          else:
+            caps.ownership[k.toLowerAscii()] = list
   except CatchableError as e:
     caps.warnings.add("Failed to parse " & vinePath & ": " & e.msg)
 
@@ -1643,6 +1649,7 @@ proc discoverContractCapabilities*(repoDir: string, ignoreLayer1Overrides: bool 
     var tmpL1 = ContractCapabilities(ownership: initTable[string, seq[string]]())
     discard parseLayer1VineToml(targetDir, tmpL1)
     result.ownership = tmpL1.ownership
+    result.sharedPaths = tmpL1.sharedPaths
   else:
     l1 = parseLayer1VineToml(targetDir, result)
 
@@ -1740,9 +1747,11 @@ proc renderFreshVineToml(caps: ContractCapabilities): string =
   if caps.sealedPaths.len > 0:
     lines.add("sealed_paths = " & formatTomlStringArray(caps.sealedPaths, multiline = true))
 
-  if caps.ownership.len > 0:
+  if caps.ownership.len > 0 or caps.sharedPaths.len > 0:
     lines.add("")
     lines.add("[ownership]")
+    if caps.sharedPaths.len > 0:
+      lines.add("shared_paths = " & formatTomlStringArray(caps.sharedPaths, multiline = true))
     var keys: seq[string] = @[]
     for k in caps.ownership.keys: keys.add(k)
     keys.sort()
@@ -1885,6 +1894,8 @@ proc formatTrellisGuidanceSection*(caps: ContractCapabilities, scopeRole: string
   result &= "- **Build / Type-Check Command**: `" & buildStr & "`\n"
   result &= "- **Test Command**: `" & testStr & "`\n"
   result &= "- **Sealed Contract Paths**: `" & sealedStr & "`\n"
+  if caps.sharedPaths.len > 0:
+    result &= "- **Shared Paths**: `" & caps.sharedPaths.join(", ") & "`\n"
 
   case scopeRole
   of "architect", "investigation":
@@ -1914,8 +1925,8 @@ proc printTrellisHelp*() =
   echo "      Discover polyglot contract capabilities across vine.toml, manifests, CI, and PATH"
   echo "  init [--dir <path>] [--force] [--json]"
   echo "      Populate or merge Trellis [verification] & [contracts] into vine.toml"
-  echo "  check [--dir <path>] [--task <id>] [--base <ref>] [--seal <globs>] [--own <globs>] [--skeleton] [--json]"
-  echo "      Run vine gate (--skeleton / --seal / --own) + strict vine collisions check"
+  echo "  check [--dir <path>] [--task <id>] [--base <ref>] [--seal <globs>] [--own <globs>] [--shared <globs>] [--skeleton] [--json]"
+  echo "      Run vine gate (--skeleton / --seal / --own / --shared) + strict vine collisions check"
   echo "  status [--dir <path>] [--json]"
   echo "      Show Trellis capabilities, vine.toml sealed/ownership summary, and active vine strands"
 
@@ -1968,6 +1979,8 @@ proc doTrellisDiscover(dirArg: string, jsonOutput: bool): int =
     echo "Test Command     : " & (if caps.testCommand.len > 0: caps.testCommand else: "(none)")
     echo "Contract Prim    : " & caps.contractPrimitive
     echo "Sealed Paths     : " & (if caps.sealedPaths.len > 0: caps.sealedPaths.join(", ") else: "(none)")
+    if caps.sharedPaths.len > 0:
+      echo "Shared Paths     : " & caps.sharedPaths.join(", ")
     if caps.ownership.len > 0:
       echo "Ownership Rules  : " & $caps.ownership.len & " task(s)"
     echo "Available Tools  : " & (if caps.availableTools.len > 0: caps.availableTools.join(", ") else: "(none)")
@@ -2003,6 +2016,73 @@ proc doTrellisInit(dirArg: string, force: bool, jsonOutput: bool): int =
       stderr.writeLine("[garden trellis] Error: " & initRes.message)
   return if initRes.ok: 0 else: 1
 
+proc normalizeRelGlobPath(raw: string): string =
+  result = raw.strip().replace('\\', '/')
+  while result.startsWith("./"):
+    result = result[2 .. ^1]
+  while result.endsWith("/") and result.len > 1:
+    result = result[0 .. ^2]
+
+proc matchesPathGlob*(pattern, relPath: string): bool =
+  let pat = normalizeRelGlobPath(pattern)
+  let path = normalizeRelGlobPath(relPath)
+  if pat.len == 0 or path.len == 0:
+    return false
+  if pat == path:
+    return true
+
+  let pSegs = pat.split('/')
+  let sSegs = path.split('/')
+
+  proc matchSegment(pSeg, sSeg: string): bool =
+    var pi = 0
+    var si = 0
+    var starIdx = -1
+    var matchIdx = 0
+    while si < sSeg.len:
+      if pi < pSeg.len and (pSeg[pi] == '?' or pSeg[pi] == sSeg[si]):
+        inc pi
+        inc si
+      elif pi < pSeg.len and pSeg[pi] == '*':
+        starIdx = pi
+        matchIdx = si
+        inc pi
+      elif starIdx != -1:
+        pi = starIdx + 1
+        inc matchIdx
+        si = matchIdx
+      else:
+        return false
+    while pi < pSeg.len and pSeg[pi] == '*':
+      inc pi
+    return pi == pSeg.len
+
+  # DP over path segments (handles ** across zero or more directories cleanly)
+  var dp = newSeq[seq[bool]](pSegs.len + 1)
+  for i in 0 .. pSegs.len:
+    dp[i] = newSeq[bool](sSegs.len + 1)
+  dp[0][0] = true
+  for i in 1 .. pSegs.len:
+    if pSegs[i - 1] == "**":
+      dp[i][0] = dp[i - 1][0]
+  for i in 1 .. pSegs.len:
+    for j in 1 .. sSegs.len:
+      if pSegs[i - 1] == "**":
+        dp[i][j] = dp[i - 1][j] or dp[i][j - 1]
+      elif matchSegment(pSegs[i - 1], sSegs[j - 1]):
+        dp[i][j] = dp[i - 1][j - 1]
+  return dp[pSegs.len][sSegs.len]
+
+proc matchesAnyPathGlob*(patterns: seq[string], relPath: string): bool =
+  for pat in patterns:
+    if matchesPathGlob(pat, relPath):
+      return true
+  return false
+
+proc vineGateSupportsShared(vineBin: string): bool =
+  let (helpOut, _) = execCmdEx(quoteShell(vineBin) & " gate --help")
+  return helpOut.contains("--shared")
+
 proc parseJsonOrRaw(raw: string): JsonNode =
   let trimmed = raw.strip()
   if trimmed.len > 0 and (trimmed.startsWith("{") or trimmed.startsWith("[")):
@@ -2018,12 +2098,29 @@ proc doTrellisCheck(
   baseRef: string,
   sealGlobs: seq[string],
   ownGlobs: seq[string],
+  sharedGlobs: seq[string],
   skeleton: bool,
   jsonOutput: bool
 ): int =
   let targetDir = if dirArg.len > 0: canonicalizePath(dirArg) else: findProjectRoot()
   let caps = discoverContractCapabilities(targetDir)
   let vineBin = resolveVineExe()
+
+  var effectiveSharedPaths: seq[string] = @[]
+  for sp in caps.sharedPaths:
+    if sp.len > 0 and sp notin effectiveSharedPaths:
+      effectiveSharedPaths.add(sp)
+  for sp in sharedGlobs:
+    if sp.len > 0 and sp notin effectiveSharedPaths:
+      effectiveSharedPaths.add(sp)
+
+  var effectiveSealedPaths: seq[string] = @[]
+  for sp in sealGlobs:
+    if sp.len > 0 and sp notin effectiveSealedPaths:
+      effectiveSealedPaths.add(sp)
+  for sp in caps.sealedPaths:
+    if sp.len > 0 and sp notin effectiveSealedPaths:
+      effectiveSealedPaths.add(sp)
 
   if vineBin.len == 0:
     let errMsg = "BLOCKER: MISSING_DEPENDENCY: 'vine' executable not found on PATH."
@@ -2034,11 +2131,14 @@ proc doTrellisCheck(
         "exit_code": 1,
         "dir": targetDir,
         "error": errMsg,
+        "shared_paths": effectiveSharedPaths,
         "capabilities": caps.toJson()
       })
     else:
       stderr.writeLine("[garden trellis check] Error: " & errMsg)
     return 1
+
+  let nativeSharedSupport = (effectiveSharedPaths.len > 0) and vineGateSupportsShared(vineBin)
 
   var gateArgs: seq[string] = @[quoteShell(vineBin), "gate"]
   if taskId.len > 0:
@@ -2057,19 +2157,89 @@ proc doTrellisCheck(
   for o in ownGlobs:
     gateArgs.add("--own")
     gateArgs.add(quoteShell(o))
+  if effectiveSharedPaths.len > 0 and nativeSharedSupport:
+    for sh in effectiveSharedPaths:
+      gateArgs.add("--shared")
+      gateArgs.add(quoteShell(sh))
   gateArgs.add("--json")
 
-  let (gateOut, gateCode) = execCmdEx(gateArgs.join(" "))
-  let gateJson = parseJsonOrRaw(gateOut)
+  var (gateOut, gateCode) = execCmdEx(gateArgs.join(" "))
+  var gateJson = parseJsonOrRaw(gateOut)
+
+  # Compatibility shim for vine binaries without native --shared support:
+  # Check 1 (Contract Tampering / sealed_paths) already ran before Check 3 (out_of_scope_files).
+  # If vine gate failed solely because modified files matched declared non-sealed shared_paths,
+  # run the project's test command so semantic verification still executes with zero Green Mirage.
+  if (not nativeSharedSupport) and gateCode == 9 and effectiveSharedPaths.len > 0 and
+     gateJson.kind == JObject and gateJson.getOrDefault("status").getStr("") == "ownership_violation" and
+     gateJson.hasKey("out_of_scope_files") and gateJson["out_of_scope_files"].kind == JArray and
+     gateJson["out_of_scope_files"].len > 0:
+    var allOutOfScopeAreShared = true
+    for item in gateJson["out_of_scope_files"]:
+      let p = item.getStr("")
+      if p.len == 0 or not matchesAnyPathGlob(effectiveSharedPaths, p) or
+         (not skeleton and matchesAnyPathGlob(effectiveSealedPaths, p)):
+        allOutOfScopeAreShared = false
+        break
+    if allOutOfScopeAreShared:
+      if caps.testCommand.len > 0:
+        let (tOut, tCode) = execCmdEx(caps.testCommand, workingDir = targetDir)
+        if tCode == 0:
+          gateCode = 0
+          gateJson["status"] = %"ok"
+          gateJson["clean"] = %true
+          gateJson["ownership_gate"] = %"PASS"
+          gateJson["shared_paths"] = %effectiveSharedPaths
+        else:
+          gateCode = tCode
+          gateJson["status"] = %"test_failed"
+          gateJson["clean"] = %false
+          gateJson["error"] = %("Test suite failed during shared_paths check: " & tOut.strip())
+      else:
+        gateCode = 0
+        gateJson["status"] = %"ok"
+        gateJson["clean"] = %true
+        gateJson["ownership_gate"] = %"PASS"
+        gateJson["shared_paths"] = %effectiveSharedPaths
 
   let repoRoot = resolveRepoRootForCollisions(targetDir)
   let colCmd = quoteShell(vineBin) & " collisions --repo " & quoteShell(repoRoot) & " --json"
   let (colOut, colCode) = execCmdEx(colCmd)
   let colJson = parseJsonOrRaw(colOut)
 
+  var undeclaredCollisions = newJArray()
+  var sharedOverlaps = newJArray()
+  var seenSharedFiles: seq[string] = @[]
+
+  if colJson.kind == JObject:
+    if colJson.hasKey("shared_overlaps") and colJson["shared_overlaps"].kind == JArray:
+      for item in colJson["shared_overlaps"]:
+        let f = item.getOrDefault("file").getStr("")
+        if f.len > 0 and f notin seenSharedFiles:
+          seenSharedFiles.add(f)
+          sharedOverlaps.add(item)
+    if colJson.hasKey("collisions") and colJson["collisions"].kind == JArray:
+      for item in colJson["collisions"]:
+        let f = item.getOrDefault("file").getStr("")
+        let isDeclaredShared =
+          f.len > 0 and
+          effectiveSharedPaths.len > 0 and
+          matchesAnyPathGlob(effectiveSharedPaths, f) and
+          (skeleton or not matchesAnyPathGlob(effectiveSealedPaths, f))
+        if isDeclaredShared:
+          if f notin seenSharedFiles:
+            seenSharedFiles.add(f)
+            sharedOverlaps.add(item)
+        else:
+          undeclaredCollisions.add(item)
+
   let hasCollisions =
-    (colJson.kind == JObject) and
-    (colJson.getOrDefault("has_collisions").getBool(false) or colJson.getOrDefault("collision_count").getInt(0) > 0)
+    if colJson.kind == JObject and colJson.hasKey("collisions") and colJson["collisions"].kind == JArray:
+      undeclaredCollisions.len > 0
+    else:
+      (colJson.kind == JObject) and
+      (colJson.getOrDefault("has_collisions").getBool(false) or colJson.getOrDefault("collision_count").getInt(0) > 0)
+  let hasSharedOverlaps = sharedOverlaps.len > 0
 
   var finalCode = 0
   var statusStr = "ok"
@@ -2089,8 +2259,8 @@ proc doTrellisCheck(
   elif hasCollisions:
     finalCode = 9
     statusStr = "ownership_violation"
-    let cnt = colJson.getOrDefault("collision_count").getInt(0)
-    errDetail = "Ownership Collision Violation: vine collisions detected " & $cnt & " active strand file collision(s)."
+    let cnt = if undeclaredCollisions.len > 0: undeclaredCollisions.len else: colJson.getOrDefault("collision_count").getInt(0)
+    errDetail = "Ownership Collision Violation: vine collisions detected " & $cnt & " undeclared active strand file collision(s)."
   elif colCode != 0:
     finalCode = colCode
     statusStr = "error"
@@ -2104,6 +2274,11 @@ proc doTrellisCheck(
     "repo_root": repoRoot,
     "skeleton": skeleton,
     "has_collisions": hasCollisions,
+    "collision_count": undeclaredCollisions.len,
+    "shared_paths": effectiveSharedPaths,
+    "has_shared_overlaps": hasSharedOverlaps,
+    "shared_overlap_count": sharedOverlaps.len,
+    "shared_overlaps": sharedOverlaps,
     "capabilities": caps.toJson(),
     "vine_gate": gateJson,
     "vine_collisions": colJson
@@ -2119,6 +2294,10 @@ proc doTrellisCheck(
       echo "  Directory : " & targetDir
       echo "  Language  : " & (if caps.language.len > 0: caps.language else: "(generic)")
       echo "  Collisions: 0"
+      if effectiveSharedPaths.len > 0:
+        echo "  Shared    : " & effectiveSharedPaths.join(", ")
+      if hasSharedOverlaps:
+        echo "  Shared Ov : " & $sharedOverlaps.len & " declared non-fatal overlap(s)"
     else:
       stderr.writeLine("[garden trellis check] FAIL (exit " & $finalCode & "): " & (if errDetail.len > 0: errDetail else: statusStr))
 
@@ -2152,6 +2331,7 @@ proc doTrellisStatus(dirArg: string, jsonOutput: bool): int =
     "vine_config_path": vinePath,
     "capabilities": caps.toJson(),
     "sealed_paths": caps.sealedPaths,
+    "shared_paths": caps.sharedPaths,
     "ownership": ownObj,
     "vine_strands": vineStrands
   }
@@ -2168,6 +2348,8 @@ proc doTrellisStatus(dirArg: string, jsonOutput: bool): int =
     echo "Build Command: " & (if caps.buildCommand.len > 0: caps.buildCommand else: "(none)")
     echo "Test Command : " & (if caps.testCommand.len > 0: caps.testCommand else: "(none)")
     echo "Sealed Paths : " & (if caps.sealedPaths.len > 0: caps.sealedPaths.join(", ") else: "(none)")
+    if caps.sharedPaths.len > 0:
+      echo "Shared Paths : " & caps.sharedPaths.join(", ")
     if ownKeys.len > 0:
       echo "Ownership:"
       for k in ownKeys:
@@ -2211,6 +2393,7 @@ proc doTrellis*(args: seq[string]): int =
   var baseRef = ""
   var sealGlobs: seq[string] = @[]
   var ownGlobs: seq[string] = @[]
+  var sharedGlobs: seq[string] = @[]
   var skeleton = false
 
   case action
@@ -2263,8 +2446,8 @@ proc doTrellis*(args: seq[string]): int =
     return doTrellisInit(dirArg, force, jsonOutput)
 
   of "check":
-    const validOpts = "--dir, -d, --project-dir, -p, --task, --base, --parent, -b, --seal, --own, --skeleton, --json, -j"
-    const usage = "garden trellis check [--dir <path>] [--task <id>] [--base <ref>] [--seal <globs>] [--own <globs>] [--skeleton] [--json]"
+    const validOpts = "--dir, -d, --project-dir, -p, --task, --base, --parent, -b, --seal, --own, --shared, --skeleton, --json, -j"
+    const usage = "garden trellis check [--dir <path>] [--task <id>] [--base <ref>] [--seal <globs>] [--own <globs>] [--shared <globs>] [--skeleton] [--json]"
     var i = 0
     while i < rest.len:
       let a = rest[i]
@@ -2291,7 +2474,10 @@ proc doTrellis*(args: seq[string]): int =
       elif a == "--own" and i + 1 < rest.len:
         inc i; appendCsvList(ownGlobs, rest[i])
       elif a.startsWith("--own="): appendCsvList(ownGlobs, a[6 .. ^1])
-      elif a in ["--dir", "-d", "--project-dir", "-p", "--task", "--task-id", "--base", "--parent", "-b", "--seal", "--own"]:
+      elif a == "--shared" and i + 1 < rest.len:
+        inc i; appendCsvList(sharedGlobs, rest[i])
+      elif a.startsWith("--shared="): appendCsvList(sharedGlobs, a[9 .. ^1])
+      elif a in ["--dir", "-d", "--project-dir", "-p", "--task", "--task-id", "--base", "--parent", "-b", "--seal", "--own", "--shared"]:
         stderr.writeLine("[garden trellis check] Error: Missing value for " & a)
         return 1
       elif a.startsWith("-"):
@@ -2299,7 +2485,7 @@ proc doTrellis*(args: seq[string]): int =
       elif taskId.len == 0:
         taskId = a
       inc i
-    return doTrellisCheck(dirArg, taskId, baseRef, sealGlobs, ownGlobs, skeleton, jsonOutput)
+    return doTrellisCheck(dirArg, taskId, baseRef, sealGlobs, ownGlobs, sharedGlobs, skeleton, jsonOutput)
 
   of "status":
     const validOpts = "--dir, -d, --project-dir, -p, --json, -j"
