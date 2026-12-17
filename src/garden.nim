@@ -1265,7 +1265,11 @@ proc buildTmuxSpawnCommand*(
     if effSkill.len > 0:
       cmdParts.add("--skill")
       cmdParts.add(quoteShell(effSkill))
-  cmdParts.add(quoteShell("Read and execute the bootstrap instructions in " & promptFilePath))
+    cmdParts.add("--append-system-prompt")
+    cmdParts.add(quoteShell(promptFilePath))
+    cmdParts.add(quoteShell("Execute your onboarding instructions now: register with Rhizo, announce WORKER_READY, and await tasks."))
+  else:
+    cmdParts.add(quoteShell("Read and execute the bootstrap instructions in " & promptFilePath))
   let innerCmd = cmdParts.join(" ")
   if tmuxSession.len > 0:
     if createSession:
@@ -1274,6 +1278,23 @@ proc buildTmuxSpawnCommand*(
       result = "tmux new-window -d -t " & quoteShell(tmuxSession) & " -n " & quoteShell(w.name) & " -c " & quoteShell(cfg.targetRepo) & " " & quoteShell(innerCmd)
   else:
     result = "tmux new-window -n " & quoteShell(w.name) & " -c " & quoteShell(cfg.targetRepo) & " " & quoteShell(innerCmd)
+
+var tmuxDetachedSeq {.global.} = 0
+
+proc runDetachedTmuxCommand*(cmd: string): tuple[output: string, exitCode: int] =
+  ## Execute a detached tmux command without inheriting stdin/stdout/stderr pipes.
+  ## Prevents forked tmux servers from holding parent pipe FDs open across Nim/Node callers.
+  inc tmuxDetachedSeq
+  let errFile = getTempDir() / ("garden-tmux-" & $getCurrentProcessId() & "-" & $tmuxDetachedSeq & ".err")
+  try:
+    let wrapped = "(" & cmd & "\n) </dev/null >/dev/null 2>" & quoteShell(errFile)
+    let code = execCmd(wrapped)
+    let errOut = if fileExists(errFile): readFile(errFile) else: ""
+    result = (errOut, code)
+  finally:
+    if fileExists(errFile):
+      try: removeFile(errFile)
+      except CatchableError: discard
 
 proc getGardenTempDir*(projectName: string): string =
   let base = if dirExists("/tmp"): "/tmp" else: getTempDir()
@@ -1692,7 +1713,7 @@ proc doPrompts*(
             optModel = optModel,
             optSkill = optSkill
           )
-        let (tOut, tCode) = execCmdEx(generatedCards[i].tmuxCommand)
+        let (tOut, tCode) = runDetachedTmuxCommand(generatedCards[i].tmuxCommand)
         if tCode == 0:
           tmuxSpawned.add(generatedCards[i].worker.name)
           if useDetachedTmux:

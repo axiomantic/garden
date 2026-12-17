@@ -1,7 +1,7 @@
 # tests/test_garden.nim
 # Comprehensive unit & integration tests for Garden CLI and Guide management engine.
 
-import std/[os, osproc, strutils, json, unittest]
+import std/[os, osproc, strutils, json, times, unittest]
 import ../src/guide
 import ../src/seed
 import ../src/germinate
@@ -1548,20 +1548,21 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
     for idx in 0 ..< jPiEnv["workers"].len:
       let w = jPiEnv["workers"][idx]
       let tmuxCmd = w["tmux_command"].getStr()
+      let promptPath = w["file_path"].getStr()
       let wName = w["name"].getStr()
-      if idx == 0:
-        check tmuxCmd.startsWith("tmux new-session -d -s " & quoteShell(expectedSession) & " -n " & quoteShell(wName))
-      else:
-        check tmuxCmd.startsWith("tmux new-window -d -t " & quoteShell(expectedSession) & " -n " & quoteShell(wName))
-      let agentIdx = tmuxCmd.find("RHIZO_AGENT_NAME=" & wName)
-      let redisIdx = tmuxCmd.find("RHIZO_REDIS_URL=redis://127.0.0.1:6399")
-      let piIdx = tmuxCmd.find(" pi --approve")
-      check agentIdx > 0
-      check redisIdx > agentIdx
-      check piIdx > redisIdx
-      check tmuxCmd.contains("--provider openai")
-      check tmuxCmd.contains("--model gpt-5.4")
-      check tmuxCmd.contains("--skill /opt/garden/skills")
+      let expectedPiInner =
+        "env RHIZO_AGENT_NAME=" & quoteShell(wName) &
+        " RHIZO_REDIS_URL=" & quoteShell("redis://127.0.0.1:6399") &
+        " pi --approve --provider openai --model gpt-5.4 --skill /opt/garden/skills" &
+        " --append-system-prompt " & quoteShell(promptPath) & " " &
+        quoteShell("Execute your onboarding instructions now: register with Rhizo, announce WORKER_READY, and await tasks.")
+      let expectedPiTmux =
+        if idx == 0:
+          "tmux new-session -d -s " & quoteShell(expectedSession) & " -n " & quoteShell(wName) & " -c " & quoteShell(jPiEnv["target_repo"].getStr()) & " " & quoteShell(expectedPiInner)
+        else:
+          "tmux new-window -d -t " & quoteShell(expectedSession) & " -n " & quoteShell(wName) & " -c " & quoteShell(jPiEnv["target_repo"].getStr()) & " " & quoteShell(expectedPiInner)
+      check tmuxCmd == expectedPiTmux
+      check not tmuxCmd.contains("Read and execute")
       let promptBody = w["prompt"].getStr()
       check promptBody.contains("EPHEMERAL TMUX COMPLETION & CLEAN EXIT")
       check promptBody.contains("rhizo close \"" & wName & "\"")
@@ -1578,8 +1579,26 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
     check jPiCli["workers"][0]["tmux_command"].getStr().startsWith("tmux new-session -d -s custom-sess-1 ")
     check jPiCli["workers"][0]["tmux_command"].getStr().contains("--provider anthropic")
     check jPiCli["workers"][0]["tmux_command"].getStr().contains("--model claude-sonnet-4")
+    check jPiCli["workers"][0]["tmux_command"].getStr().contains("--append-system-prompt " & quoteShell(jPiCli["workers"][0]["file_path"].getStr()))
+    check not jPiCli["workers"][0]["tmux_command"].getStr().contains("Read and execute")
 
-    # 4. garden teardown --tmux-session / --kill-tmux --json succeeds cleanly even when tmux session does not exist
+    # 4. runDetachedTmuxCommand does not hang on forked background children and captures stderr on error
+    let t0 = epochTime()
+    let (bgOut, bgCode) = runDetachedTmuxCommand("sleep 5 &")
+    let elapsed = epochTime() - t0
+    check bgCode == 0
+    check bgOut == ""
+    check elapsed < 1.0
+
+    let (errOut, errCode) = runDetachedTmuxCommand("echo 'tmux-boom' >&2; exit 7")
+    check errCode == 7
+    check errOut.strip() == "tmux-boom"
+    var leftoverErrFiles = 0
+    for f in walkFiles(getTempDir() / ("garden-tmux-" & $getCurrentProcessId() & "-*.err")):
+      inc leftoverErrFiles
+    check leftoverErrFiles == 0
+
+    # 5. garden teardown --tmux-session / --kill-tmux --json succeeds cleanly even when tmux session does not exist
     let (tdOut, tdCode) = runGardenInProcess(@["teardown", "--project", tmpProj, "--agent", tmpProj & "-nonexistent", "--tmux-session", "nonexistent-garden-sess", "--kill-tmux", "--json"])
     check tdCode == 0
     let jTd = parseJson(tdOut.strip())

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Detached Tmux FD Inheritance Hang & `pi` System-Prompt Onboarding (`src/garden.nim`, `tests/test_garden.nim`)**:
+  - Added `runDetachedTmuxCommand` in `src/garden.nim` to execute detached `tmux` spawn commands with stdin/stdout redirected to `/dev/null` and stderr captured via a temporary file (cleaned up in `finally:`), preventing newly forked `tmux` server daemons from inheriting open stdout/stderr pipe FDs and hanging `garden launch --tmux --json` or `garden_launch` MCP calls.
+  - Updated `buildTmuxSpawnCommand` for `pi` workers (`htPi`) to pass the bootstrap prompt via `--append-system-prompt <promptFilePath>` with a clean onboarding user turn (`"Execute your onboarding instructions now: register with Rhizo, announce WORKER_READY, and await tasks."`), keeping bootstrap directives in the system prompt instead of tool-read output while leaving non-`pi` harnesses unchanged.
+
 ## [0.2.44] - 2026-12-17
 
 ### Added
