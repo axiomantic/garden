@@ -912,7 +912,7 @@ class ContractTest(unittest.TestCase):
           removeDir(skelDir)
         let sibA = "task-trellis-sib-a-" & $getCurrentProcessId()
         let sibB = "task-trellis-sib-b-" & $getCurrentProcessId()
-        let (newAOut, newACode) = execCmdEx(cleanEnvPrefixCmd() & quoteShell(vineBin) & " new " & sibA & " --repo " & quoteShell(repo) & " --parent main --own " & quoteShell("src/contracts.py"))
+        let (newAOut, newACode) = execCmdEx(cleanEnvPrefixCmd() & quoteShell(vineBin) & " new " & sibA & " --repo " & quoteShell(repo) & " --parent main --own " & quoteShell("src/contracts.py") & " --shared " & quoteShell("src/shared_reg.py"))
         check newACode == 0
         let dirA = parseJson(newAOut)["strand_path"].getStr()
         commitTestFile(dirA, "src/contracts.py", "def verify_token(tok: str) -> bool:\n    return tok == 'ok'\n", "sib A edit")

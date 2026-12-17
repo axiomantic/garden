@@ -866,6 +866,11 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     check prompt.contains("Vine tracks strand identity in `.git/config`")
     check prompt.contains("zero on-disk `.vine.json` state files")
     check prompt.contains("vine changelog")
+    check prompt.contains("--section <Added|Changed|Fixed>")
+    check prompt.contains("--local")
+    check prompt.contains("vine changelog --list --epic epic/<slug>")
+    check prompt.contains("vine changelog --assemble --epic epic/<slug>")
+    check prompt.contains("ExitGateEpicIntegration = 13")
     check prompt.contains("vine gate")
     check prompt.contains("vine submit")
     check prompt.contains("Two-Point Diff Mandate")
@@ -1326,6 +1331,10 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
         check brief.contains("CRIT-CONVOLUTED-BLOAT")
         check brief.contains("frame-problem")
         check brief.contains("vine submit")
+        check brief.contains("--section <Added|Changed|Fixed>")
+        check brief.contains("--local")
+        check brief.contains("vine changelog --assemble --epic epic/<slug>")
+        check brief.contains("ExitGateEpicIntegration = 13")
         check brief.contains("YOU ARE NOT THE AUDITOR")
       elif roleSlug == "auditor":
         foundAudit = true
@@ -1449,6 +1458,10 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
     check implGerm.contains("CRIT-NARROW-BANDAID")
     check implGerm.contains("CRIT-MONOLITH-ACCRETION")
     check implGerm.contains("CRIT-CONVOLUTED-BLOAT")
+    check implGerm.contains("--section <Added|Changed|Fixed>")
+    check implGerm.contains("--local")
+    check implGerm.contains("vine changelog --assemble --epic epic/seed-ah-1")
+    check implGerm.contains("ExitGateEpicIntegration = 13")
     let auditGerm = generateGerminatePrompt(s, "garden-audit", "Adversarial Auditor", "auditor", "garden")
     check auditGerm.contains("Six Pillars")
     check auditGerm.contains("Anti-Heuristic & Non-Arbitrary Decision Logic")
@@ -1699,6 +1712,21 @@ suite "Garden frame-problem, altitude-check & prune-changeset Skills & Scrub Sui
     check readFile(getCurrentDir() / "skills" / "plan-implementation" / "SKILL.md").contains("--depends-on")
     check readFile(getCurrentDir() / "skills" / "orchestrate-swarm" / "SKILL.md").contains("CRIT-SIBLING-CLOBBER")
     check readFile(getCurrentDir() / "skills" / "garden" / "SKILL.md").contains("CRIT-SEMANTIC-CONFLICT")
+    for relSkill in [
+      "skills/orchestrate-swarm/SKILL.md",
+      "skills/orchestrate-swarm/references/sops.md",
+      "skills/plan-implementation/SKILL.md",
+      "skills/launch-workers/SKILL.md",
+      "skills/garden/SKILL.md",
+      "SKILL.md"
+    ]:
+      let body = readFile(getCurrentDir() / relSkill)
+      check body.contains("vine changelog --list --epic epic/<slug>")
+      check body.contains("vine changelog --assemble --epic epic/<slug>")
+      check body.contains("ExitGateEpicIntegration = 13")
+      if relSkill.startsWith("skills/"):
+        check body == readFile(getCurrentDir() / "plugin" / relSkill)
+    check readFile(getCurrentDir() / "SKILL.md") == readFile(getCurrentDir() / "skills" / "garden" / "SKILL.md")
     check readFile(getCurrentDir() / "skills" / "dialectical-pump" / "SKILL.md").contains("Sibling Idioms & Diff Pruning")
     check readFile(getCurrentDir() / "README.md").contains("The 8 Core Skills (+ Master Entrypoint)")
     check readFile(getCurrentDir() / "README.md").contains("9 Garden skills")

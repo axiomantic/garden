@@ -20,6 +20,7 @@ The Orchestrator authors `implementation_plan.md` adhering to four core invarian
 4. **Contract-First Trellis & Skeleton Anchoring (Default Mode)**: Contract-First Trellis is active by default across Garden (`--no-trellis` opt-out is reserved exclusively for trivial single-file tweaks). Discover concrete toolchain/contract capabilities first via `garden trellis discover --json` (and run `garden trellis init` if `vine.toml` lacks `[contracts]`), then anchor every implementation plan directly to the committed types, interfaces, callable stubs (`UNIMPLEMENTED_CONTRACT`), and red contract test suites established during Stage 3.5 on `epic/<slug>` (`vine submit --skeleton --seal`).
    - *Contract Immutability*: Workers branching off `--parent epic/<slug>` MUST NOT alter exported type declarations, sealed contract paths (`--seal`), or signatures, nor weaken contract tests, without an approved `[DESIGN ADDENDUM]`.
    - *Disjoint Ownership (`--own`), Declared Shared Paths (`--shared`), Wave-Based Concurrency (`--depends-on`) & Sibling Collision Avoidance (`altitude-check` + `prune-changeset`)*: Every task in `implementation_plan.md` must declare cohesive target module placement (extending a single-lifecycle owner or creating a named sibling module with thin call-site wiring instead of appending to a shared multi-concern monolith, avoiding `CRIT-MONOLITH-ACCRETION` and generic grab-bag modules) and non-overlapping `--own` file ownership globs per parallel child strand (plus optional `--shared "<globs>"` / `[ownership].shared_paths` for explicitly coordinated shared files), validated via `garden trellis check --own "<globs>" --shared "<globs>" --json` (`ExitGateOwnershipViolation` = 9 on undeclared sibling overlap or edits outside owned/shared paths; sealed paths always take precedence over `--shared`). Schedule tasks in **waves**: tasks with disjoint `--own` globs or declared `--shared` files run in the **same parallel wave**, while contract or logical dependencies serialize across waves via `--depends-on`. Whenever two strands in the same wave touch a declared `--shared` file, the second strand to weave MUST run `vine sync` before `vine submit`, disclose `Shared-File Reconciliation` in Claim Bundle `## 2.6`, and pass Key 3 `git diff --cc` + `upstream_commits_since_fork` verification against `CRIT-SIBLING-CLOBBER` and `CRIT-SEMANTIC-CONFLICT`. Per [`prune-changeset`](../prune-changeset/SKILL.md) Lens 4 & Lens 5, inspect existing `tests/test_*.*` suites first and map each task's tests into existing subsystem suites (`1` test module per subsystem, never per-task test files) when non-overlapping—or declare shared test files via `--shared` / schedule disjoint `--own` test globs across concurrent strands on `epic/<slug>` so parallel strands do not blindly append to the bottom of a shared untouched test file (`CRIT-TEST-BLOAT`, `CRIT-HYGIENE-DRIFT`), verifying `git merge-tree --write-tree` against active sibling heads before `vine submit`.
+   - *Epic Changelog Queue & Assembly Ceremony*: On epic child strands (`--parent epic/<slug>`), workers MUST NOT edit `CHANGELOG.md` directly (nor list `CHANGELOG.md` in `--shared`) unless explicitly directed (`--local`); instead, run `vine changelog "<entry>" [--section <Added|Changed|Fixed>]`, which auto-queues entries to Redis without touching `CHANGELOG.md` on disk and eliminates parallel merge conflicts. Before weaving `epic/<slug>` into `main`, the Lead Orchestrator inspects with `vine changelog --list --epic epic/<slug>`, assembles entries under `## [Unreleased]` via `vine changelog --assemble --epic epic/<slug>`, and commits `CHANGELOG.md` (enforced by `ExitGateEpicIntegration = 13`).
    - *Anti-Mock-Fallback*: Workers must NEVER implement silent mock fallbacks (e.g. `lesMockFallback`); missing dependencies require immediately halting with `BLOCKER: MISSING_DEPENDENCY`.
 5. **Auditor Merge-Clerk Decoupling & Inverted Effort Gradient**: The independent Adversarial Auditor ONLY inspects and ratifies Key 3 (`vine audit inspect` + `vine audit approve/reject`). Rejection is the fast path for any defect (`vine audit reject`); approval requires `--evidence "..."` citing changed files, call-sites, and negative controls. Using `--force` on audit approvals is strictly prohibited. The Auditor NEVER runs `vine weave`, NEVER edits `ROADMAP.md`, and NEVER resolves `CHANGELOG.md` merge conflicts on behalf of workers. Weaving is strictly the Lead Orchestrator's role.
 6. **Zero Silent Architectural Drift**: If an implementer encounters an unforeseen constraint during coding, it cannot unilaterally alter the architecture. It must submit a formal design addendum.
@@ -53,9 +54,9 @@ Schedule tasks into waves using `--own` / `--shared` and `--depends-on`:
 
 | Wave | Task ID | Owner | `--own` Globs | `--shared` Globs | `--depends-on` |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Wave 1 | `task-core-ds` | `@architect` | `src/types.nim,src/parser.nim` | `src/registry.nim,CHANGELOG.md` | *(none)* |
-| Wave 1 | `task-test-harness` | `@auditor` | `tests/test_harness.py` | `src/registry.nim,CHANGELOG.md` | *(none)* |
-| Wave 2 | `task-cli-wiring` | `@implementer` | `src/commands/generate.nim` | `CHANGELOG.md` | `task-core-ds,task-test-harness` |
+| Wave 1 | `task-core-ds` | `@architect` | `src/types.nim,src/parser.nim` | `src/registry.nim` | *(none)* |
+| Wave 1 | `task-test-harness` | `@auditor` | `tests/test_harness.py` | `src/registry.nim` | *(none)* |
+| Wave 2 | `task-cli-wiring` | `@implementer` | `src/commands/generate.nim` | *(none)* | `task-core-ds,task-test-harness` |
 
 Before modifying any non-mergeable resource (e.g. migration scripts, binary fixtures), the designated worker must obtain an atomic lease:
 - **Lock Target**: `file:src/config.nim`
@@ -81,7 +82,7 @@ For all parallel development tracks:
    - Never implement fake mock fallbacks (`lesMockFallback`); halt with `BLOCKER: MISSING_DEPENDENCY` if dependencies are unavailable.
    - Run local unit tests and formatters.
 3. **Three-Key Gate Verification**:
-   - **Worker**: Runs `vine submit --author <worker>` (evaluates Key 1 mechanical merge-tree + Key 2 live compiler/test suite + changelog, and stamps cryptographic delivery ticket / `gate_token`).
+   - **Worker**: Records changelog via `vine changelog "<entry>" [--section <Added|Changed|Fixed>]` (auto-queues to Redis on `--parent epic/<slug>` without editing `CHANGELOG.md` on disk unless `--local` is explicitly directed), then runs `vine submit --author <worker>` (evaluates Key 1 mechanical merge-tree + Key 2 live compiler/test suite + changelog, and stamps cryptographic delivery ticket / `gate_token`).
    - **Independent Auditor**: Inspects Six Pillars (including Pillar 6 Anti-Heuristic overriding Literal Fidelity) via `vine audit inspect <task_id>` and runs:
      ```bash
      # Step 1: Mandatory forensic inspection
@@ -94,8 +95,12 @@ For all parallel development tracks:
      *(Note: In Multiplexed Router harnesses such as Google Antigravity, OpenCode, and Pi, per-turn `--listen` re-arming is handled automatically by the host `rhizo router` service).*
      Remember: THE WORKER IS NOT THE AUDITOR. Auditors NEVER use `--force` and NEVER act as release/merge clerks (no editing `ROADMAP.md`, no resolving `CHANGELOG.md` merge conflicts, and no weaving on behalf of workers).
 4. **Trunk Weaving & DAG Cascading (Lead Orchestrator Role)**:
-   *Fast-forwards ratified branch into epic/<slug> or main, automatically calls `rhizo task complete <task_id>`, and unblocks downstream DAG child tasks (`BLOCKED` $\rightarrow$ `QUEUED`):*
+   *Before weaving `epic/<slug>` into `main`, inspect queued epic changelog entries (`vine changelog --list --epic epic/<slug>`), assemble them under `## [Unreleased]` (`vine changelog --assemble --epic epic/<slug>`), and commit `CHANGELOG.md` (enforced by `ExitGateEpicIntegration = 13`). Then fast-forward the ratified branch into `epic/<slug>` or `main`, automatically calling `rhizo task complete <task_id>` and unblocking downstream DAG child tasks (`BLOCKED` $\rightarrow$ `QUEUED`):*
    ```bash
+   # Before epic/<slug> -> main weave:
+   vine changelog --list --epic epic/<slug>
+   vine changelog --assemble --epic epic/<slug>
+   git add CHANGELOG.md && git commit -m "docs: assemble changelog for epic/<slug>"
    vine weave
    ```
 

@@ -132,7 +132,7 @@ The independent Auditor initiates **Key 3: The Pre-Weave Adversarial Code Audit 
 
 1. **Thesis Intake**: Demand the worker's **Deliverable Claim Bundle** (task contract, Two-Point Diff mapping, **Gate B Decision & Transition Mechanisms disclosure + `## 2.6. Altitude Framing & Changeset Minimalism` disclosure**, verified explicit `git add <file>` staging rather than `git add -A`, sibling `git merge-tree --write-tree` check when active sibling strands exist, test evidence, negative controls, Phase 0 Break-It Test verification when applicable, delivery ticket).
 2. **Six-Pillar Presumption-of-Guilt Audit (Gate C)**:
-   - **Changelog Gate (Key 2 Interlock)**: If the repository contains a changelog (`CHANGELOG.md`, `changelog.md`, etc.), verify that changes are documented under `## [Unreleased]`. Confirm `vine gate` passed without changelog violations (or verify worker ran `vine changelog "..."`). Reject if an existing changelog is untouched unless `--allow-no-changelog` was explicitly approved.
+   - **Changelog Gate (Key 2 Interlock & Epic Changelog Queue)**: If the repository contains a changelog (`CHANGELOG.md`, `changelog.md`, etc.), verify that changes are documented under `## [Unreleased]` (or queued in Redis on epic child strands). On `--parent epic/<slug>` child strands, workers MUST record entries via `vine changelog "<entry>" [--section <Added|Changed|Fixed>]` (auto-queues to Redis without editing `CHANGELOG.md` on disk, eliminating parallel `CHANGELOG.md` merge conflicts) and MUST NOT edit `CHANGELOG.md` directly unless explicitly directed (`--local`). Confirm `vine gate` passed without changelog violations. Reject if an existing changelog is untouched and no epic queue entry was recorded unless `--allow-no-changelog` was explicitly approved.
    - **Pillar 1 (Closed-Circuit Two-Point Diff)**: Inspect strand diff against `origin/main` (`git -C "$strand_path" diff --name-only origin/main...HEAD`). Confirm both Provider and live Consumer call-sites are modified. Reject hermetic shelfware lacking a live consumer.
    - **Pillar 2 (Holistic Integration & Zero Silent Mock Fallbacks)**: Verify real production integration (no hollow mocks, stubs, naive string splits, swallowed exceptions, or silent mock fallbacks).
    - **Pillar 3 (Literal Fidelity & Reference Parity — Subordinate to Pillar 6)**: When duplicating functionality, porting, or executing specific operator directives, demand literal true fidelity—EXCEPT where the task prompt/spec/addendum itself prescribed a heuristic hand-wave, in which case Pillar 6 overrides Literal Fidelity (`CRIT-HEURISTIC-SPEC`).
@@ -154,6 +154,11 @@ The independent Auditor initiates **Key 3: The Pre-Weave Adversarial Code Audit 
      This verifies the delivery ticket, stamps a cryptographic `audit_token`, and marks the strand `AUDIT_RATIFIED`. Auditor notifies orchestrator.
 4. **Weave & Auto-Complete (Executed Exclusively by Lead Orchestrator)**:
 ```bash
+# 0. Epic-to-Main Changelog Assembly (required when weaving epic/<slug> into main; enforced by ExitGateEpicIntegration = 13):
+vine changelog --list --epic epic/<slug>
+vine changelog --assemble --epic epic/<slug>
+git add CHANGELOG.md && git commit -m "docs: assemble changelog for epic/<slug>"
+
 # 1. Weave the verified, ratified strand into main (Lead Orchestrator role):
 # Mechanically verifies audit_token, fast-forward merges, prunes strand,
 # and automatically triggers 'rhizo task complete' to unblock downstream DAG children!

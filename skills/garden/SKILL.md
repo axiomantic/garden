@@ -107,8 +107,8 @@ Zero Theatrical Dialogue: Every dialectical assertion must be substantiated with
 </INVARIANT>
 
 <INVARIANT>
-Contract-First Trellis, Pre-Plan Skeleton & Contract Immutability:
-Contract-First Trellis is ON by default (`--no-trellis` only for trivial single-file tweaks). Run `garden trellis discover --json` / `init`, commit idiomatic types, `UNIMPLEMENTED_CONTRACT` stubs, and red contract tests onto `epic/<slug>` (`vine submit --skeleton --seal "<globs>"`), audit Key 3, weave into `epic/<slug>`, and spawn parallel strands off `--parent epic/<slug>` with disjoint `--own` globs (`garden trellis check`). Workers MUST NOT alter exported signatures or weaken contract tests without an approved `[DESIGN ADDENDUM]`, and MUST halt with `BLOCKER: MISSING_DEPENDENCY` instead of inventing silent mock fallbacks.
+Contract-First Trellis, Pre-Plan Skeleton, Epic Changelog Assembly & Contract Immutability:
+Contract-First Trellis is ON by default (`--no-trellis` only for trivial single-file tweaks). Run `garden trellis discover --json` / `init`, commit idiomatic types, `UNIMPLEMENTED_CONTRACT` stubs, and red contract tests onto `epic/<slug>` (`vine submit --skeleton --seal "<globs>"`), audit Key 3, weave into `epic/<slug>`, and spawn parallel strands off `--parent epic/<slug>` with disjoint `--own` globs (`garden trellis check`). Workers MUST NOT alter exported signatures or weaken contract tests without an approved `[DESIGN ADDENDUM]`, and MUST halt with `BLOCKER: MISSING_DEPENDENCY` instead of inventing silent mock fallbacks. On epic child strands, record changelog entries via `vine changelog "<entry>" [--section <Added|Changed|Fixed>]` (auto-queues to Redis without editing `CHANGELOG.md` on disk unless `--local` is explicitly directed); before weaving `epic/<slug>` into `main`, the Lead Orchestrator inspects with `vine changelog --list --epic epic/<slug>`, runs `vine changelog --assemble --epic epic/<slug>` under `## [Unreleased]`, and commits `CHANGELOG.md` (enforced by `ExitGateEpicIntegration = 13`).
 </INVARIANT>
 
 <CRITICAL>
