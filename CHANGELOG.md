@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.42] - 2026-12-17
+
 ### Added
 - **Streamable HTTP MCP Transport & Rhizo/Garden/Vine Agent Tools (`plugin/mcp/http-transport.mjs`, `plugin/mcp/agent-tools.mjs`, `plugin/mcp/server.mjs`, `bin/garden-mcp.js`, `package.json`)**:
   - Added zero-dependency `node:http` Streamable HTTP MCP 2025-03-26 transport (`plugin/mcp/http-transport.mjs`) serving `/healthz` (unauthenticated), `POST /mcp` (JSON-RPC 2.0 single/batch, JSON and SSE `text/event-stream`, `202` notifications, `Mcp-Session-Id`, 1 MiB body limit), `DELETE /mcp` (`204`), `GET /mcp` (`405`), and optional constant-time Bearer token auth (`GARDEN_MCP_AUTH_TOKEN` / `MCP_AUTH_TOKEN` / `--auth-token`).
@@ -19,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **Polyform Template Upgrade (`v0.8.1` → `v0.9.0`)**: Switched dependency version updates to Renovate-only (`.github/renovate.json` with `rangeStrategy: "update-lockfile"` and grouped `**/*.nimble`, `github-actions`, and dev dependency rules), removed `.github/dependabot.yml` and `.github/workflows/dependabot-verify.yml`, and added `.github/workflows/renovate-verify.yml`.
+- **Version Bump (`0.2.41` → `0.2.42`)**: Bumped `@axiomantic/garden` to `0.2.42` across `package.json`, `package-lock.json`, `garden.nimble`, `src/garden.nim`, `src/doctor.nim`, `plugin/plugin.json`, `plugin/mcp/server.mjs`, `plugin/mcp/dashboard.html`, and `tests/test_garden.nim`, and updated `@axiomantic/vine` dependency to `^0.2.35`.
 
 ## [0.2.41] - 2026-12-13
 
