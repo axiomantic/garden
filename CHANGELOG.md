@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `Module Cohesion` and optional `Modularization Opportunities Spotted` disclosures to Claim Bundle Section 2.6 and worker/auditor prompt templates in `src/garden.nim` and `src/germinate.nim`.
   - Extended `src/review.nim` Wave 1 prompts (`reviewer-systems`, `reviewer-api-purge`, and `--audit` module shards) to flag multi-lifecycle monoliths, V1/V2 coexistence, and generic grab-bag modules (`utils`/`helpers`/`common`/`misc`) as sowable `garden plant` seeds, and updated Wave 2 triage checks with `CRIT-MONOLITH-ACCRETION` and the non-contradiction boundary.
 
+### Changed
+- **Polyform Template Upgrade (`v0.8.1` → `v0.9.0`)**: Switched dependency version updates to Renovate-only (`.github/renovate.json` with `rangeStrategy: "update-lockfile"` and grouped `**/*.nimble`, `github-actions`, and dev dependency rules), removed `.github/dependabot.yml` and `.github/workflows/dependabot-verify.yml`, and added `.github/workflows/renovate-verify.yml`.
+
 ## [0.2.41] - 2026-12-13
 
 ### Added
