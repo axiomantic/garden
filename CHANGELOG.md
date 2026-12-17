@@ -96,19 +96,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Triad Diagnostics (`garden doctor`, `src/doctor.nim`, `src/garden.nim`)**:
   - Added read-only health diagnostics across Redis connectivity (`rhizo ping`), installed binary versions (`garden`, `rhizo`, `vine`, `rift`), `AGENTS.md` guide blocks and version parity, active/orphaned Vine strands (`vine list --json`), and active/stale Rhizo handles (`rhizo who --all --json`), plus safe `--fix` repairs (guide re-installs and `rhizo sweep`) and `--json` output.
 - **Cross-File Release Parity & Version Bump (`garden release`, `src/release.nim`, `src/garden.nim`)**:
-  - Added `garden release <version> [--check] [--allow-dirty] [--dir <path>] [--json]` normalizing `X.Y.Z` / `vX.Y.Z`, enforcing clean git working tree checks, dynamically discovering `*.nimble`, `package.json`, `package-lock.json`, `src/*.nim` package version constants (excluding `GuideVersion`), and `CHANGELOG.md`, and atomically bumping versions while promoting `## [Unreleased]
-
-### Added
-- **Host-Side `garden_launch` & `garden_teardown` MCP Tools (`plugin/mcp/agent-tools.mjs`, `plugin/mcp/server.test.mjs`, `README.md`)**:
-  - Added two model-visible MCP tools (`garden_launch` and `garden_teardown`) invoking `garden launch --tmux ... --json` and `garden teardown ... --json` strictly via `execFile` with `RHIZO_REDIS_URL` passthrough, harness allowlisting (`pi`, `claude`, `codex`, `opencode`, `generic`), bounded `workers` (`1..8`), and NUL/leading-`-` option-injection rejection.
-- **Autonomous Pi Launch Options & Tmux Teardown Cleanup (`src/garden.nim`, `tests/test_garden.nim`)**:
-  - Added `--tmux-session <name>`, `--provider <p>`, `--model <m>`, and `--skill <dir>` flags on `garden launch` (with `GARDEN_PI_PROVIDER`, `GARDEN_PI_MODEL`, and `GARDEN_PI_SKILL_DIR` env defaults), passing `--approve`, forwarding configured flags to `pi` tmux workers, and instructing ephemeral tmux `pi` workers to report completion, run `rhizo close`, and exit cleanly.
-  - Added `--agent`/`--agents`, `--tmux-session`, `--kill-tmux`, and `--json` support to `garden teardown` so closing workers also terminates tmux pane process trees (`tmux list-panes` + `pkill -TERM -P` / `kill -TERM`) before `tmux kill-session` with zero orphaned `pi`/`rhizo` processes and without failing when tmux is not running.
-
-### Fixed
-- **Detached Tmux Session & Pre-Launch Worker Environment for `garden launch --tmux` (`src/garden.nim`, `tests/test_garden.nim`)**:
-  - Fixed `garden launch --tmux` failing with `no server running` when invoked outside `$TMUX` (e.g., from host `garden-mcp` or Open WebUI) by creating a detached named session (`tmux new-session -d -s <session> ...` for the first worker, `tmux new-window -d -t <session> ...` for subsequent workers or existing sessions), executing live tmux launches before returning `--json`, and surfacing `tmux_session` in JSON output.
-  - Prepended `env RHIZO_AGENT_NAME=<worker>` (and `RHIZO_REDIS_URL=<url>` when set) before the worker binary in tmux spawn commands so `pi` (`rhizo-ear.ts`) and other CLI workers bind to their assigned Rhizo handle at startup.` to `## [<version>] - YYYY-MM-DD` (UTC).
+  - Added `garden release <version> [--check] [--allow-dirty] [--dir <path>] [--json]` normalizing `X.Y.Z` / `vX.Y.Z`, enforcing clean git working tree checks, dynamically discovering `*.nimble`, `package.json`, `package-lock.json`, `src/*.nim` package version constants (excluding `GuideVersion`), and `CHANGELOG.md`, and atomically bumping versions while promoting `## [Unreleased]` to `## [<version>] - YYYY-MM-DD` (UTC).
 - **Session Handoff Brief (`garden status --handoff`, `src/garden.nim`)**:
   - Added `--handoff` (with `--project-dir` and `--json` support) to `doStatus` emitting a compact handoff brief with canonical root, orchestrator leader lease (`rhizo leader status`), active strands (`vine list --json`), open seeds (`.garden/seeds`), and discovered `/tmp/vine-<project>/*/` gate/audit report paths.
 
