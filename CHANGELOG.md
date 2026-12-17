@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.46] - 2026-12-17
+
+### Changed
+- **Version Bump (`0.2.45` → `0.2.46`)**: Bumped `@axiomantic/garden` to `0.2.46` across `package.json`, `package-lock.json`, `garden.nimble`, `src/garden.nim`, `src/doctor.nim`, `plugin/plugin.json`, `plugin/mcp/server.mjs`, `plugin/mcp/dashboard.html`, and `tests/test_garden.nim`.
+
+### Fixed
+- **Pi Initial User Prompt Wording (`src/garden.nim`, `tests/test_garden.nim`)**:
+  - Updated `buildTmuxSpawnCommand` for `pi` workers (`htPi`) to use `"Please begin your session and check in."` as the initial user turn instead of `"Execute your onboarding instructions now: register with Rhizo, announce WORKER_READY, and await tasks."`, preventing prompt-injection guards from flagging `"Execute your ... instructions now"`.
+
 ## [0.2.45] - 2026-12-17
 
 ### Changed

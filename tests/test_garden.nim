@@ -158,7 +158,7 @@ suite "Garden CLI Compilation & Telemetry Suite":
     let (vOut, vCode) = runGardenInProcess(@["--version"])
     check vCode == 0
     check vOut.contains("garden v")
-    check vOut.contains("0.2.45")
+    check vOut.contains("0.2.46")
 
   test "Garden init generates garden.toml and installs guide":
     let tmpDir = getTempDir() / ("garden_test_init_" & $getCurrentProcessId())
@@ -1555,7 +1555,7 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
         " RHIZO_REDIS_URL=" & quoteShell("redis://127.0.0.1:6399") &
         " pi --approve --provider openai --model gpt-5.4 --skill /opt/garden/skills" &
         " --append-system-prompt " & quoteShell(promptPath) & " " &
-        quoteShell("Execute your onboarding instructions now: register with Rhizo, announce WORKER_READY, and await tasks.")
+        quoteShell("Please begin your session and check in.")
       let expectedPiTmux =
         if idx == 0:
           "tmux new-session -d -s " & quoteShell(expectedSession) & " -n " & quoteShell(wName) & " -c " & quoteShell(jPiEnv["target_repo"].getStr()) & " " & quoteShell(expectedPiInner)

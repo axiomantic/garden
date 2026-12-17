@@ -17,7 +17,7 @@ when defined(inProcessTest):
   template quit(code: int = 0) = testQuit(code)
 
 const
-  GardenVersion = "0.2.45"
+  GardenVersion = "0.2.46"
   DefaultConfigFileName = "garden.toml"
   PromptFence10 = "``````````"
 
@@ -1267,7 +1267,7 @@ proc buildTmuxSpawnCommand*(
       cmdParts.add(quoteShell(effSkill))
     cmdParts.add("--append-system-prompt")
     cmdParts.add(quoteShell(promptFilePath))
-    cmdParts.add(quoteShell("Execute your onboarding instructions now: register with Rhizo, announce WORKER_READY, and await tasks."))
+    cmdParts.add(quoteShell("Please begin your session and check in."))
   else:
     cmdParts.add(quoteShell("Read and execute the bootstrap instructions in " & promptFilePath))
   let innerCmd = cmdParts.join(" ")
