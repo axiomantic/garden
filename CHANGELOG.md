@@ -7,12 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.44] - 2026-12-17
+
 ### Added
 - **Host-Side `garden_launch` & `garden_teardown` MCP Tools (`plugin/mcp/agent-tools.mjs`, `plugin/mcp/server.test.mjs`, `README.md`)**:
   - Added two model-visible MCP tools (`garden_launch` and `garden_teardown`) invoking `garden launch --tmux ... --json` and `garden teardown ... --json` strictly via `execFile` with `RHIZO_REDIS_URL` passthrough, harness allowlisting (`pi`, `claude`, `codex`, `opencode`, `generic`), bounded `workers` (`1..8`), and NUL/leading-`-` option-injection rejection.
 - **Autonomous Pi Launch Options & Tmux Teardown Cleanup (`src/garden.nim`, `tests/test_garden.nim`)**:
   - Added `--tmux-session <name>`, `--provider <p>`, `--model <m>`, and `--skill <dir>` flags on `garden launch` (with `GARDEN_PI_PROVIDER`, `GARDEN_PI_MODEL`, and `GARDEN_PI_SKILL_DIR` env defaults), passing `--approve`, forwarding configured flags to `pi` tmux workers, and instructing ephemeral tmux `pi` workers to report completion, run `rhizo close`, and exit cleanly.
   - Added `--agent`/`--agents`, `--tmux-session`, `--kill-tmux`, and `--json` support to `garden teardown` so closing workers also terminates tmux pane process trees (`tmux list-panes` + `pkill -TERM -P` / `kill -TERM`) before `tmux kill-session` with zero orphaned `pi`/`rhizo` processes and without failing when tmux is not running.
+
+### Changed
+- **Version Bump (`0.2.43` → `0.2.44`)**: Bumped `@axiomantic/garden` to `0.2.44` across `package.json`, `package-lock.json`, `garden.nimble`, `src/garden.nim`, `src/doctor.nim`, `plugin/plugin.json`, `plugin/mcp/server.mjs`, `plugin/mcp/dashboard.html`, and `tests/test_garden.nim`.
 
 ### Fixed
 - **Detached Tmux Session & Pre-Launch Worker Environment for `garden launch --tmux` (`src/garden.nim`, `tests/test_garden.nim`)**:
