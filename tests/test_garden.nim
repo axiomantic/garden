@@ -821,6 +821,7 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     check prompt.contains("Profile / Capability**: Adversarial Audit (Key 3 Gate)")
     check prompt.contains("Key 3 Adversarial Auditor Protocol")
     check prompt.contains("Verify the Six Pillars (Gate C)")
+    check prompt.contains("CRIT-UNPURGED-LEGACY")
     check prompt.contains("Anti-Heuristic & Non-Arbitrary Decision Logic")
     check prompt.contains("CRIT-HEURISTIC-HANDWAVE")
     check prompt.contains("CRIT-HEURISTIC-SPEC")
@@ -878,6 +879,7 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     check prompt.contains("Gate B Altitude Framing Disclosure (`altitude-check` Checkpoint 3)")
     check prompt.contains("Gate B Pre-Submit Self-Prune (`prune-changeset` Checkpoint 1)")
     check prompt.contains("Altitude Framing & Changeset Minimalism")
+    check prompt.contains("Replacement Purge")
     check prompt.contains("Audit-Resolution Guard")
     check prompt.contains("git add <path>")
     check prompt.contains("Altitude Framing")
@@ -1324,6 +1326,7 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
         check brief.contains("Deliverable Claim Bundle")
         check brief.contains("Altitude Framing & Changeset Minimalism")
         check brief.contains("Shared-File Reconciliation")
+        check brief.contains("Replacement Purge")
         check brief.contains("Audit-Resolution Guard")
         check brief.contains("git add <path>")
         check brief.contains("Altitude Framing")
@@ -1340,6 +1343,7 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
         foundAudit = true
         check brief.contains("vine audit inspect \"task-123\"")
         check brief.contains("Verify the Six Pillars (Gate C)")
+        check brief.contains("CRIT-UNPURGED-LEGACY")
         check brief.contains("Anti-Heuristic & Non-Arbitrary Decision Logic")
         check brief.contains("CRIT-HEURISTIC-SPEC")
         check brief.contains("Altitude Check (Checkpoint 3 alongside Pillar 6)")
@@ -1450,6 +1454,7 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
     check implGerm.contains("Deliverable Claim Bundle")
     check implGerm.contains("Altitude Framing & Changeset Minimalism")
     check implGerm.contains("Shared-File Reconciliation")
+    check implGerm.contains("Replacement Purge")
     check implGerm.contains("Audit-Resolution Guard")
     check implGerm.contains("git add <path>")
     check implGerm.contains("Altitude Framing")
@@ -1464,6 +1469,7 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
     check implGerm.contains("ExitGateEpicIntegration = 13")
     let auditGerm = generateGerminatePrompt(s, "garden-audit", "Adversarial Auditor", "auditor", "garden")
     check auditGerm.contains("Six Pillars")
+    check auditGerm.contains("CRIT-UNPURGED-LEGACY")
     check auditGerm.contains("Anti-Heuristic & Non-Arbitrary Decision Logic")
     check auditGerm.contains("CRIT-HEURISTIC-HANDWAVE")
     check auditGerm.contains("CRIT-HEURISTIC-SPEC")
@@ -1728,6 +1734,36 @@ suite "Garden frame-problem, altitude-check & prune-changeset Skills & Scrub Sui
         check body == readFile(getCurrentDir() / "plugin" / relSkill)
     check readFile(getCurrentDir() / "SKILL.md") == readFile(getCurrentDir() / "skills" / "garden" / "SKILL.md")
     check readFile(getCurrentDir() / "skills" / "dialectical-pump" / "SKILL.md").contains("Sibling Idioms & Diff Pruning")
+    let fpSkill = readFile(getCurrentDir() / "skills" / "frame-problem" / "SKILL.md")
+    check fpSkill.contains("Superseded Legacy Inventory")
+    check fpSkill.contains("Replacement Disposition")
+    check fpSkill.contains("(Recommended) Delete replaced legacy code in the same change")
+    check fpSkill.contains("Keep temporarily behind an explicit flag/fallback (requires sowing a sunset seed)")
+    check fpSkill.contains("Keep both intentionally as supported modes")
+    check readFile(getCurrentDir() / "skills" / "plan-implementation" / "SKILL.md").contains("Replacement Purge")
+    for purgeSkill in [
+      "skills/altitude-check/SKILL.md",
+      "skills/prune-changeset/SKILL.md",
+      "skills/dialectical-pump/SKILL.md",
+      "skills/dialectical-pump/references/audit_rubric.md",
+      "skills/orchestrate-swarm/SKILL.md",
+      "skills/garden/SKILL.md",
+      "SKILL.md"
+    ]:
+      let body = readFile(getCurrentDir() / purgeSkill)
+      check body.contains("Replacement Purge")
+      if purgeSkill.startsWith("skills/"):
+        check body == readFile(getCurrentDir() / "plugin" / purgeSkill)
+    for critSkill in [
+      "skills/frame-problem/SKILL.md",
+      "skills/plan-implementation/SKILL.md",
+      "skills/dialectical-pump/SKILL.md",
+      "skills/dialectical-pump/references/audit_rubric.md",
+      "skills/orchestrate-swarm/SKILL.md",
+      "skills/garden/SKILL.md",
+      "SKILL.md"
+    ]:
+      check readFile(getCurrentDir() / critSkill).contains("CRIT-UNPURGED-LEGACY")
     check readFile(getCurrentDir() / "README.md").contains("The 8 Core Skills (+ Master Entrypoint)")
     check readFile(getCurrentDir() / "README.md").contains("9 Garden skills")
     check readFile(getCurrentDir() / "docs" / "ceremony_lifecycle.md").contains("prune-changeset")

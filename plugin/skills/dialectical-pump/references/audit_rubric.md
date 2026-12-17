@@ -44,6 +44,7 @@ The Thesis in a code review is neither a raw dump of files nor vague conversatio
   - Hunks & Side-Effects Pruned (Audit-Resolution Guard honored): Unnecessary hunks, extra pre-locks, hot-path log spam, and unneeded intermediate state trimmed while keeping all prior audit/contract/Problem Frame guards intact (`CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`)
   - Test Folding & Rigor: New tests folded into existing `tests/test_*.*` suite (`--own` safe; 1 representative happy + boundary/no-op + negative controls per branch; zero per-task test files; `CRIT-TEST-BLOAT`)
   - Hygiene & Explicit Staging: Internal ceremony/rubric/ticket tags stripped from code/tests; `git merge-tree --write-tree` clean against active sibling strands; files staged explicitly via `git add <file>` (never `git add -A`; `CRIT-HYGIENE-DRIFT`)
+- Replacement Purge: Deleted legacy files/symbols/fallbacks, or locked `KEEP_TEMP` + sown sunset seed ID / `KEEP_BOTH` disposition (or `None`)
 - Modularization Opportunities Spotted (Optional): Out-of-scope multi-lifecycle monoliths or V1/V2 coexistence noted for `garden plant` (or `None`)
 
 ## 3. Test Evidence & Assertion Rigor
@@ -96,9 +97,9 @@ When a deliverable is recreating, porting, reverse-engineering, duplicating func
 4. Empirical Parity Testing: Wherever a reference implementation or specification exists, the audit requires characterization tests, golden file outputs, or structural round-trip comparisons proving exact functional parity.
 </CRITICAL>
 
-#### Pillar 4: Aggressive Replacement Purge (Zero Dead-Code Carcasses)
-- [ ] **Zero Vestigial Fallbacks**: Any existing code, configurations, or legacy paths meant to be upgraded or superseded by this feature MUST be deleted in the same strand.
-- [ ] **No Zombie Shims**: Commented-out legacy code, dead helper functions, or deprecated fallback branches are strictly prohibited.
+#### Pillar 4: Aggressive Replacement Purge (`CRIT-UNPURGED-LEGACY` — Zero Dead-Code Carcasses)
+- [ ] **Zero Vestigial Fallbacks**: Key 3 `@auditor` MUST reject (`vine audit reject --defect CRIT-UNPURGED-LEGACY ...`) whenever any `DELETE`-disposition legacy path, dual-write shim, or fallback remains in the diff or untouched in base files.
+- [ ] **No Zombie Shims**: Commented-out legacy code, dead helper functions, or deprecated fallback branches are strictly prohibited unless explicitly locked as `KEEP_TEMP` (with a sown sunset seed ID) or `KEEP_BOTH` in the Phase 0 Problem Frame Packet and disclosed under `Replacement Purge` in Claim Bundle `## 2.6`.
 
 #### Pillar 5: Green Mirage Elimination & Structural Assertion Rigor
 <CRITICAL>
@@ -206,7 +207,7 @@ Passing vague praise or empty justifications without empirical diff citations is
    - Auditors MUST NEVER edit `ROADMAP.md` or update roadmap statuses on behalf of workers.
    - Auditors MUST NEVER resolve `CHANGELOG.md` or code merge conflicts on behalf of workers.
    - If a strand has merge conflicts or a missing/conflicted changelog entry, the Auditor rejects the deliverable with a defect code (`REJECT: MERGE_CONFLICT` or `REJECT: CHANGELOG_VIOLATION`); the worker must resolve it cleanly inside the strand.
-4. **Defect Issuance**: If defects are discovered, the Auditor runs `vine audit reject <task_id> --auditor <auditor_name> --ticket <hex> --reason "<defects>" --listen` and records findings in `audit_report.md` with defect codes (`CRIT-XX`, `CRIT-MONOLITH-ACCRETION`, `CRIT-INVENTED-PATTERN`, `CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`, `CRIT-TEST-BLOAT`, `CRIT-HYGIENE-DRIFT`, `HIGH-XX`, `FIDELITY-XX`, `MIRAGE-XX`), exact file lines, and failure proof.
+4. **Defect Issuance**: If defects are discovered, the Auditor runs `vine audit reject <task_id> --auditor <auditor_name> --ticket <hex> --reason "<defects>" --listen` and records findings in `audit_report.md` with defect codes (`CRIT-XX`, `CRIT-UNPURGED-LEGACY`, `CRIT-MONOLITH-ACCRETION`, `CRIT-INVENTED-PATTERN`, `CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`, `CRIT-TEST-BLOAT`, `CRIT-HYGIENE-DRIFT`, `HIGH-XX`, `FIDELITY-XX`, `MIRAGE-XX`), exact file lines, and failure proof.
 5. **In-Strand Remediation**: The worker fixes findings strictly inside the isolated Vine strand.
 6. **The Delta Re-Pump**: When resubmitting with `vine submit` (which generates a refreshed delivery ticket), the auditor audits the **exact delta** (`git diff <audit_commit>...HEAD`) to ensure fixes do not introduce secondary defects, while re-running the full project test suite (`vine gate`) to guarantee no regressions.
 7. **Exit Condition**: The pump loops until **ZERO open defects of severity CRIT, HIGH, or MED remain**, and all low/nit items are resolved or empirically justified.

@@ -91,6 +91,7 @@ Implementers assemble a structured Claim Bundle (`1. Contract & Deliverables`, `
   - Overlapping Files: `shared_overlap_files` or merge-commit files touched (or `None`)
   - Sibling Upstream Changes Preserved: Upstream sibling commits/edits preserved across `vine sync` / merge (or `None`)
   - Zero-Clobber Verification: `git diff --cc` / test verification confirming zero dropped sibling logic and zero semantic conflicts (or `None`)
+- Replacement Purge: Deleted legacy files/symbols/fallbacks, or locked `KEEP_TEMP` + sown sunset seed ID / `KEEP_BOTH` disposition (or `None`)
 - Modularization Opportunities Spotted (Optional): Out-of-scope multi-lifecycle monoliths or V1/V2 coexistence noted for `garden plant` (or `None`)
 ```
 
@@ -100,7 +101,7 @@ The independent `@auditor` runs `vine audit inspect <task_id>` (single-strand is
 - **Pillar 1 (Closed-Circuit Two-Point Diff)**: Both Provider and live Consumer call-site modified (no shelfware unless contracted `[STAGED - NOT WIRED]`).
 - **Pillar 2 (Holistic Integration & Zero Silent Mock Fallbacks)**: Real production state/I/O/errors; no hollow mocks, brittle string splits, swallowed exceptions, or silent mock fallbacks (`BLOCKER: MISSING_DEPENDENCY` required instead).
 - **Pillar 3 (Literal Fidelity — Subordinate to Pillar 6)**: True fidelity without corner-cutting, except where Pillar 6 overrides a heuristic spec.
-- **Pillar 4 (Replacement Purge)**: Superseded legacy code/fallbacks/comments deleted in the same strand.
+- **Pillar 4 (Replacement Purge — `CRIT-UNPURGED-LEGACY`)**: Key 3 `@auditor` MUST reject (`vine audit reject --defect CRIT-UNPURGED-LEGACY ...`) whenever any `DELETE`-disposition legacy path, dual-write shim, or fallback remains in the diff or untouched in base files (verify against Claim Bundle `## 2.6` `Replacement Purge` and any locked Phase 0 `Replacement Disposition`).
 - **Pillar 5 (Structural Assertion Rigor)**: Complete equality (`assert actual == expected`) + negative controls + boundary cases; reject loose assertions (`assert "foo" in bar`).
 - **Pillar 6 (Anti-Heuristic, `altitude-check` Checkpoint 3 & `prune-changeset` Checkpoint 2 — Overrides Pillar 3 Literal Fidelity)**:
   - Reject (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`) arbitrary cutoffs/thresholds, word/substring control-flow matching, canned templates, or static word-blacklist pseudo-gates.

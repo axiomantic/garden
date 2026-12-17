@@ -116,6 +116,7 @@ Every implementer Deliverable Claim Bundle must include:
   - Overlapping Files: <`shared_overlap_files` or merge-commit files touched, or 'None'>
   - Sibling Upstream Changes Preserved: <Upstream sibling commits/edits preserved across `vine sync` / merge, or 'None'>
   - Zero-Clobber Verification: <`git diff --cc` / test verification confirming zero dropped sibling logic and zero semantic conflicts, or 'None'>
+- Replacement Purge: <Deleted legacy files/symbols/fallbacks, or locked `KEEP_TEMP` + sown sunset seed ID / `KEEP_BOTH` disposition, or 'None'>
 - Modularization Opportunities Spotted (Optional): <Out-of-scope multi-lifecycle monoliths or V1/V2 coexistence noted for `garden plant`, or 'None'>
 ```
 

@@ -56,7 +56,9 @@ Before printing any walkthrough or asking the user any question, run a silent, t
    - Explicitly distinguish **original human intent** from **prior automated or agent-authored edits/workarounds** that may have introduced drift, dead shims, or stale assumptions.
 5. **Code Graph & Contract Boundary Checks**:
    - Run `garden trellis discover --json` (and `garden trellis status --json` if configured) to verify toolchain checks, runtime contract primitives, sealed paths, and strand ownership boundaries.
-6. **Repository Issue & Pull Request History (Optional)**:
+6. **Superseded Legacy Inventory**:
+   - Inventory every superseded legacy code path, dual-write shim, or fallback (`file:line` + symbol) that the proposed change replaces or overlaps with so Phase 0 can lock an explicit replacement disposition instead of leaving dead tech debt behind.
+7. **Repository Issue & Pull Request History (Optional)**:
    - Run `gh issue view <id>` or `gh pr view <id>` **ONLY** when the `gh` CLI is installed, authenticated, and directly referenced by the seed or branch.
 
 ### B. Challenge Assumptions Against `HEAD` & Run `altitude-check` (Checkpoint 1)
@@ -140,7 +142,8 @@ Before asking Question 1, give the user a complete map of every open question:
 | # | Topic | Evidence & Why It Matters | Options (`(Recommended)` first) |
 | :--- | :--- | :--- | :--- |
 | **Q1** | Premise, Altitude & Disposition (`A0`) | Summary of `A0` premise check and `altitude-check` verdict | `(Recommended) <Disposition & target shape>`; `<Alternative disposition>`; `<Cancel / defer>` |
-| **Q2** | `<Core behavior / failure-mode question>` | `<Verified code citation and why the decision matters>` | `(Recommended) <Option 1>`; `<Option 2>` |
+| **Q2** *(when superseded legacy paths exist)* | Replacement Disposition | Inventory of superseded legacy paths, dual-write shims, or fallbacks (`file:line` + symbol); defaults to deleting replaced legacy code rather than keeping dead/dual-write tech debt side-by-side | `(Recommended) Delete replaced legacy code in the same change`; `Keep temporarily behind an explicit flag/fallback (requires sowing a sunset seed)`; `Keep both intentionally as supported modes` |
+| **Q3** | `<Core behavior / failure-mode question>` | `<Verified code citation and why the decision matters>` | `(Recommended) <Option 1>`; `<Option 2>` |
 
 *(If zero open questions remain beyond `A0`, Q1 still confirms `A0` before proceeding.)*
 
@@ -152,7 +155,12 @@ Before asking Question 1, give the user a complete map of every open question:
 2. **One Question at a Time**: Call `ask_question` for **one question per turn**. Never bundle Q1 + Q2 into a multi-question batch when Q1 determines whether the work reshapes or cancels.
 3. **Full Written Context First (Standalone Turn Rule)**: NEVER call `ask_question` in the same turn that prints the initial `A0`–`D` walkthrough, and never call `ask_question` before the operator has read the full `A0`–`D` overview in a prior visible turn. Wait for a subsequent turn after presenting `A0`–`D` before calling `ask_question` for Q1.
 4. **Mandatory Q1 Alignment on `A0`**: Question 1 MUST align on Section `A0` (Premise Validity, `altitude-check` Checkpoint 1 Verdict, and Recommended Disposition). Only advance to Q2+ once the operator confirms building or reshaping the target problem.
-5. **Clean Peer / Team Escalation Drafts (When Requested)**:
+5. **Mandatory Replacement Disposition Question (When Superseded Legacy Paths Exist)**: Whenever Step 1's Superseded Legacy Inventory identifies any superseded legacy code path, dual-write shim, or fallback, ask a dedicated plain-English **Replacement Disposition** question (defaulting to deleting replaced legacy code/fallbacks rather than keeping dead/dual-write tech debt side-by-side) with these exact three options (`(Recommended)` first):
+   - `(Recommended) Delete replaced legacy code in the same change`
+   - `Keep temporarily behind an explicit flag/fallback (requires sowing a sunset seed)`
+   - `Keep both intentionally as supported modes`
+   If the operator chooses temporary retention, immediately sow a sunset seed via `garden plant` and record its seed ID and flag in the Problem Frame Packet.
+6. **Clean Peer / Team Escalation Drafts (When Requested)**:
    If resolving an open question requires checking with another engineer, team, or external service owner, draft a concise plain-English message containing only:
    - What verified fact on `HEAD` triggered the question.
    - The concrete behavior decision needed (never raw internal symbol dumps).
@@ -180,6 +188,7 @@ Once Q1..Qn are resolved (or if `Cancel` is chosen, close/update notes cleanly a
 - Fact & Failure Matrix Lock: <Key owner, competing writers, invalidation, error-vs-empty, and retry invariants>
 - 4-Trap Guards: <Lost-response retry, open-session revocation, warm-cache invalidation, mixed-version writer protections>
 - Resolved Alignment Decisions: <Q1..Qn operator decisions>
+- Replacement Disposition: <DELETE | KEEP_TEMP (flag + sunset seed ID) | KEEP_BOTH | None> — <Exact superseded files/symbols/flags from Step 1 inventory>
 - Follow-Up Seeds Planted: <garden plant IDs or None>
 - Break-It Verification Target: <Exact entry-point command / test recipe from Section C>
 ```
@@ -196,6 +205,6 @@ Pass the locked Problem Frame Packet downstream as a binding contract:
    - Seed `understanding.md` directly with Sections `A0`, `B`, and `C`.
    - Enforce Gate A (`CRIT-HEURISTIC-SPEC` + `CRIT-WRONG-ALTITUDE`: `CRIT-NARROW-BANDAID` | `CRIT-MONOLITH-ACCRETION` | `CRIT-CONVOLUTED-BLOAT`) on `design.md`, `implementation_plan.md`, and any `[DESIGN ADDENDUM]`.
 2. **Worker Deliverable Claim Bundles (Checkpoint 3 — Gate B)**:
-   - Implementers MUST include `Altitude Framing`, `Module Cohesion`, and optional `Modularization Opportunities Spotted` (Section 2.6) alongside `Decision & Transition Mechanisms` (Section 2.5), citing the locked Problem Frame Packet seam and sibling invariants.
+   - Implementers MUST include `Altitude Framing`, `Module Cohesion`, `Replacement Purge` (listing deleted legacy files/symbols/fallbacks, or citing the locked `KEEP_TEMP` + sown sunset seed ID / `KEEP_BOTH` disposition, or `None`), and optional `Modularization Opportunities Spotted` (Section 2.6) alongside `Decision & Transition Mechanisms` (Section 2.5), citing the locked Problem Frame Packet seam, replacement disposition, and sibling invariants.
 3. **Key 3 Adversarial Audit & Break-It Verification (Checkpoint 3 — Gate C)**:
-   - Key 3 `@auditor` sessions inspect diffs against Pillar 6 AND [`altitude-check`](../altitude-check/SKILL.md) (`CRIT-NARROW-BANDAID` / `CRIT-MONOLITH-ACCRETION` / `CRIT-CONVOLUTED-BLOAT`), and verify the Break-It Test Recipe from Section `C` against the live entry point before `vine audit approve`.
+   - Key 3 `@auditor` sessions inspect diffs against Pillar 4 (`CRIT-UNPURGED-LEGACY` whenever any `DELETE`-disposition legacy path, dual-write shim, or fallback remains in the diff or untouched in base files), Pillar 6, AND [`altitude-check`](../altitude-check/SKILL.md) (`CRIT-NARROW-BANDAID` / `CRIT-MONOLITH-ACCRETION` / `CRIT-CONVOLUTED-BLOAT`), and verify the Break-It Test Recipe from Section `C` against the live entry point before `vine audit approve`.
