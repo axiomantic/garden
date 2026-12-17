@@ -60,6 +60,7 @@ Version: """ & GardenVersion & """
 
 Usage:
   garden <subcommand> [arguments...] [options...]
+  garden-mcp [--http|--stdio] [--host <addr>] [--port <n>] [--auth-token <tok>]
 
 Subcommands:
   init [dir]               Initialize Garden configuration and install guides

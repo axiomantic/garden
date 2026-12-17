@@ -5,6 +5,7 @@
   "main": "bin/run.js",
   "bin": {
     "garden": "bin/run.js",
+    "garden-mcp": "bin/garden-mcp.js",
     "rhizo": "bin/rhizo.js",
     "vine": "bin/vine.js",
     "rift": "bin/rift.js"
@@ -12,10 +13,17 @@
   "skills": "./skills",
   "files": [
     "bin/run.js",
+    "bin/garden-mcp.js",
     "bin/rhizo.js",
     "bin/vine.js",
     "bin/rift.js",
     "bin/binaries/",
+    "plugin/mcp/server.mjs",
+    "plugin/mcp/http-transport.mjs",
+    "plugin/mcp/agent-tools.mjs",
+    "plugin/mcp/redis-client.mjs",
+    "plugin/mcp/monitor.lua",
+    "plugin/mcp/dashboard.html",
     "scripts/",
     "skills/",
     "SKILL.md",

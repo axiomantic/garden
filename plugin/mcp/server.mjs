@@ -8,6 +8,12 @@ import { promisify } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { RedisClient, RedisSubscriber, resolveRedisConfig } from "./redis-client.mjs";
+import {
+  AGENT_TOOL_DEFINITIONS,
+  AGENT_TOOL_NAMES,
+  handleAgentToolCall,
+} from "./agent-tools.mjs";
+import { parseCliOptions, startHttpServer } from "./http-transport.mjs";
 
 const execFileAsync = promisify(execFileCb);
 
@@ -262,6 +268,7 @@ export const TOOL_DEFINITIONS = [
       },
     },
   },
+  ...AGENT_TOOL_DEFINITIONS,
 ];
 
 const RESOURCE_DEFINITIONS = [
@@ -2131,6 +2138,10 @@ export async function handleJsonRpcMessage(msg, deps = {}) {
         return rpcResult(id, await handleDlqAction(args, deps));
       }
 
+      if (AGENT_TOOL_NAMES.has(toolName)) {
+        return rpcResult(id, await handleAgentToolCall(toolName, args, deps));
+      }
+
       return rpcError(id, -32602, `Unknown tool: ${String(toolName || "")}`);
     }
 
@@ -2206,6 +2217,35 @@ function isMainEntrypoint() {
   }
 }
 
-if (isMainEntrypoint()) {
+async function startMain(argv = process.argv.slice(2), env = process.env) {
+  const opts = parseCliOptions(argv, env);
+  if (opts.transport === "http") {
+    const runtime = createDashboardRuntime({});
+    const serverDeps = { runtime };
+    const handle = await startHttpServer({
+      handleRequest: (msg) => handleJsonRpcMessage(msg, serverDeps),
+      version: SERVER_VERSION,
+      host: opts.host,
+      port: opts.port,
+      authToken: opts.authToken,
+      onClose: () => runtime.close(),
+    });
+    const shutdown = () => {
+      handle.close().catch(() => {});
+    };
+    process.on("SIGINT", shutdown);
+    process.on("SIGTERM", shutdown);
+    process.stderr.write(
+      `[garden-mcp] Streamable HTTP listening on http://${handle.host}:${handle.port}/mcp (health: /healthz)\n`
+    );
+    return;
+  }
   startStdioServer();
+}
+
+if (isMainEntrypoint()) {
+  startMain().catch((err) => {
+    process.stderr.write(`[garden-mcp] Fatal startup error: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.exit(1);
+  });
 }

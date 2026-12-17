@@ -153,6 +153,17 @@ Install the Garden Antigravity plugin directly from GitHub:
 agy plugin install https://github.com/axiomantic/garden/tree/main/plugin
 ```
 
+### 5. Streamable HTTP MCP Server (Open WebUI / Docker)
+
+Garden also ships a standalone `garden-mcp` binary exposing 14 model-visible Rhizo, Garden, and read-only Vine tools over MCP Streamable HTTP (`2025-03-26`) or `stdio` (default):
+
+```bash
+# Run locally or in Docker without installing globally
+npx -y -p @axiomantic/garden garden-mcp --http --host 0.0.0.0 --port 3100
+```
+
+Set `GARDEN_MCP_AUTH_TOKEN` (or `MCP_AUTH_TOKEN` / `--auth-token`) to require `Authorization: Bearer <token>` on `/mcp`, while `/healthz` remains open for container health checks. Pass `RHIZO_REDIS_URL` (or `REDIS_URL`) and `GARDEN_PROJECT_DIR` to point the server at your Redis bus and project checkout.
+
 > [!NOTE]
 > **Platform Support**: Garden is CI-tested on **macOS** and **Linux**. Windows is untested / best-effort.
 

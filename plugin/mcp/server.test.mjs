@@ -29,6 +29,8 @@ import {
   readJournalEntries,
   validateLocalhostTraceUrl,
 } from "./server.mjs";
+import { AGENT_TOOL_DEFINITIONS, resolveCliCommand } from "./agent-tools.mjs";
+import { parseCliOptions, startHttpServer, verifyBearerToken } from "./http-transport.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_DIR = path.resolve(HERE, "..");
@@ -737,7 +739,7 @@ test("live stdio JSON-RPC lifecycle, SEP-1865 metadata, dashboard invariants, an
     assert.deepEqual(pingRes.result, {});
 
     const toolsRes = await client.request("tools/list");
-    assert.equal(toolsRes.result.tools.length, 8);
+    assert.equal(toolsRes.result.tools.length, 8 + AGENT_TOOL_DEFINITIONS.length);
     const byName = Object.fromEntries(toolsRes.result.tools.map((t) => [t.name, t]));
 
     assert.equal(byName.garden_dashboard.title, "Garden Dashboard");
@@ -923,7 +925,7 @@ test("plugin manifest, MCP config, SVG logo, and bundled skills match Antigravit
     },
   });
 
-  assert.equal(TOOL_DEFINITIONS.length, 8);
+  assert.equal(TOOL_DEFINITIONS.length, 8 + AGENT_TOOL_DEFINITIONS.length);
   const skillsRoot = path.join(PLUGIN_DIR, "skills");
   for (const requiredSkill of ["garden", "frame-problem", "altitude-check", "prune-changeset", "rhizo", "vine"]) {
     const skillMd = path.join(skillsRoot, requiredSkill, "SKILL.md");
@@ -1181,5 +1183,407 @@ test("write action tools enforce strict validation, strand protection, execFile 
     assert.ok(qDash.result.content[0].text.includes("Queues:  3 items (1 queues)"));
   } finally {
     fs.rmSync(activeDir, { recursive: true, force: true });
+  }
+});
+
+test("agent MCP tools expose 14 model-visible Rhizo/Garden/Vine tools, validate inputs, and invoke exact CLI flags", async () => {
+  const expectedTools = [
+    "rhizo_who",
+    "rhizo_send",
+    "rhizo_inbox",
+    "rhizo_enqueue",
+    "rhizo_status",
+    "rhizo_blackboard_get",
+    "rhizo_blackboard_set",
+    "garden_status",
+    "garden_plant",
+    "garden_roadmap",
+    "garden_germinate_status",
+    "garden_doctor",
+    "vine_status",
+    "vine_audit_inspect",
+  ];
+  assert.equal(AGENT_TOOL_DEFINITIONS.length, 14);
+  const byName = Object.fromEntries(AGENT_TOOL_DEFINITIONS.map((t) => [t.name, t]));
+  for (const name of expectedTools) {
+    assert.ok(byName[name], `Missing agent tool definition: ${name}`);
+    assert.equal(byName[name]._meta?.ui?.visibility, undefined, `${name} must be model-visible`);
+  }
+  assert.ok(byName.rhizo_inbox.description.includes("check_inbox"));
+  for (const forbidden of ["nuke", "reset", "weave", "prune"]) {
+    assert.equal(
+      AGENT_TOOL_DEFINITIONS.some((t) => t.name.includes(forbidden)),
+      false,
+      `Forbidden destructive tool pattern found: ${forbidden}`
+    );
+  }
+
+  // Verify bundled script vs PATH fallback resolution
+  const bundledGarden = resolveCliCommand("garden", ["status", "--json"]);
+  assert.equal(bundledGarden.command, process.execPath);
+  assert.ok(bundledGarden.args[0].endsWith(path.join("bin", "run.js")));
+  assert.deepEqual(bundledGarden.args.slice(1), ["status", "--json"]);
+
+  const fallbackVine = resolveCliCommand("vine", ["list", "--json"], { existsSync: () => false });
+  assert.equal(fallbackVine.command, "vine");
+  assert.deepEqual(fallbackVine.args, ["list", "--json"]);
+
+  // Mocked CLI invocation checks across all 14 tools
+  const calls = [];
+  const mockExecCli = async (cli, args, opts) => {
+    calls.push({ cli, args, opts });
+    if (cli === "rhizo" && args[0] === "ping") {
+      return { stdout: '{"status":"ok","reply":"PONG"}', stderr: "" };
+    }
+    if (cli === "rhizo" && args[0] === "who") {
+      return { stdout: '[{"agent":"garden-tern","status":"ACTIVE"}]', stderr: "" };
+    }
+    if (cli === "rhizo" && args[0] === "inbox") {
+      return { stdout: '[{"id":"m1","subject":"hi"}]', stderr: "" };
+    }
+    if (cli === "rhizo" && args[0] === "blackboard" && args[1] === "get") {
+      return { stdout: '{"phase":"green"}', stderr: "" };
+    }
+    if (cli === "garden" || cli === "vine") {
+      return { stdout: '{"ok":true}', stderr: "" };
+    }
+    return { stdout: "OK", stderr: "" };
+  };
+
+  const env = {
+    ...process.env,
+    RHIZO_REDIS_URL: "redis://10.0.0.2:6379",
+    REDIS_URL: "redis://10.0.0.2:6379",
+    RHIZO_REDIS_PREFIX: "custom:",
+    GARDEN_MCP_AGENT_NAME: "openwebui-bridge",
+  };
+  const deps = { execCli: mockExecCli, env, projectDir: REPO_ROOT };
+  const callTool = (name, args = {}) =>
+    handleJsonRpcMessage(
+      { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },
+      deps
+    );
+
+  // Rhizo tools
+  const whoRes = await callTool("rhizo_who", { all: true, project: "garden" });
+  assert.equal(whoRes.result.isError, undefined);
+  assert.deepEqual(calls.at(-1).args, ["who", "--all", "--project", "garden", "--json"]);
+  assert.equal(calls.at(-1).opts.env.RHIZO_REDIS_URL, "redis://10.0.0.2:6379");
+  assert.equal(calls.at(-1).opts.env.RHIZO_REDIS_PREFIX, "custom:");
+
+  const sendRes = await callTool("rhizo_send", {
+    to: "@garden",
+    subject: "Hello",
+    body: "Status check",
+    type: "query",
+  });
+  assert.equal(sendRes.result.structuredContent.from, "openwebui-bridge");
+  assert.deepEqual(calls.at(-1).args, [
+    "send",
+    "--from",
+    "openwebui-bridge",
+    "--to",
+    "@garden",
+    "--type",
+    "query",
+    "--subject",
+    "Hello",
+    "--body",
+    "Status check",
+  ]);
+
+  await callTool("rhizo_inbox", { agent: "garden-tern", limit: 5 });
+  assert.deepEqual(calls.at(-1).args, ["inbox", "garden-tern", "--peek", "--json", "--limit", "5"]);
+
+  await callTool("rhizo_inbox", { agent: "garden-tern", drain: true });
+  assert.deepEqual(calls.at(-1).args, ["inbox", "garden-tern", "--drain", "--json"]);
+
+  await callTool("rhizo_enqueue", {
+    queue: "queue:garden:tasks",
+    payload: "Build HTTP transport\nDetails here",
+    tags: "mcp,http",
+  });
+  assert.deepEqual(calls.at(-1).args, [
+    "enqueue",
+    "queue:garden:tasks",
+    "--from",
+    "openwebui-bridge",
+    "--subject",
+    "Build HTTP transport",
+    "--body",
+    "Build HTTP transport\nDetails here",
+    "--tags",
+    "mcp,http",
+  ]);
+
+  const statusRes = await callTool("rhizo_status", {});
+  assert.equal(statusRes.result.structuredContent.ok, true);
+  assert.equal(statusRes.result.structuredContent.workerCount, 1);
+  assert.equal(statusRes.result.structuredContent.ping.reply, "PONG");
+
+  const bbGet = await callTool("rhizo_blackboard_get", { room: "sprint", key: "status" });
+  assert.deepEqual(calls.at(-1).args, ["blackboard", "get", "sprint", "status"]);
+  assert.deepEqual(bbGet.result.structuredContent.value, { phase: "green" });
+
+  await callTool("rhizo_blackboard_set", { key: "status", value: '{"phase":"done"}' });
+  assert.deepEqual(calls.at(-1).args, ["blackboard", "set", "default", "status", '{"phase":"done"}']);
+
+  // Garden tools
+  await callTool("garden_status", {});
+  assert.deepEqual(calls.at(-1).args, ["status", "--project-dir", REPO_ROOT, "--json"]);
+
+  await callTool("garden_plant", {
+    description: "Add MCP HTTP bridge",
+    season: "v0.3.0",
+    sunlight: "high",
+    tags: "mcp,openwebui",
+  });
+  assert.deepEqual(calls.at(-1).args, [
+    "plant",
+    "--title",
+    "Add MCP HTTP bridge",
+    "--season",
+    "v0.3.0",
+    "--sunlight",
+    "high",
+    "--tags",
+    "mcp,openwebui",
+    "--project-dir",
+    REPO_ROOT,
+    "--json",
+  ]);
+
+  await callTool("garden_roadmap", {});
+  assert.deepEqual(calls.at(-1).args, ["plant", "--list", "--project-dir", REPO_ROOT, "--json"]);
+
+  await callTool("garden_germinate_status", { seed: "seed-123" });
+  assert.deepEqual(calls.at(-1).args, ["germinate", "status", "seed-123", "--project-dir", REPO_ROOT, "--json"]);
+
+  await callTool("garden_doctor", {});
+  assert.deepEqual(calls.at(-1).args, ["doctor", "--dir", REPO_ROOT, "--json"]);
+
+  // Vine tools (read-only)
+  await callTool("vine_status", {});
+  assert.deepEqual(calls.at(-1).args, ["list", "--repo", REPO_ROOT, "--json"]);
+
+  await callTool("vine_status", { taskId: "task-garden-openwebui-mcp" });
+  assert.deepEqual(calls.at(-1).args, ["status", "task-garden-openwebui-mcp", "--json"]);
+
+  await callTool("vine_audit_inspect", { taskId: "task-garden-openwebui-mcp", sinceLastReject: true });
+  assert.deepEqual(calls.at(-1).args, [
+    "audit",
+    "inspect",
+    "task-garden-openwebui-mcp",
+    "--since-last-reject",
+    "--json",
+  ]);
+
+  // Negative controls: option injection, NUL bytes, empty required args, invalid enums
+  const callsBeforeInvalid = calls.length;
+  const invalidCases = [
+    ["rhizo_who", { project: "--all" }],
+    ["rhizo_send", { to: "--help", subject: "x", body: "y" }],
+    ["rhizo_send", { to: "worker", from: "-f", subject: "x", body: "y" }],
+    ["rhizo_send", { to: "worker", subject: "bad\0subj", body: "y" }],
+    ["rhizo_send", { to: "worker", subject: "ok", body: "   " }],
+    ["rhizo_inbox", { agent: "--drain" }],
+    ["rhizo_inbox", { agent: "worker", limit: 0 }],
+    ["rhizo_enqueue", { queue: "-q", payload: "hello" }],
+    ["rhizo_enqueue", { queue: "q1", payload: "" }],
+    ["rhizo_blackboard_get", { key: "--delete" }],
+    ["rhizo_blackboard_set", { room: "-r", key: "k", value: "v" }],
+    ["garden_plant", { description: "  " }],
+    ["garden_plant", { description: "ok", sunlight: "nuclear" }],
+    ["garden_germinate_status", { seed: "--force" }],
+    ["vine_status", { taskId: "--prune" }],
+    ["vine_audit_inspect", { taskId: "-x" }],
+    ["garden_status", { projectDir: "/tmp/bad\0dir" }],
+  ];
+  for (const [name, badArgs] of invalidCases) {
+    const res = await callTool(name, badArgs);
+    assert.equal(res.result.isError, true, `Expected validation failure for ${name}(${JSON.stringify(badArgs)})`);
+  }
+  assert.equal(calls.length, callsBeforeInvalid, "Invalid inputs must never invoke CLI");
+});
+
+test("Streamable HTTP MCP transport handles /healthz, /mcp JSON & SSE, notifications, DELETE, GET 405, Bearer auth, 413, and 400", async () => {
+  // CLI option parsing checks
+  const defaults = parseCliOptions([], {});
+  assert.deepEqual(defaults, {
+    transport: "stdio",
+    host: "127.0.0.1",
+    port: 3100,
+    authToken: "",
+  });
+  const fromEnv = parseCliOptions([], {
+    GARDEN_MCP_TRANSPORT: "http",
+    GARDEN_MCP_HOST: "0.0.0.0",
+    PORT: "4123",
+    MCP_AUTH_TOKEN: "env-secret",
+  });
+  assert.deepEqual(fromEnv, {
+    transport: "http",
+    host: "0.0.0.0",
+    port: 4123,
+    authToken: "env-secret",
+  });
+  const fromFlags = parseCliOptions(["--http", "--host", "127.0.0.1", "--port=4500", "--auth-token", "cli-secret"], {});
+  assert.deepEqual(fromFlags, {
+    transport: "http",
+    host: "127.0.0.1",
+    port: 4500,
+    authToken: "cli-secret",
+  });
+
+  // Bearer token constant-time verification
+  assert.equal(verifyBearerToken("Bearer top-secret", "top-secret"), true);
+  assert.equal(verifyBearerToken("Bearer wrong-secret", "top-secret"), false);
+  assert.equal(verifyBearerToken("Basic dXNlcjpwYXNz", "top-secret"), false);
+  assert.equal(verifyBearerToken(undefined, "top-secret"), false);
+  assert.equal(verifyBearerToken(undefined, ""), true);
+
+  const authToken = "test-bearer-token-12345";
+  const handle = await startHttpServer({
+    handleRequest: (msg) => handleJsonRpcMessage(msg, {}),
+    version: SERVER_VERSION,
+    host: "127.0.0.1",
+    port: 0,
+    authToken,
+    maxBodyBytes: 2048,
+  });
+
+  const baseUrl = `http://127.0.0.1:${handle.port}`;
+  const authHeaders = {
+    Authorization: `Bearer ${authToken}`,
+    "Content-Type": "application/json",
+  };
+
+  try {
+    // 1. GET /healthz is unauthenticated 200 OK
+    const healthRes = await fetch(`${baseUrl}/healthz`);
+    assert.equal(healthRes.status, 200);
+    assert.deepEqual(await healthRes.json(), {
+      status: "ok",
+      server: "garden-mcp",
+      version: SERVER_VERSION,
+      transport: "streamable-http",
+    });
+
+    // 2. Bearer auth rejects missing/wrong token on /mcp
+    const unauthRes = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+    });
+    assert.equal(unauthRes.status, 401);
+
+    const wrongAuthRes = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: { Authorization: "Bearer nope", "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+    });
+    assert.equal(wrongAuthRes.status, 401);
+
+    // 3. POST /mcp JSON single request + generated Mcp-Session-Id + tools/list
+    const initRes = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: "2025-03-26" },
+      }),
+    });
+    assert.equal(initRes.status, 200);
+    const sessionId = initRes.headers.get("mcp-session-id");
+    assert.ok(sessionId && sessionId.length >= 16);
+    const initJson = await initRes.json();
+    assert.equal(initJson.result.serverInfo.name, "garden");
+
+    // 4. POST /mcp batch array + echoed Mcp-Session-Id
+    const batchRes = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: { ...authHeaders, "Mcp-Session-Id": sessionId },
+      body: JSON.stringify([
+        { jsonrpc: "2.0", id: 2, method: "ping" },
+        { jsonrpc: "2.0", id: 3, method: "tools/list" },
+      ]),
+    });
+    assert.equal(batchRes.status, 200);
+    assert.equal(batchRes.headers.get("mcp-session-id"), sessionId);
+    const batchJson = await batchRes.json();
+    assert.equal(Array.isArray(batchJson), true);
+    assert.equal(batchJson.length, 2);
+    assert.equal(batchJson[1].result.tools.length, 8 + AGENT_TOOL_DEFINITIONS.length);
+
+    // 5. POST /mcp with Accept: text/event-stream returns SSE
+    const sseRes = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: { ...authHeaders, Accept: "text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 4, method: "ping" }),
+    });
+    assert.equal(sseRes.status, 200);
+    assert.ok(sseRes.headers.get("content-type")?.startsWith("text/event-stream"));
+    const sseText = await sseRes.text();
+    assert.ok(sseText.startsWith("event: message\ndata: "));
+    assert.ok(sseText.endsWith("\n\n"));
+    const dataLine = sseText.split("\n").find((l) => l.startsWith("data: "));
+    assert.deepEqual(JSON.parse(dataLine.slice("data: ".length)), {
+      jsonrpc: "2.0",
+      id: 4,
+      result: {},
+    });
+
+    // 6. POST /mcp notification returns 202 Accepted
+    const notifRes = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} }),
+    });
+    assert.equal(notifRes.status, 202);
+    assert.equal(await notifRes.text(), "");
+
+    // 7. DELETE /mcp returns 204 No Content
+    const delRes = await fetch(`${baseUrl}/mcp`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${authToken}`, "Mcp-Session-Id": sessionId },
+    });
+    assert.equal(delRes.status, 204);
+    assert.equal(delRes.headers.get("mcp-session-id"), sessionId);
+
+    // 8. GET /mcp returns 405 Method Not Allowed with Allow: POST, DELETE
+    const getRes = await fetch(`${baseUrl}/mcp`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    assert.equal(getRes.status, 405);
+    assert.equal(getRes.headers.get("allow"), "POST, DELETE");
+
+    // 9. Bad JSON -> 400 Bad Request
+    const badJsonRes = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: authHeaders,
+      body: "{not-json",
+    });
+    assert.equal(badJsonRes.status, 400);
+
+    // 10. Empty batch -> 400 Bad Request
+    const emptyBatchRes = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: authHeaders,
+      body: "[]",
+    });
+    assert.equal(emptyBatchRes.status, 400);
+
+    // 11. Oversized body -> 413 Payload Too Large
+    const bigRes = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ jsonrpc: "2.0", id: 9, method: "ping", params: { pad: "x".repeat(3000) } }),
+    });
+    assert.equal(bigRes.status, 413);
+  } finally {
+    await handle.close();
   }
 });
