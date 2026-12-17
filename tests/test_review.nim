@@ -396,8 +396,11 @@ suite "Garden Two-Wave Review Ceremony Suite":
     check tmJson["execution_mode"].getStr() == "tmux"
     check tmJson["supports_tmux"].getBool() == true
     for r in tmJson["wave1_reviewers"]:
-      let expectedInner = "codex " & quoteShell("Read and execute the bootstrap instructions in " & r["file_path"].getStr())
-      let expectedTmux = "tmux new-window -n " & quoteShell(r["name"].getStr()) & " -c " & quoteShell(tmJson["target_repo"].getStr()) & " " & quoteShell(expectedInner)
+      let rName = r["name"].getStr()
+      let redisUrl = getEnv("RHIZO_REDIS_URL", "").strip()
+      let redisPart = if redisUrl.len > 0: " RHIZO_REDIS_URL=" & quoteShell(redisUrl) else: ""
+      let expectedInner = "env RHIZO_AGENT_NAME=" & quoteShell(rName) & redisPart & " codex " & quoteShell("Read and execute the bootstrap instructions in " & r["file_path"].getStr())
+      let expectedTmux = "tmux new-window -n " & quoteShell(rName) & " -c " & quoteShell(tmJson["target_repo"].getStr()) & " " & quoteShell(expectedInner)
       check r["tmux_command"].getStr() == expectedTmux
 
   test "--write writes Markdown report template and creates ZERO on-disk JSON files":

@@ -144,6 +144,10 @@ Options for 'prompts' and 'launch':
   --mode <mode>            Execution mode override (auto, subagents, tmux, prompts)
   --subagent, --subagents  Generate drillable subagent briefs (sets execution_mode=subagents)
   --tmux                   Spawn/prepare tmux worker panes for CLI harnesses (sets execution_mode=tmux)
+  --tmux-session <name>    Target detached tmux session name (default: garden-<project> when outside $TMUX)
+  --provider <provider>    Pi provider override (default: $GARDEN_PI_PROVIDER)
+  --model <model>          Pi model override (default: $GARDEN_PI_MODEL)
+  --skill <dir>            Pi skill directory override (default: $GARDEN_PI_SKILL_DIR)
   --task <task_id>         Bind a specific task ID in generated subagent briefs
   --dry-run                Prepare commands and metadata without spawning tmux windows
   --write, -o [file]       Write generated prompts to markdown file (default: garden-prompts.md)
@@ -840,7 +844,8 @@ proc generateWorkerPrompt*(
   cfg: SwarmConfig,
   w: WorkerSpec,
   trellisCaps: ContractCapabilities = ContractCapabilities(),
-  hasTrellisCaps: bool = false
+  hasTrellisCaps: bool = false,
+  ephemeralTmux: bool = false
 ): string =
   let tagsStr = w.tags.join(",")
   let profile = resolveWorkerProfile(w)
@@ -944,6 +949,8 @@ proc generateWorkerPrompt*(
   elif harnessKind in [htOpenCode, htPi]:
     result &= "   - MULTIPLEXED ROUTER EXECUTION: In OpenCode and Pi, the host Multiplexed Router Service ('rhizo router') routes messages directly to your in-process event stream, so execute without manual 'rhizo listen' re-arming!\n"
   result &= "   - PERIODIC PROGRESS TELEMETRY: During long multi-step tasks (>2 minutes), run `rhizo task progress <id> \"Step X/Y: ...\"` before/after major steps to refresh your in-flight task lease and heartbeat.\n"
+  if ephemeralTmux and harnessKind == htPi:
+    result &= "   - EPHEMERAL TMUX COMPLETION & CLEAN EXIT: Once your assigned task is complete, send your final completion report to @" & cfg.orchestrator & " over Rhizo (`rhizo send` / `rhizo reply`), run `rhizo close \"" & w.name & "\"`, and exit cleanly so this ephemeral tmux worker does not linger.\n"
   if harnessKind notin [htOpenCode, htPi, htAntigravity]:
     result &= "   - Before concluding your turn, ensure your single-shot listener ('rhizo listen " & w.name & "') is armed or use 'rhizo reply ... --listen' when sending your completion report.\n"
   result &= "</CRITICAL>\n\n"
@@ -1211,7 +1218,27 @@ proc generateSubagentBrief*(
   result &= "VERIFICATION_EVIDENCE: <exact_commands_and_assertions_observed>\n"
   result &= "```\n"
 
-proc buildTmuxSpawnCommand*(cfg: SwarmConfig, w: WorkerSpec, promptFilePath: string): string =
+proc sanitizeTmuxSessionName*(raw: string): string =
+  var buf = ""
+  for ch in raw:
+    if ch in {'a'..'z', 'A'..'Z', '0'..'9', '_', '-'}:
+      buf.add(ch)
+    else:
+      buf.add('-')
+  result = buf.strip(chars = {'-'})
+  if result.len == 0:
+    result = "garden-swarm"
+
+proc buildTmuxSpawnCommand*(
+  cfg: SwarmConfig,
+  w: WorkerSpec,
+  promptFilePath: string,
+  tmuxSession: string = "",
+  createSession: bool = false,
+  optProvider: string = "",
+  optModel: string = "",
+  optSkill: string = ""
+): string =
   let ht = normalizeHarness(w.harness)
   let cliBin = case ht
     of htCodex: "codex"
@@ -1219,8 +1246,34 @@ proc buildTmuxSpawnCommand*(cfg: SwarmConfig, w: WorkerSpec, promptFilePath: str
     of htClaudeCode: "claude"
     of htPi: "pi"
     else: "codex"
-  let innerCmd = cliBin & " " & quoteShell("Read and execute the bootstrap instructions in " & promptFilePath)
-  result = "tmux new-window -n " & quoteShell(w.name) & " -c " & quoteShell(cfg.targetRepo) & " " & quoteShell(innerCmd)
+  var cmdParts = @["env", "RHIZO_AGENT_NAME=" & quoteShell(w.name)]
+  let redisUrl = getEnv("RHIZO_REDIS_URL", "").strip()
+  if redisUrl.len > 0:
+    cmdParts.add("RHIZO_REDIS_URL=" & quoteShell(redisUrl))
+  cmdParts.add(cliBin)
+  if ht == htPi:
+    cmdParts.add("--approve")
+    let effProvider = if optProvider.strip().len > 0: optProvider.strip() else: getEnv("GARDEN_PI_PROVIDER", "").strip()
+    let effModel = if optModel.strip().len > 0: optModel.strip() else: getEnv("GARDEN_PI_MODEL", "").strip()
+    let effSkill = if optSkill.strip().len > 0: optSkill.strip() else: getEnv("GARDEN_PI_SKILL_DIR", "").strip()
+    if effProvider.len > 0:
+      cmdParts.add("--provider")
+      cmdParts.add(quoteShell(effProvider))
+    if effModel.len > 0:
+      cmdParts.add("--model")
+      cmdParts.add(quoteShell(effModel))
+    if effSkill.len > 0:
+      cmdParts.add("--skill")
+      cmdParts.add(quoteShell(effSkill))
+  cmdParts.add(quoteShell("Read and execute the bootstrap instructions in " & promptFilePath))
+  let innerCmd = cmdParts.join(" ")
+  if tmuxSession.len > 0:
+    if createSession:
+      result = "tmux new-session -d -s " & quoteShell(tmuxSession) & " -n " & quoteShell(w.name) & " -c " & quoteShell(cfg.targetRepo) & " " & quoteShell(innerCmd)
+    else:
+      result = "tmux new-window -d -t " & quoteShell(tmuxSession) & " -n " & quoteShell(w.name) & " -c " & quoteShell(cfg.targetRepo) & " " & quoteShell(innerCmd)
+  else:
+    result = "tmux new-window -n " & quoteShell(w.name) & " -c " & quoteShell(cfg.targetRepo) & " " & quoteShell(innerCmd)
 
 proc getGardenTempDir*(projectName: string): string =
   let base = if dirExists("/tmp"): "/tmp" else: getTempDir()
@@ -1391,7 +1444,11 @@ proc doPrompts*(
   dryRun: bool = false,
   explicitForcePrompts: bool = false,
   executeLaunch: bool = false,
-  noTrellis: bool = false
+  noTrellis: bool = false,
+  optTmuxSession: string = "",
+  optProvider: string = "",
+  optModel: string = "",
+  optSkill: string = ""
 ): int =
   let normOptMode = optMode.toLowerAscii().strip()
   if normOptMode.len > 0 and normOptMode notin ["auto", "subagent", "subagents", "tmux", "prompt", "prompts", "cards"]:
@@ -1539,8 +1596,21 @@ proc doPrompts*(
   allWorkersBuf &= "> Generated by Garden v" & GardenVersion & "\n"
   allWorkersBuf &= "> Stored in: " & tempBaseDir & "\n\n"
 
+  let inTmux = getEnv("TMUX", "").len > 0
+  let useDetachedTmux = (not inTmux) or (optTmuxSession.strip().len > 0)
+  let tmuxSessionName = if useDetachedTmux:
+                          if optTmuxSession.strip().len > 0: sanitizeTmuxSessionName(optTmuxSession.strip())
+                          else: sanitizeTmuxSessionName("garden-" & cfg.project)
+                        else:
+                          ""
+
   for idx, w in selectedWorkers:
-    let promptText = generateWorkerPrompt(cfg, w, trellisCaps, hasTrellisCaps = cfg.contractFirst)
+    let wExecMode = resolveExecutionMode(w.harness, effectiveConfigMode, forcePrompts = forcePromptMode, optSubagent = optSubagent, optTmux = optTmux)
+    let promptText = generateWorkerPrompt(
+      cfg, w, trellisCaps,
+      hasTrellisCaps = cfg.contractFirst,
+      ephemeralTmux = (wExecMode == "tmux" or optTmux)
+    )
     let subagentBriefText = generateSubagentBrief(cfg, w, optTaskId, trellisCaps, hasTrellisCaps = cfg.contractFirst)
     let roleSlugPart = if w.roleSlug.len > 0: " (@" & w.roleSlug & ")" else: ""
     let header = "--- WORKER " & $(idx + 1) & " of " & $selectedWorkers.len & ": @" & w.name & roleSlugPart & " (" & w.persona & " - " & w.role & ") ---"
@@ -1556,8 +1626,14 @@ proc doPrompts*(
     let subagentFilePath = tempBaseDir / ("subagent-" & w.name & ".md")
     writeFile(subagentFilePath, subagentBriefText)
 
-    let tmuxCmd = buildTmuxSpawnCommand(cfg, w, workerFilePath)
-    let wExecMode = resolveExecutionMode(w.harness, effectiveConfigMode, forcePrompts = forcePromptMode, optSubagent = optSubagent, optTmux = optTmux)
+    let tmuxCmd = buildTmuxSpawnCommand(
+      cfg, w, workerFilePath,
+      tmuxSession = tmuxSessionName,
+      createSession = (useDetachedTmux and idx == 0),
+      optProvider = optProvider,
+      optModel = optModel,
+      optSkill = optSkill
+    )
 
     allWorkersBuf &= "## " & header & "\n\n"
     allWorkersBuf &= "**" & subheader & "**\n\n"
@@ -1596,6 +1672,34 @@ proc doPrompts*(
         let w = selectedWorkers[i]
         suggestedRepurposeCmds.add("garden repurpose " & p & " --project " & cfg.project & " --role " & quoteShell(w.role) & " --tags " & quoteShell(w.tags.join(",")))
 
+  var tmuxSpawned: seq[string] = @[]
+  var tmuxErrors: seq[string] = @[]
+  var tmuxAvailable = false
+  if executeLaunch and resolvedMode == "tmux" and not dryRun:
+    tmuxAvailable = findExe("tmux").len > 0
+    if tmuxAvailable:
+      var sessionAlive = false
+      if useDetachedTmux:
+        let (_, hasCode) = execCmdEx("tmux has-session -t " & quoteShell(tmuxSessionName))
+        sessionAlive = (hasCode == 0)
+      for i in 0 ..< generatedCards.len:
+        if useDetachedTmux:
+          generatedCards[i].tmuxCommand = buildTmuxSpawnCommand(
+            cfg, generatedCards[i].worker, generatedCards[i].filePath,
+            tmuxSession = tmuxSessionName,
+            createSession = (not sessionAlive),
+            optProvider = optProvider,
+            optModel = optModel,
+            optSkill = optSkill
+          )
+        let (tOut, tCode) = execCmdEx(generatedCards[i].tmuxCommand)
+        if tCode == 0:
+          tmuxSpawned.add(generatedCards[i].worker.name)
+          if useDetachedTmux:
+            sessionAlive = true
+        else:
+          tmuxErrors.add(generatedCards[i].worker.name & ": " & tOut.strip())
+
   if jsonOutput:
     var jObj = newJObject()
     jObj["fast_path"] = %false
@@ -1611,6 +1715,11 @@ proc doPrompts*(
       jObj["trellis"] = trellisCaps.toJson()
     jObj["supports_drillable_subagents"] = %supportsDrillableSubagents(effectiveHarness)
     jObj["supports_tmux"] = %supportsTmuxFactory(effectiveHarness)
+    jObj["tmux_session"] = %tmuxSessionName
+    if executeLaunch and resolvedMode == "tmux" and not dryRun:
+      jObj["tmux_spawned"] = %tmuxSpawned
+      if tmuxErrors.len > 0:
+        jObj["tmux_errors"] = %tmuxErrors
     jObj["count"] = %selectedWorkers.len
     jObj["temp_dir"] = %tempBaseDir
     jObj["all_file_path"] = %allWorkersFilePath
@@ -1767,17 +1876,18 @@ proc doPrompts*(
       echo ""
 
     if executeLaunch and resolvedMode == "tmux" and not dryRun:
-      if getEnv("TMUX", "").len > 0 and findExe("tmux").len > 0:
-        echo "Launching tmux worker windows:"
-        for card in generatedCards:
-          let (tOut, tCode) = execCmdEx(card.tmuxCommand)
-          if tCode == 0:
-            echo "  [SPAWNED] tmux window '" & card.worker.name & "'"
-          else:
-            stderr.writeLine("  [WARN] Failed to spawn tmux window '" & card.worker.name & "': " & tOut.strip())
+      if tmuxAvailable:
+        if useDetachedTmux:
+          echo "Launching tmux worker windows in detached session '" & tmuxSessionName & "':"
+        else:
+          echo "Launching tmux worker windows:"
+        for name in tmuxSpawned:
+          echo "  [SPAWNED] tmux window '" & name & "'"
+        for errMsg in tmuxErrors:
+          stderr.writeLine("  [WARN] Failed to spawn tmux window " & errMsg)
         echo ""
       else:
-        echo "Tmux commands ready to run (set $TMUX or run inside a tmux session to auto-spawn):"
+        echo "Tmux commands ready to run (install tmux on PATH to auto-spawn):"
         for card in generatedCards:
           echo "  " & card.tmuxCommand
         echo ""
@@ -1824,13 +1934,19 @@ proc doLaunch*(
   optTaskId: string = "",
   dryRun: bool = false,
   explicitForcePrompts: bool = false,
-  noTrellis: bool = false
+  noTrellis: bool = false,
+  optTmuxSession: string = "",
+  optProvider: string = "",
+  optModel: string = "",
+  optSkill: string = ""
 ): int =
   return doPrompts(
     projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput,
     optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount,
     optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun,
-    explicitForcePrompts, executeLaunch = true, noTrellis = noTrellis
+    explicitForcePrompts, executeLaunch = true, noTrellis = noTrellis,
+    optTmuxSession = optTmuxSession, optProvider = optProvider,
+    optModel = optModel, optSkill = optSkill
   )
 
 proc doRepurpose*(
@@ -2551,44 +2667,115 @@ proc doSession*(action: string, agentName: string = "", role: string = "", orche
     stderr.writeLine("[garden session] Unknown action: " & action & " (valid: save, load, clear)")
     return 1
 
-proc doTeardown*(swarmFileParam: string = "", projectDir: string = "", optProject: string = ""): int =
+proc terminateTmuxSessionProcesses*(targetSession: string): tuple[panePids: seq[int], sessionKilled: bool] =
+  result = (panePids: @[], sessionKilled: false)
+  if targetSession.len == 0 or findExe("tmux").len == 0:
+    return
+  let quotedSession = quoteShell(targetSession)
+  try:
+    let (panesOut, panesCode) = execCmdEx("tmux list-panes -s -t " & quotedSession & " -F \"#{pane_pid}\"")
+    if panesCode == 0:
+      for line in panesOut.splitLines():
+        let trimmed = line.strip()
+        if trimmed.len > 0:
+          try:
+            let pid = parseInt(trimmed)
+            if pid > 0 and pid notin result.panePids:
+              result.panePids.add(pid)
+              discard execCmdEx("pkill -TERM -P " & $pid)
+              discard execCmdEx("kill -TERM " & $pid)
+          except CatchableError:
+            discard
+    let (_, kCode) = execCmdEx("tmux kill-session -t " & quotedSession)
+    result.sessionKilled = (kCode == 0)
+  except CatchableError:
+    discard
+
+proc doTeardown*(
+  swarmFileParam: string = "",
+  projectDir: string = "",
+  optProject: string = "",
+  optAgents: seq[string] = @[],
+  optTmuxSession: string = "",
+  killTmux: bool = false,
+  jsonOutput: bool = false
+): int =
   let root = if projectDir.len > 0: canonicalizePath(projectDir) else: findProjectRoot()
   let cfg = loadSwarmConfig(root, swarmFileParam, optProject = optProject)
   let proj = cfg.project
-
-  # 1. Purge legacy garden-swarm.json if present
-  let legacySwarm = root / "garden-swarm.json"
-  if fileExists(legacySwarm):
-    try: removeFile(legacySwarm) except CatchableError: discard
-
-  # 2. Redis-native dynamic discovery of active project workers
-  let cluster = queryClusterAgents(proj, cfg.workers)
   var closed: seq[string] = @[]
-  if cluster.projectActive.len > 0:
-    for ca in cluster.projectActive:
-      echo "[garden] Closing active project agent @" & ca.agent & " in Redis..."
-      discard execShellCmdEx("rhizo close " & quoteShell(ca.agent))
-      closed.add(ca.agent)
 
-  # Close configured swarm workers and default triad fallbacks if not already closed
-  for w in cfg.workers:
-    if w.name.len > 0 and w.name notin closed:
-      echo "[garden] Closing agent @" & w.name & " in Redis..."
-      try:
-        discard execShellCmdEx("rhizo close " & quoteShell(w.name))
-        closed.add(w.name)
-      except CatchableError:
-        discard
+  if optAgents.len > 0:
+    for agentName in optAgents:
+      let trimmed = agentName.strip()
+      if trimmed.len > 0 and trimmed notin closed:
+        if not jsonOutput:
+          echo "[garden] Closing agent @" & trimmed & " in Redis..."
+        try:
+          discard execShellCmdEx("rhizo close " & quoteShell(trimmed))
+          closed.add(trimmed)
+        except CatchableError:
+          discard
+  else:
+    # 1. Purge legacy garden-swarm.json if present
+    let legacySwarm = root / "garden-swarm.json"
+    if fileExists(legacySwarm):
+      try: removeFile(legacySwarm) except CatchableError: discard
 
-  for role in ["architect", "auditor", "implementer"]:
-    let wname = proj & "-" & role
-    if wname notin closed:
-      echo "[garden] Closing agent @" & wname & " in Redis..."
-      try:
-        discard execShellCmdEx("rhizo close " & quoteShell(wname))
-        closed.add(wname)
-      except CatchableError:
-        discard
+    # 2. Redis-native dynamic discovery of active project workers
+    let cluster = queryClusterAgents(proj, cfg.workers)
+    if cluster.projectActive.len > 0:
+      for ca in cluster.projectActive:
+        if not jsonOutput:
+          echo "[garden] Closing active project agent @" & ca.agent & " in Redis..."
+        discard execShellCmdEx("rhizo close " & quoteShell(ca.agent))
+        closed.add(ca.agent)
+
+    # Close configured swarm workers and default triad fallbacks if not already closed
+    for w in cfg.workers:
+      if w.name.len > 0 and w.name notin closed:
+        if not jsonOutput:
+          echo "[garden] Closing agent @" & w.name & " in Redis..."
+        try:
+          discard execShellCmdEx("rhizo close " & quoteShell(w.name))
+          closed.add(w.name)
+        except CatchableError:
+          discard
+
+    for role in ["architect", "auditor", "implementer"]:
+      let wname = proj & "-" & role
+      if wname notin closed:
+        if not jsonOutput:
+          echo "[garden] Closing agent @" & wname & " in Redis..."
+        try:
+          discard execShellCmdEx("rhizo close " & quoteShell(wname))
+          closed.add(wname)
+        except CatchableError:
+          discard
+
+  var targetTmuxSession = ""
+  var tmuxKilled = false
+  var terminatedPanePids: seq[int] = @[]
+  if killTmux or optTmuxSession.strip().len > 0:
+    targetTmuxSession = if optTmuxSession.strip().len > 0:
+                          sanitizeTmuxSessionName(optTmuxSession.strip())
+                        else:
+                          sanitizeTmuxSessionName("garden-" & proj)
+    let tdRes = terminateTmuxSessionProcesses(targetTmuxSession)
+    terminatedPanePids = tdRes.panePids
+    tmuxKilled = tdRes.sessionKilled
+    if not jsonOutput and tmuxKilled:
+      echo "[garden] Killed tmux session '" & targetTmuxSession & "' (terminated " & $terminatedPanePids.len & " pane process tree(s))."
+
+  if jsonOutput:
+    var jObj = newJObject()
+    jObj["ok"] = %true
+    jObj["project"] = %proj
+    jObj["closed"] = %closed
+    jObj["tmux_session"] = %targetTmuxSession
+    jObj["tmux_killed"] = %tmuxKilled
+    jObj["tmux_pane_pids_terminated"] = %terminatedPanePids
+    echo pretty(jObj)
 
   return 0
 
@@ -2793,6 +2980,10 @@ proc printSubcommandHelp*(subcmd: string, args: seq[string] = @[]): bool =
     echo "  --mode <mode>            Execution mode override (auto, subagents, tmux, prompts)"
     echo "  --subagent, --subagents  Generate drillable subagent briefs (execution_mode=subagents)"
     echo "  --tmux                   Spawn/prepare tmux worker windows for CLI harnesses"
+    echo "  --tmux-session <name>    Target detached tmux session (default: garden-<project> outside $TMUX)"
+    echo "  --provider <provider>    Pi provider override (default: $GARDEN_PI_PROVIDER)"
+    echo "  --model <model>          Pi model override (default: $GARDEN_PI_MODEL)"
+    echo "  --skill <dir>            Pi skill directory override (default: $GARDEN_PI_SKILL_DIR)"
     echo "  --task <task_id>         Bind a specific task ID in generated subagent briefs"
     echo "  --dry-run                Prepare commands and metadata without spawning tmux windows"
     echo "  --project, -p <proj>     Target project codename or project directory"
@@ -3263,11 +3454,15 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
     var optMode = ""
     var optSubagent = false
     var optTmux = false
+    var optTmuxSession = ""
+    var optProvider = ""
+    var optModel = ""
+    var optSkill = ""
     var optTaskId = ""
     var dryRun = false
     var noTrellis = false
-    const pValidOpts = "--workers, --count, --harness, --mode, --subagent, --subagents, --tmux, --task, --dry-run, --project, --force, --force-prompts, --cards, --no-trellis, --worker, -w, --role, -r, --write, -o, --inline, -i, --project-dir, -p, --swarm-file, -f, --orchestrator, -a, --orchestrator-agent, --json"
-    let pUsage = "garden " & subcmd & " [--workers <n>] [--harness <h>] [--mode <mode>] [--subagent] [--tmux] [--task <id>] [--dry-run] [--project <p>] [--worker <name>] [--role <role>] [--force] [--no-trellis] [--write [file]] [--inline] [--json]"
+    const pValidOpts = "--workers, --count, --harness, --mode, --subagent, --subagents, --tmux, --tmux-session, --provider, --model, --skill, --task, --dry-run, --project, --force, --force-prompts, --cards, --no-trellis, --worker, -w, --role, -r, --write, -o, --inline, -i, --project-dir, -p, --swarm-file, -f, --orchestrator, -a, --orchestrator-agent, --json"
+    let pUsage = "garden " & subcmd & " [--workers <n>] [--harness <h>] [--mode <mode>] [--subagent] [--tmux] [--tmux-session <name>] [--provider <p>] [--model <m>] [--skill <dir>] [--task <id>] [--dry-run] [--project <p>] [--worker <name>] [--role <role>] [--force] [--no-trellis] [--write [file]] [--inline] [--json]"
     var i = 1
     while i < params.len:
       let a = params[i]
@@ -3299,6 +3494,22 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         optSubagent = true
       elif a == "--tmux":
         optTmux = true
+      elif a == "--tmux-session" and i + 1 < params.len:
+        inc i; optTmuxSession = params[i]
+      elif a.startsWith("--tmux-session="):
+        optTmuxSession = a[15..^1]
+      elif a == "--provider" and i + 1 < params.len:
+        inc i; optProvider = params[i]
+      elif a.startsWith("--provider="):
+        optProvider = a[11..^1]
+      elif a == "--model" and i + 1 < params.len:
+        inc i; optModel = params[i]
+      elif a.startsWith("--model="):
+        optModel = a[8..^1]
+      elif a == "--skill" and i + 1 < params.len:
+        inc i; optSkill = params[i]
+      elif a.startsWith("--skill="):
+        optSkill = a[8..^1]
       elif a == "--dry-run":
         dryRun = true
       elif a == "--no-trellis":
@@ -3345,16 +3556,16 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         if dirExists(val) or '/' in val or '\\' in val: projectDir = val else: optProject = val
       elif a.startsWith("--project-dir="):
         projectDir = a[14..^1]
-      elif a in ["--mode", "--task", "--harness", "--project"] and i + 1 >= params.len:
+      elif a in ["--mode", "--task", "--harness", "--project", "--tmux-session", "--provider", "--model", "--skill"] and i + 1 >= params.len:
         stderr.writeLine("[garden " & subcmd & "] Error: Missing required value for " & a & "\nUsage: " & pUsage)
         quit(1)
       elif a.startsWith("-"):
         unknownOptionError(subcmd, a, pValidOpts, pUsage)
       inc i
     if subcmd == "launch":
-      quit(doLaunch(projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput, optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount, optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun, explicitForcePrompts, noTrellis = noTrellis))
+      quit(doLaunch(projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput, optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount, optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun, explicitForcePrompts, noTrellis = noTrellis, optTmuxSession = optTmuxSession, optProvider = optProvider, optModel = optModel, optSkill = optSkill))
     else:
-      quit(doPrompts(projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput, optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount, optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun, explicitForcePrompts, noTrellis = noTrellis))
+      quit(doPrompts(projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput, optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount, optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun, explicitForcePrompts, noTrellis = noTrellis, optTmuxSession = optTmuxSession, optProvider = optProvider, optModel = optModel, optSkill = optSkill))
   of "status":
     var jsonOutput = false
     var handoff = false
@@ -3541,8 +3752,12 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
     var swarmFile = getEnv("GARDEN_SWARM_FILE", "")
     var projectDir = ""
     var optProject = ""
-    const tdValidOpts = "--swarm-file, -f, --project-dir, -p, --project"
-    const tdUsage = "garden teardown [--swarm-file <file>] [--project-dir <dir>] [--project <name>]"
+    var optAgents: seq[string] = @[]
+    var optTmuxSession = ""
+    var killTmux = false
+    var jsonOutput = false
+    const tdValidOpts = "--swarm-file, -f, --project-dir, -p, --project, --agent, --agents, --tmux-session, --kill-tmux, --json, -j"
+    const tdUsage = "garden teardown [--swarm-file <file>] [--project-dir <dir>] [--project <name>] [--agent <name>] [--tmux-session <name>] [--kill-tmux] [--json]"
     var i = 1
     while i < params.len:
       let a = params[i]
@@ -3565,10 +3780,31 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         inc i; optProject = params[i]
       elif a.startsWith("--project="):
         optProject = a[10..^1]
+      elif a in ["--agent", "--agents"] and i + 1 < params.len:
+        inc i
+        for part in params[i].split(','):
+          if part.strip().len > 0: optAgents.add(part.strip())
+      elif a.startsWith("--agent="):
+        for part in a[8..^1].split(','):
+          if part.strip().len > 0: optAgents.add(part.strip())
+      elif a.startsWith("--agents="):
+        for part in a[9..^1].split(','):
+          if part.strip().len > 0: optAgents.add(part.strip())
+      elif a == "--tmux-session" and i + 1 < params.len:
+        inc i; optTmuxSession = params[i]
+      elif a.startsWith("--tmux-session="):
+        optTmuxSession = a[15..^1]
+      elif a == "--kill-tmux":
+        killTmux = true
+      elif a in ["--json", "-j"]:
+        jsonOutput = true
+      elif a in ["--agent", "--agents", "--tmux-session", "--project", "--project-dir", "--swarm-file"] and i + 1 >= params.len:
+        stderr.writeLine("[garden teardown] Error: Missing required value for " & a & "\nUsage: " & tdUsage)
+        quit(1)
       elif a.startsWith("-"):
         unknownOptionError("teardown", a, tdValidOpts, tdUsage)
       inc i
-    quit(doTeardown(swarmFile, projectDir, optProject))
+    quit(doTeardown(swarmFile, projectDir, optProject, optAgents = optAgents, optTmuxSession = optTmuxSession, killTmux = killTmux, jsonOutput = jsonOutput))
   of "roster-guard", "validate-sender", "ingest-guard":
     var sender = ""
     var jsonOutput = false

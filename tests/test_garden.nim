@@ -1502,18 +1502,92 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
   test "garden launch --tmux --dry-run outputs tmux execution mode and worker spawn commands":
     let tmpProj = "test-tmux-proj-" & $getCurrentProcessId()
     defer: (try: removeDir(getGardenTempDir(tmpProj)) except CatchableError: discard)
+    let origTmux = getEnv("TMUX", "")
+    let origRedis = getEnv("RHIZO_REDIS_URL", "")
+    let origProvider = getEnv("GARDEN_PI_PROVIDER", "")
+    let origModel = getEnv("GARDEN_PI_MODEL", "")
+    let origSkill = getEnv("GARDEN_PI_SKILL_DIR", "")
+    defer:
+      if origTmux.len > 0: putEnv("TMUX", origTmux) else: delEnv("TMUX")
+      if origRedis.len > 0: putEnv("RHIZO_REDIS_URL", origRedis) else: delEnv("RHIZO_REDIS_URL")
+      if origProvider.len > 0: putEnv("GARDEN_PI_PROVIDER", origProvider) else: delEnv("GARDEN_PI_PROVIDER")
+      if origModel.len > 0: putEnv("GARDEN_PI_MODEL", origModel) else: delEnv("GARDEN_PI_MODEL")
+      if origSkill.len > 0: putEnv("GARDEN_PI_SKILL_DIR", origSkill) else: delEnv("GARDEN_PI_SKILL_DIR")
+
+    # 1. Inside $TMUX without --tmux-session: keeps tmux new-window -n ... with env RHIZO_AGENT_NAME
+    putEnv("TMUX", "/tmp/tmux-1000/default,123,0")
+    delEnv("RHIZO_REDIS_URL")
     let (tOut, tCode) = runGardenInProcess(@["launch", "--project", tmpProj, "--harness", "Codex CLI", "--tmux", "--dry-run", "--force", "--json"])
     check tCode == 0
     let j = parseJson(tOut.strip())
     check j["execution_mode"].getStr() == "tmux"
     check j["supports_tmux"].getBool() == true
+    check j["tmux_session"].getStr() == ""
     check j["workers"].len == 3
     for w in j["workers"]:
       let tmuxCmd = w["tmux_command"].getStr()
       let promptPath = w["file_path"].getStr()
-      let expectedInner = "codex " & quoteShell("Read and execute the bootstrap instructions in " & promptPath)
-      let expectedTmux = "tmux new-window -n " & quoteShell(w["name"].getStr()) & " -c " & quoteShell(j["target_repo"].getStr()) & " " & quoteShell(expectedInner)
+      let wName = w["name"].getStr()
+      let expectedInner = "env RHIZO_AGENT_NAME=" & quoteShell(wName) & " codex " & quoteShell("Read and execute the bootstrap instructions in " & promptPath)
+      let expectedTmux = "tmux new-window -n " & quoteShell(wName) & " -c " & quoteShell(j["target_repo"].getStr()) & " " & quoteShell(expectedInner)
       check tmuxCmd == expectedTmux
+
+    # 2. Outside $TMUX (empty TMUX) with --harness pi: detached new-session + new-window, RHIZO_AGENT_NAME & RHIZO_REDIS_URL before pi, --approve, and env defaults
+    delEnv("TMUX")
+    putEnv("RHIZO_REDIS_URL", "redis://127.0.0.1:6399")
+    putEnv("GARDEN_PI_PROVIDER", "openai")
+    putEnv("GARDEN_PI_MODEL", "gpt-5.4")
+    putEnv("GARDEN_PI_SKILL_DIR", "/opt/garden/skills")
+    let (piEnvOut, piEnvCode) = runGardenInProcess(@["launch", "--project", tmpProj, "--harness", "pi", "--tmux", "--dry-run", "--force", "--json"])
+    check piEnvCode == 0
+    let jPiEnv = parseJson(piEnvOut.strip())
+    let expectedSession = sanitizeTmuxSessionName("garden-" & tmpProj)
+    check jPiEnv["execution_mode"].getStr() == "tmux"
+    check jPiEnv["tmux_session"].getStr() == expectedSession
+    check jPiEnv["workers"].len == 3
+    for idx in 0 ..< jPiEnv["workers"].len:
+      let w = jPiEnv["workers"][idx]
+      let tmuxCmd = w["tmux_command"].getStr()
+      let wName = w["name"].getStr()
+      if idx == 0:
+        check tmuxCmd.startsWith("tmux new-session -d -s " & quoteShell(expectedSession) & " -n " & quoteShell(wName))
+      else:
+        check tmuxCmd.startsWith("tmux new-window -d -t " & quoteShell(expectedSession) & " -n " & quoteShell(wName))
+      let agentIdx = tmuxCmd.find("RHIZO_AGENT_NAME=" & wName)
+      let redisIdx = tmuxCmd.find("RHIZO_REDIS_URL=redis://127.0.0.1:6399")
+      let piIdx = tmuxCmd.find(" pi --approve")
+      check agentIdx > 0
+      check redisIdx > agentIdx
+      check piIdx > redisIdx
+      check tmuxCmd.contains("--provider openai")
+      check tmuxCmd.contains("--model gpt-5.4")
+      check tmuxCmd.contains("--skill /opt/garden/skills")
+      let promptBody = w["prompt"].getStr()
+      check promptBody.contains("EPHEMERAL TMUX COMPLETION & CLEAN EXIT")
+      check promptBody.contains("rhizo close \"" & wName & "\"")
+
+    # 3. Explicit CLI --provider / --model / --tmux-session override env defaults
+    let (piCliOut, piCliCode) = runGardenInProcess(@[
+      "launch", "--project", tmpProj, "--harness", "pi", "--tmux",
+      "--tmux-session", "custom.sess/1", "--provider", "anthropic", "--model", "claude-sonnet-4",
+      "--dry-run", "--force", "--json"
+    ])
+    check piCliCode == 0
+    let jPiCli = parseJson(piCliOut.strip())
+    check jPiCli["tmux_session"].getStr() == "custom-sess-1"
+    check jPiCli["workers"][0]["tmux_command"].getStr().startsWith("tmux new-session -d -s custom-sess-1 ")
+    check jPiCli["workers"][0]["tmux_command"].getStr().contains("--provider anthropic")
+    check jPiCli["workers"][0]["tmux_command"].getStr().contains("--model claude-sonnet-4")
+
+    # 4. garden teardown --tmux-session / --kill-tmux --json succeeds cleanly even when tmux session does not exist
+    let (tdOut, tdCode) = runGardenInProcess(@["teardown", "--project", tmpProj, "--agent", tmpProj & "-nonexistent", "--tmux-session", "nonexistent-garden-sess", "--kill-tmux", "--json"])
+    check tdCode == 0
+    let jTd = parseJson(tdOut.strip())
+    check jTd["ok"].getBool() == true
+    check jTd["tmux_session"].getStr() == "nonexistent-garden-sess"
+    check jTd["tmux_pane_pids_terminated"].kind == JArray
+    check jTd["closed"].len == 1
+    check jTd["closed"][0].getStr() == tmpProj & "-nonexistent"
 
     # Negative controls: unknown option (exit 2), invalid --mode value (exit 1), missing --mode value (exit 1)
     let (_, badCode) = runGardenInProcess(@["launch", "--tmux", "--bogus-mode-flag"])

@@ -18,6 +18,7 @@ const BUNDLED_BIN_SCRIPTS = {
 };
 
 const ALLOWED_CLIS = new Set(["rhizo", "garden", "vine"]);
+const ALLOWED_HARNESSES = new Set(["pi", "claude", "codex", "opencode", "generic"]);
 const SUNLIGHT_LEVELS = new Set(["low", "medium", "high", "blazing"]);
 const MESSAGE_TYPES = new Set(["task", "query", "reply", "status"]);
 
@@ -232,7 +233,7 @@ export const AGENT_TOOL_DEFINITIONS = [
     },
   },
 
-  // --- Garden (5) ---
+  // --- Garden (7) ---
   {
     name: "garden_status",
     title: "Garden Swarm Status",
@@ -331,6 +332,82 @@ export const AGENT_TOOL_DEFINITIONS = [
         projectDir: {
           type: "string",
           description: "Optional project directory (defaults to GARDEN_PROJECT_DIR or cwd).",
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "garden_launch",
+    title: "Launch Garden Tmux Workers",
+    description:
+      "Spawn ephemeral worker agents (default: pi) in a detached tmux session via garden launch --tmux --json.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        harness: {
+          type: "string",
+          enum: ["pi", "claude", "codex", "opencode", "generic"],
+          description: "Worker CLI harness to launch (default: pi).",
+        },
+        workers: {
+          type: "integer",
+          minimum: 1,
+          maximum: 8,
+          description: "Optional number of workers to spawn (1..8).",
+        },
+        taskId: {
+          type: "string",
+          description: "Optional task ID to bind into worker briefs.",
+        },
+        projectDir: {
+          type: "string",
+          description: "Optional project directory (defaults to GARDEN_PROJECT_DIR or cwd).",
+        },
+        provider: {
+          type: "string",
+          description: "Optional Pi provider override (falls back to GARDEN_PI_PROVIDER).",
+        },
+        model: {
+          type: "string",
+          description: "Optional Pi model override (falls back to GARDEN_PI_MODEL).",
+        },
+        tmuxSession: {
+          type: "string",
+          description: "Optional detached tmux session name (default: garden-<project>).",
+        },
+        dryRun: {
+          type: "boolean",
+          description: "When true, generate launch commands and metadata without spawning tmux windows.",
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "garden_teardown",
+    title: "Teardown Garden Workers",
+    description:
+      "Gracefully close Garden worker agents in Rhizo and optionally kill the detached tmux session via garden teardown --json.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectDir: {
+          type: "string",
+          description: "Optional project directory (defaults to GARDEN_PROJECT_DIR or cwd).",
+        },
+        agents: {
+          type: "array",
+          items: { type: "string" },
+          description: "Optional list of specific worker agent names to close.",
+        },
+        tmuxSession: {
+          type: "string",
+          description: "Optional detached tmux session name to kill.",
+        },
+        killTmux: {
+          type: "boolean",
+          description: "When true, kill the project or specified detached tmux session.",
         },
       },
       additionalProperties: false,
@@ -800,6 +877,106 @@ export async function handleAgentToolCall(toolName, args = {}, deps = {}) {
 
       case "garden_doctor": {
         const cliArgs = ["doctor", "--dir", cwd, "--json"];
+        const res = await runCli("garden", cliArgs, { cwd, deps, env });
+        return formatToolSuccess(res.stdout, "{}");
+      }
+
+      case "garden_launch": {
+        let harnessValue = "pi";
+        if (args.harness !== undefined && args.harness !== null && String(args.harness).trim() !== "") {
+          if (typeof args.harness !== "string") {
+            return toolError("Invalid harness: must be a string.");
+          }
+          const h = args.harness.trim().toLowerCase();
+          if (!ALLOWED_HARNESSES.has(h)) {
+            return toolError(
+              `Invalid harness: must be one of ${Array.from(ALLOWED_HARNESSES).join(", ")}.`
+            );
+          }
+          harnessValue = h;
+        }
+
+        const cliArgs = ["launch", "--tmux", "--harness", harnessValue];
+
+        if (args.workers !== undefined && args.workers !== null) {
+          if (
+            typeof args.workers !== "number" ||
+            !Number.isInteger(args.workers) ||
+            args.workers < 1 ||
+            args.workers > 8
+          ) {
+            return toolError("Invalid workers: must be an integer between 1 and 8.");
+          }
+          cliArgs.push("--workers", String(args.workers));
+        }
+        if (args.taskId !== undefined && args.taskId !== null && String(args.taskId).trim() !== "") {
+          const taskId = validateIdentifier(args.taskId, "taskId");
+          if (!taskId.ok) return toolError(taskId.error);
+          cliArgs.push("--task", taskId.value);
+        }
+        if (args.provider !== undefined && args.provider !== null && String(args.provider).trim() !== "") {
+          const provider = validateIdentifier(args.provider, "provider");
+          if (!provider.ok) return toolError(provider.error);
+          cliArgs.push("--provider", provider.value);
+        }
+        if (args.model !== undefined && args.model !== null && String(args.model).trim() !== "") {
+          const model = validateText(args.model, "model", { required: true, maxLen: 200 });
+          if (!model.ok) return toolError(model.error);
+          if (model.value.startsWith("-")) {
+            return toolError("Invalid model: leading '-' is not allowed.");
+          }
+          if (/[\r\n]/.test(model.value)) {
+            return toolError("Invalid model: newlines are not allowed.");
+          }
+          cliArgs.push("--model", model.value);
+        }
+        if (args.tmuxSession !== undefined && args.tmuxSession !== null && String(args.tmuxSession).trim() !== "") {
+          const session = validateIdentifier(args.tmuxSession, "tmuxSession");
+          if (!session.ok) return toolError(session.error);
+          cliArgs.push("--tmux-session", session.value);
+        }
+        if (args.dryRun !== undefined && args.dryRun !== null) {
+          if (typeof args.dryRun !== "boolean") {
+            return toolError("Invalid dryRun: must be a boolean.");
+          }
+          if (args.dryRun === true) {
+            cliArgs.push("--dry-run");
+          }
+        }
+        cliArgs.push("--project-dir", cwd, "--json");
+
+        const res = await runCli("garden", cliArgs, { cwd, deps, env });
+        return formatToolSuccess(res.stdout, "{}");
+      }
+
+      case "garden_teardown": {
+        const cliArgs = ["teardown", "--project-dir", cwd];
+
+        if (args.agents !== undefined && args.agents !== null) {
+          if (!Array.isArray(args.agents) || args.agents.length > 32) {
+            return toolError("Invalid agents: must be an array of at most 32 agent names.");
+          }
+          for (const rawAgent of args.agents) {
+            const agent = validateIdentifier(rawAgent, "agents[]");
+            if (!agent.ok) return toolError(agent.error);
+            cliArgs.push("--agent", agent.value);
+          }
+        }
+        if (args.tmuxSession !== undefined && args.tmuxSession !== null && String(args.tmuxSession).trim() !== "") {
+          const session = validateIdentifier(args.tmuxSession, "tmuxSession");
+          if (!session.ok) return toolError(session.error);
+          cliArgs.push("--tmux-session", session.value);
+        }
+        if (args.killTmux !== undefined && args.killTmux !== null) {
+          if (typeof args.killTmux !== "boolean") {
+            return toolError("Invalid killTmux: must be a boolean.");
+          }
+          if (args.killTmux === true) {
+            cliArgs.push("--kill-tmux");
+          }
+        }
+        cliArgs.push("--json");
+
         const res = await runCli("garden", cliArgs, { cwd, deps, env });
         return formatToolSuccess(res.stdout, "{}");
       }

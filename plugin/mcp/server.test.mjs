@@ -1186,7 +1186,7 @@ test("write action tools enforce strict validation, strand protection, execFile 
   }
 });
 
-test("agent MCP tools expose 14 model-visible Rhizo/Garden/Vine tools, validate inputs, and invoke exact CLI flags", async () => {
+test("agent MCP tools expose 16 model-visible Rhizo/Garden/Vine tools, validate inputs, and invoke exact CLI flags", async () => {
   const expectedTools = [
     "rhizo_who",
     "rhizo_send",
@@ -1200,10 +1200,12 @@ test("agent MCP tools expose 14 model-visible Rhizo/Garden/Vine tools, validate 
     "garden_roadmap",
     "garden_germinate_status",
     "garden_doctor",
+    "garden_launch",
+    "garden_teardown",
     "vine_status",
     "vine_audit_inspect",
   ];
-  assert.equal(AGENT_TOOL_DEFINITIONS.length, 14);
+  assert.equal(AGENT_TOOL_DEFINITIONS.length, 16);
   const byName = Object.fromEntries(AGENT_TOOL_DEFINITIONS.map((t) => [t.name, t]));
   for (const name of expectedTools) {
     assert.ok(byName[name], `Missing agent tool definition: ${name}`);
@@ -1362,6 +1364,73 @@ test("agent MCP tools expose 14 model-visible Rhizo/Garden/Vine tools, validate 
   await callTool("garden_doctor", {});
   assert.deepEqual(calls.at(-1).args, ["doctor", "--dir", REPO_ROOT, "--json"]);
 
+  await callTool("garden_launch", {});
+  assert.equal(calls.at(-1).cli, "garden");
+  assert.deepEqual(calls.at(-1).args, ["launch", "--tmux", "--harness", "pi", "--project-dir", REPO_ROOT, "--json"]);
+  assert.equal(calls.at(-1).opts.env.RHIZO_REDIS_URL, "redis://10.0.0.2:6379");
+
+  await callTool("garden_launch", {
+    harness: "pi",
+    workers: 2,
+    taskId: "task-demo-1",
+    provider: "anthropic",
+    model: "claude-sonnet-4",
+    tmuxSession: "garden-demo",
+    dryRun: true,
+  });
+  assert.deepEqual(calls.at(-1).args, [
+    "launch",
+    "--tmux",
+    "--harness",
+    "pi",
+    "--workers",
+    "2",
+    "--task",
+    "task-demo-1",
+    "--provider",
+    "anthropic",
+    "--model",
+    "claude-sonnet-4",
+    "--tmux-session",
+    "garden-demo",
+    "--dry-run",
+    "--project-dir",
+    REPO_ROOT,
+    "--json",
+  ]);
+  assert.equal(calls.at(-1).opts.env.RHIZO_REDIS_URL, "redis://10.0.0.2:6379");
+
+  await callTool("garden_teardown", {
+    agents: ["garden-worker-1", "garden-worker-2"],
+    tmuxSession: "garden-demo",
+    killTmux: true,
+  });
+  assert.equal(calls.at(-1).cli, "garden");
+  assert.deepEqual(calls.at(-1).args, [
+    "teardown",
+    "--project-dir",
+    REPO_ROOT,
+    "--agent",
+    "garden-worker-1",
+    "--agent",
+    "garden-worker-2",
+    "--tmux-session",
+    "garden-demo",
+    "--kill-tmux",
+    "--json",
+  ]);
+  assert.equal(calls.at(-1).opts.env.RHIZO_REDIS_URL, "redis://10.0.0.2:6379");
+
+  await callTool("garden_teardown", { tmuxSession: "garden-demo" });
+  assert.deepEqual(calls.at(-1).args, [
+    "teardown",
+    "--project-dir",
+    REPO_ROOT,
+    "--tmux-session",
+    "garden-demo",
+    "--json",
+  ]);
+
   // Vine tools (read-only)
   await callTool("vine_status", {});
   assert.deepEqual(calls.at(-1).args, ["list", "--repo", REPO_ROOT, "--json"]);
@@ -1395,6 +1464,19 @@ test("agent MCP tools expose 14 model-visible Rhizo/Garden/Vine tools, validate 
     ["garden_plant", { description: "  " }],
     ["garden_plant", { description: "ok", sunlight: "nuclear" }],
     ["garden_germinate_status", { seed: "--force" }],
+    ["garden_launch", { harness: "bash" }],
+    ["garden_launch", { workers: 0 }],
+    ["garden_launch", { workers: 9 }],
+    ["garden_launch", { workers: 2.5 }],
+    ["garden_launch", { taskId: "--inject" }],
+    ["garden_launch", { provider: "--provider" }],
+    ["garden_launch", { model: "-m" }],
+    ["garden_launch", { model: "bad\0model" }],
+    ["garden_launch", { tmuxSession: "-s" }],
+    ["garden_launch", { dryRun: "yes" }],
+    ["garden_teardown", { agents: ["--all"] }],
+    ["garden_teardown", { tmuxSession: "--kill" }],
+    ["garden_teardown", { killTmux: "true" }],
     ["vine_status", { taskId: "--prune" }],
     ["vine_audit_inspect", { taskId: "-x" }],
     ["garden_status", { projectDir: "/tmp/bad\0dir" }],
