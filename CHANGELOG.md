@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.45] - 2026-12-17
+
+### Changed
+- **Version Bump (`0.2.44` → `0.2.45`)**: Bumped `@axiomantic/garden` to `0.2.45` across `package.json`, `package-lock.json`, `garden.nimble`, `src/garden.nim`, `src/doctor.nim`, `plugin/plugin.json`, `plugin/mcp/server.mjs`, `plugin/mcp/dashboard.html`, and `tests/test_garden.nim`.
+
 ### Fixed
 - **Detached Tmux FD Inheritance Hang & `pi` System-Prompt Onboarding (`src/garden.nim`, `tests/test_garden.nim`)**:
   - Added `runDetachedTmuxCommand` in `src/garden.nim` to execute detached `tmux` spawn commands with stdin/stdout redirected to `/dev/null` and stderr captured via a temporary file (cleaned up in `finally:`), preventing newly forked `tmux` server daemons from inheriting open stdout/stderr pipe FDs and hanging `garden launch --tmux --json` or `garden_launch` MCP calls.
