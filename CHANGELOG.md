@@ -7,11 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.47] - 2026-12-18
+
 ### Added
 - **One-Shot Pi Launch Mode (`src/garden.nim`, `plugin/mcp/agent-tools.mjs`)**:
   - Added `--one-shot` and `--prompt <text>` flags to `garden launch` (and `oneShot` / `prompt` parameters on the `garden_launch` MCP tool), emitting `pi -p --no-session --approve ... --append-system-prompt <file> <prompt> </dev/null` for `pi` workers so headless one-shot workers exit cleanly and close their tmux windows upon completion, while leaving non-`pi` harnesses unchanged and exposing `one_shot` in `--json` output.
 - **MCP Automatic Idle / TTL Worker Reaper (`plugin/mcp/worker-reaper.mjs`, `plugin/mcp/server.mjs`, `plugin/mcp/agent-tools.mjs`)**:
   - Added a cohesive `createWorkerReaper` lifecycle module wired into `createDashboardRuntime` and `garden_launch` / `garden_teardown` (with `idleTtlMinutes` per-launch override and `GARDEN_WORKER_IDLE_TTL_MINUTES` default of 30 minutes, `0` to disable), automatically reaping exited workers after boot grace or idle workers past TTL via `garden teardown --kill-tmux` while preserving active (`BUSY`/`WORKING`/`IN_PROGRESS`) workers and tolerating transient `rhizo who` failures.
+
+### Changed
+- **Version Bump (`0.2.46` → `0.2.47`)**: Bumped `@axiomantic/garden` to `0.2.47` across `package.json`, `package-lock.json`, `garden.nimble`, `src/garden.nim`, `src/doctor.nim`, `plugin/plugin.json`, `plugin/mcp/server.mjs`, `plugin/mcp/dashboard.html`, and `tests/test_garden.nim`.
 
 ## [0.2.46] - 2026-12-17
 
