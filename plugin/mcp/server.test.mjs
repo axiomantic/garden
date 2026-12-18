@@ -1377,6 +1377,7 @@ test("agent MCP tools expose 16 model-visible Rhizo/Garden/Vine tools, validate 
   await callTool("garden_launch", {
     harness: "pi",
     workers: 2,
+    role: "implementer",
     taskId: "task-demo-1",
     provider: "anthropic",
     model: "claude-sonnet-4",
@@ -1393,6 +1394,8 @@ test("agent MCP tools expose 16 model-visible Rhizo/Garden/Vine tools, validate 
     "pi",
     "--workers",
     "2",
+    "--role",
+    "implementer",
     "--task",
     "task-demo-1",
     "--provider",
@@ -1410,6 +1413,28 @@ test("agent MCP tools expose 16 model-visible Rhizo/Garden/Vine tools, validate 
     "--json",
   ]);
   assert.equal(calls.at(-1).opts.env.RHIZO_REDIS_URL, "redis://10.0.0.2:6379");
+
+  await callTool("garden_launch", {
+    workers: 1,
+    role: "auditor",
+    oneShot: true,
+    dryRun: true,
+  });
+  assert.deepEqual(calls.at(-1).args, [
+    "launch",
+    "--tmux",
+    "--harness",
+    "pi",
+    "--workers",
+    "1",
+    "--role",
+    "auditor",
+    "--one-shot",
+    "--dry-run",
+    "--project-dir",
+    REPO_ROOT,
+    "--json",
+  ]);
 
   await callTool("garden_teardown", {
     agents: ["garden-worker-1", "garden-worker-2"],
@@ -1479,6 +1504,8 @@ test("agent MCP tools expose 16 model-visible Rhizo/Garden/Vine tools, validate 
     ["garden_launch", { workers: 0 }],
     ["garden_launch", { workers: 9 }],
     ["garden_launch", { workers: 2.5 }],
+    ["garden_launch", { role: "admin" }],
+    ["garden_launch", { role: 42 }],
     ["garden_launch", { taskId: "--inject" }],
     ["garden_launch", { provider: "--provider" }],
     ["garden_launch", { model: "-m" }],

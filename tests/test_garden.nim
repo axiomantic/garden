@@ -1633,6 +1633,61 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
       " -c " & quoteShell(jCodexOneShot["target_repo"].getStr()) & " " & quoteShell(expectedCodexInner)
     check codexW0["tmux_command"].getStr() == expectedCodexTmux
 
+    # 4b. --one-shot --workers 1 defaults to implementer; explicit --role overrides; invalid --role exits 1
+    let (os1Out, os1Code) = runGardenInProcess(@[
+      "launch", "--project", tmpProj, "--harness", "pi", "--tmux",
+      "--workers", "1", "--one-shot", "--dry-run", "--force", "--json"
+    ])
+    check os1Code == 0
+    let jOs1 = parseJson(os1Out.strip())
+    check jOs1["workers"].len == 1
+    check jOs1["workers"][0]["role_slug"].getStr() == "implementer"
+    check not jOs1["workers"][0]["prompt"].getStr().contains("YOU MUST NOT edit application source files")
+    let os1File = jOs1["workers"][0]["file_path"].getStr()
+    check fileExists(os1File)
+    check not readFile(os1File).contains("YOU MUST NOT edit application source files")
+
+    for reqRole in ["architect", "implementer", "auditor"]:
+      let (rOut, rCode) = runGardenInProcess(@[
+        "launch", "--project", tmpProj, "--harness", "pi", "--tmux",
+        "--workers", "1", "--one-shot", "--role", reqRole, "--dry-run", "--force", "--json"
+      ])
+      check rCode == 0
+      let jR = parseJson(rOut.strip())
+      check jR["workers"].len == 1
+      check jR["workers"][0]["role_slug"].getStr() == reqRole
+
+    # Multi-worker --role duplicates with unique codenames
+    let (dupOut, dupCode) = runGardenInProcess(@[
+      "launch", "--project", tmpProj, "--harness", "pi", "--tmux",
+      "--workers", "2", "--role", "implementer", "--dry-run", "--force", "--json"
+    ])
+    check dupCode == 0
+    let jDup = parseJson(dupOut.strip())
+    check jDup["workers"].len == 2
+    check jDup["workers"][0]["role_slug"].getStr() == "implementer"
+    check jDup["workers"][1]["role_slug"].getStr() == "implementer"
+    check jDup["workers"][0]["name"].getStr() != jDup["workers"][1]["name"].getStr()
+
+    # Non-one-shot --workers 1 without --role preserves existing default (architect)
+    let (nonOsOut, nonOsCode) = runGardenInProcess(@[
+      "launch", "--project", tmpProj, "--harness", "pi", "--tmux",
+      "--workers", "1", "--dry-run", "--force", "--json"
+    ])
+    check nonOsCode == 0
+    let jNonOs = parseJson(nonOsOut.strip())
+    check jNonOs["workers"].len == 1
+    check jNonOs["workers"][0]["role_slug"].getStr() == "architect"
+
+    # Negative controls: invalid --role exits 1; missing --role value exits 1
+    let (_, badRoleCode) = runGardenInProcess(@[
+      "launch", "--project", tmpProj, "--harness", "pi", "--tmux",
+      "--workers", "1", "--role", "invalid", "--dry-run", "--force", "--json"
+    ])
+    check badRoleCode == 1
+    let (_, missingRoleCode) = runGardenInProcess(@["launch", "--tmux", "--role"])
+    check missingRoleCode == 1
+
     # 5. runDetachedTmuxCommand does not hang on forked background children and captures stderr on error
     let t0 = epochTime()
     let (bgOut, bgCode) = runDetachedTmuxCommand("sleep 5 &")

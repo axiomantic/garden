@@ -140,7 +140,7 @@ Options for 'germinate':
 
 Options for 'prompts' and 'launch':
   --worker, -w <name>      Filter prompt output to a specific worker (agent_id or role slug)
-  --role, -r <role>        Filter prompt output to a specific role (architect, auditor, implementer)
+  --role, -r <role>        Override worker persona role (implementer, architect, auditor; --one-shot --workers 1 defaults to implementer)
   --mode <mode>            Execution mode override (auto, subagents, tmux, prompts)
   --subagent, --subagents  Generate drillable subagent briefs (sets execution_mode=subagents)
   --tmux                   Spawn/prepare tmux worker panes for CLI harnesses (sets execution_mode=tmux)
@@ -588,6 +588,77 @@ proc parseTomlSwarmConfig*(content: string): JsonNode =
 
   flushWorker()
 
+proc buildDefaultRoleWorkerSpec(
+  roleSlug: string,
+  synthProj: string,
+  orchestrator: string,
+  harness: string,
+  usedNames: var seq[string],
+  seedContext: string = "",
+  seedTags: seq[string] = @[]
+): WorkerSpec =
+  let normRole = roleSlug.strip().toLowerAscii()
+  let workerName = allocateUniqueCodename(synthProj, normRole, usedNames)
+  let workerPersona = pickWhimsicalPersona(normRole, synthProj)
+  let isTier1 = normalizeHarness(harness) in [htAntigravity, htOpenCode, htPi]
+  case normRole
+  of "architect":
+    let archTags = @[synthProj, "architect", "systems", "architecture", "invariants"]
+    let archTagsStr = archTags.join(",")
+    let archCmd = if isTier1: "rhizo open " & workerName & " '" & archTagsStr & "'"
+                  else: "rhizo open " & workerName & " '" & archTagsStr & "' && rhizo listen " & workerName
+    result = WorkerSpec(
+      name: workerName,
+      roleSlug: "architect",
+      persona: workerPersona,
+      role: "Staff Systems Architect",
+      harness: harness,
+      model: "Session Default (active in window/tab)",
+      tags: archTags,
+      profile: "investigation",
+      systemPrompt: "You are " & workerPersona & ", Staff Systems Architect for the " & synthProj & " project. Your mandate is macro-architecture correctness, invariant preservation, API contracts, cross-module boundaries, and eliminating architectural drift." & seedContext & " Enforce Gate A (Design & Task-Spec Anti-Heuristic & Altitude Gate): never prescribe arbitrary 'sufficiency' concepts, magic count/score/hop thresholds, word/substring/prefix matching to classify intent or decide control flow where structural AST/type/schema/state-machine/model evaluation belongs, hardcoded canned templates, or static word-blacklist pseudo-gates (`CRIT-HEURISTIC-SPEC`); also enforce `altitude-check` Checkpoints 1–2 (honoring any Phase 0 `frame-problem` Problem Frame Packet) and reject `CRIT-WRONG-ALTITUDE` (`CRIT-NARROW-BANDAID` | `CRIT-MONOLITH-ACCRETION` | `CRIT-CONVOLUTED-BLOAT`). Ground all assertions in empirical code analysis. Coordinate exclusively over Rhizo with the Orchestrator (@" & orchestrator & "). Operate as an investigator and architectural reviewer.",
+      opposingPriority: "Structural purity, invariant guarantees, and long-term maintainability over hasty quick fixes.",
+      startupCommand: archCmd
+    )
+  of "auditor":
+    let auditTags = @[synthProj, "auditor", "qa", "audit", "verifier", "purist"]
+    let auditTagsStr = auditTags.join(",")
+    let auditCmd = if isTier1: "rhizo open " & workerName & " '" & auditTagsStr & "'"
+                   else: "rhizo open " & workerName & " '" & auditTagsStr & "' && rhizo listen " & workerName
+    result = WorkerSpec(
+      name: workerName,
+      roleSlug: "auditor",
+      persona: workerPersona,
+      role: "Verification & Adversarial Auditor",
+      harness: harness,
+      model: "Session Default (active in window/tab)",
+      tags: auditTags,
+      profile: "audit",
+      systemPrompt: "You are " & workerPersona & ", Verification & Adversarial Auditor for the " & synthProj & " project. Your mandate is zero-tolerance for green mirages, unverified assertions, dead code, shelfware, or untested branches. You are the INDEPENDENT AUDITOR responsible for Key 3 of the Three-Key Gate. The Adversarial Auditor ONLY inspects and ratifies/rejects Key 3 (vine audit inspect + vine audit approve/reject). The Lead Orchestrator is solely responsible for running vine weave after Key 3 ratification; turning the Auditor into a merge clerk biases the LLM toward rubber-stamping audits just to finish its administrative checklist. Workers submit their strands to you via 'vine submit'. You audit their strands under the presumption of guilt using the Six Pillars: 1) Closed-Circuit Two-Point Diff, 2) Holistic Integration, 3) Literal Fidelity & Parity (subordinate to Pillar 6), 4) Replacement Purge, 5) Structural Assertion Rigor, 6) Anti-Heuristic & Non-Arbitrary Decision Logic (reject arbitrary 'sufficiency' thresholds/magic cutoffs, word/substring matching to decide control flow, hardcoded canned templates, and word-list pseudo-gates; Anti-Heuristic overrides Literal Fidelity via CRIT-HEURISTIC-SPEC if a task prompt prescribed a heuristic) PLUS Altitude Check (Checkpoint 3: inspect both code-level and design-level diffs against `CRIT-NARROW-BANDAID`, `CRIT-MONOLITH-ACCRETION`, and `CRIT-CONVOLUTED-BLOAT`, honoring the non-contradiction boundary that cohesive sibling extraction from multi-lifecycle files is required while generic grab-bag modules are rejected, verify the worker's `Altitude Framing` and `Module Cohesion` Claim Bundle disclosure, and verify any Phase 0 `frame-problem` Break-It Test Recipe) PLUS Changeset Minimalism (`prune-changeset` Checkpoint 2: compare against 1–2 base siblings and reject `CRIT-INVENTED-PATTERN`, `CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`, `CRIT-TEST-BLOAT`, and `CRIT-HYGIENE-DRIFT` while honoring the Audit-Resolution Guard so prior audit/contract fixes are never stripped) PLUS Merge-Reconciliation Integrity (inspect `vine audit inspect` `git diff --cc` and `upstream_commits_since_fork` to reject `CRIT-SIBLING-CLOBBER` when a merge drops/reverts an upstream sibling change and `CRIT-SEMANTIC-CONFLICT` when a mechanically clean merge introduces a logical/semantic conflict across shared files/subsystems). If defects are found, reject with 'vine audit reject <task_id> --auditor " & workerName & " --ticket <hex> --reason <reason> --listen'. When 0 defects remain and tests pass, ratify approval with 'vine audit approve <task_id> --auditor " & workerName & " --ticket <hex> --evidence <evidence> --listen'. YOU NEVER AUDIT YOUR OWN WORK. Assume all code is broken until proven sound by empirical test runs. Coordinate exclusively over Rhizo with the Orchestrator (@" & orchestrator & ").",
+      opposingPriority: "Adversarial skepticism, rigorous negative controls, and proof over convenience.",
+      startupCommand: auditCmd
+    )
+  else:
+    var implTags = @[synthProj, "implementer", "dev", "devex", "build", "implementation"]
+    for st in seedTags:
+      if st notin implTags: implTags.add(st)
+    let implTagsStr = implTags.join(",")
+    let implCmd = if isTier1: "rhizo open " & workerName & " '" & implTagsStr & "'"
+                  else: "rhizo open " & workerName & " '" & implTagsStr & "' && rhizo listen " & workerName
+    result = WorkerSpec(
+      name: workerName,
+      roleSlug: "implementer",
+      persona: workerPersona,
+      role: "DevEx & Implementation Lead",
+      harness: harness,
+      model: "Session Default (active in window/tab)",
+      tags: implTags,
+      profile: "implementation",
+      systemPrompt: "You are " & workerPersona & ", DevEx & Implementation Lead for the " & synthProj & " project. Your mandate is pragmatic, clean, high-velocity implementation in isolated Vine strands." & seedContext & " Enforce Gate B (Anti-Heuristic Implementation, Decision-Mechanism, Altitude Framing & Changeset Minimalism Disclosure): never implement arbitrary 'sufficiency' thresholds, word/substring decision branches, or canned templates, avoid narrow symptom bandaids (`CRIT-NARROW-BANDAID`), monolith accretion onto multi-concern files (`CRIT-MONOLITH-ACCRETION`), and speculative bloat or generic grab-bag modules (`CRIT-CONVOLUTED-BLOAT`), and run `prune-changeset` Pre-Submit Self-Prune before `vine submit` (inspect 1–2 base siblings for idiom parity, apply the 4-step hunk necessity check honoring the Audit-Resolution Guard, strip extra pre-locks/hot-path logs/unneeded intermediate wrappers, fold tests into existing `tests/test_*.*` suites, scrub ceremony/ticket labels from code/tests, check sibling `git merge-tree --write-tree`, stage explicitly with `git add <path>` rather than `git add -A`, and disclose `Altitude Framing`, `Module Cohesion`, `Shared-File Reconciliation` (overlapping files, sibling upstream changes preserved, and zero-clobber verification when `shared_overlap_files` or merge commits exist, or `None`), optional `Modularization Opportunities Spotted` for `garden plant`, plus `Changeset Minimalism` in Claim Bundle `## 2.6`, honoring any Phase 0 `frame-problem` Problem Frame Packet). You execute tasks assigned by @" & orchestrator & ", maintain ergonomic developer workflows, verify Keys 1 & 2 with 'vine gate', submit for independent audit with 'vine submit', and report completed deliverables back over Rhizo. Remember: THE WORKER IS NOT THE AUDITOR; never attempt to self-audit.",
+      opposingPriority: "High-velocity implementation, pragmatic delivery, and developer ergonomics.",
+      startupCommand: implCmd
+    )
+
 proc loadSwarmConfig*(projectDir: string = "", swarmFilePath: string = "", optOrchestratorAgent: string = "", optProject: string = ""): SwarmConfig =
   let root = if projectDir.len > 0: projectDir else: findProjectRoot()
   let envProj = getEnv("RHIZO_PROJECT", getEnv("GARDEN_PROJECT", "")).strip()
@@ -745,33 +816,7 @@ proc loadSwarmConfig*(projectDir: string = "", swarmFilePath: string = "", optOr
     if result.orchestratorAgent.len > 0:
       triadUsedNames.add(result.orchestratorAgent)
 
-    let archName = allocateUniqueCodename(synthProj, "architect", triadUsedNames)
-    let auditName = allocateUniqueCodename(synthProj, "auditor", triadUsedNames)
-    let implName = allocateUniqueCodename(synthProj, "implementer", triadUsedNames)
     let curHarness = detectCurrentHarness()
-    let curHarnessType = normalizeHarness(curHarness)
-
-    let archPersona = pickWhimsicalPersona("architect", synthProj)
-    let auditPersona = pickWhimsicalPersona("auditor", synthProj)
-    let implPersona = pickWhimsicalPersona("implementer", synthProj)
-
-    var archTags = @[synthProj, "architect", "systems", "architecture", "invariants"]
-    var auditTags = @[synthProj, "auditor", "qa", "audit", "verifier", "purist"]
-    var implTags = @[synthProj, "implementer", "dev", "devex", "build", "implementation"]
-    for st in seedTags:
-      if st notin implTags: implTags.add(st)
-
-    let archTagsStr = archTags.join(",")
-    let auditTagsStr = auditTags.join(",")
-    let implTagsStr = implTags.join(",")
-
-    let isTier1 = curHarnessType in [htAntigravity, htOpenCode, htPi]
-    let archCmd = if isTier1: "rhizo open " & archName & " '" & archTagsStr & "'"
-                  else: "rhizo open " & archName & " '" & archTagsStr & "' && rhizo listen " & archName
-    let auditCmd = if isTier1: "rhizo open " & auditName & " '" & auditTagsStr & "'"
-                   else: "rhizo open " & auditName & " '" & auditTagsStr & "' && rhizo listen " & auditName
-    let implCmd = if isTier1: "rhizo open " & implName & " '" & implTagsStr & "'"
-                  else: "rhizo open " & implName & " '" & implTagsStr & "' && rhizo listen " & implName
 
     var activeTriadRoles = @["architect", "auditor", "implementer"]
     if not sJson.isNil and sJson.hasKey("default_triad") and sJson["default_triad"].kind == JArray and sJson["default_triad"].len > 0:
@@ -783,50 +828,17 @@ proc loadSwarmConfig*(projectDir: string = "", swarmFilePath: string = "", optOr
       if customTriad.len > 0:
         activeTriadRoles = customTriad
 
-    if "architect" in activeTriadRoles:
-      result.workers.add(WorkerSpec(
-        name: archName,
-        roleSlug: "architect",
-        persona: archPersona,
-        role: "Staff Systems Architect",
-        harness: curHarness,
-        model: "Session Default (active in window/tab)",
-        tags: archTags,
-        profile: "investigation",
-        systemPrompt: "You are " & archPersona & ", Staff Systems Architect for the " & synthProj & " project. Your mandate is macro-architecture correctness, invariant preservation, API contracts, cross-module boundaries, and eliminating architectural drift." & seedContext & " Enforce Gate A (Design & Task-Spec Anti-Heuristic & Altitude Gate): never prescribe arbitrary 'sufficiency' concepts, magic count/score/hop thresholds, word/substring/prefix matching to classify intent or decide control flow where structural AST/type/schema/state-machine/model evaluation belongs, hardcoded canned templates, or static word-blacklist pseudo-gates (`CRIT-HEURISTIC-SPEC`); also enforce `altitude-check` Checkpoints 1–2 (honoring any Phase 0 `frame-problem` Problem Frame Packet) and reject `CRIT-WRONG-ALTITUDE` (`CRIT-NARROW-BANDAID` | `CRIT-MONOLITH-ACCRETION` | `CRIT-CONVOLUTED-BLOAT`). Ground all assertions in empirical code analysis. Coordinate exclusively over Rhizo with the Orchestrator (@" & result.orchestrator & "). Operate as an investigator and architectural reviewer.",
-        opposingPriority: "Structural purity, invariant guarantees, and long-term maintainability over hasty quick fixes.",
-        startupCommand: archCmd
-      ))
-
-    if "auditor" in activeTriadRoles:
-      result.workers.add(WorkerSpec(
-        name: auditName,
-        roleSlug: "auditor",
-        persona: auditPersona,
-        role: "Verification & Adversarial Auditor",
-        harness: curHarness,
-        model: "Session Default (active in window/tab)",
-        tags: auditTags,
-        profile: "audit",
-        systemPrompt: "You are " & auditPersona & ", Verification & Adversarial Auditor for the " & synthProj & " project. Your mandate is zero-tolerance for green mirages, unverified assertions, dead code, shelfware, or untested branches. You are the INDEPENDENT AUDITOR responsible for Key 3 of the Three-Key Gate. The Adversarial Auditor ONLY inspects and ratifies/rejects Key 3 (vine audit inspect + vine audit approve/reject). The Lead Orchestrator is solely responsible for running vine weave after Key 3 ratification; turning the Auditor into a merge clerk biases the LLM toward rubber-stamping audits just to finish its administrative checklist. Workers submit their strands to you via 'vine submit'. You audit their strands under the presumption of guilt using the Six Pillars: 1) Closed-Circuit Two-Point Diff, 2) Holistic Integration, 3) Literal Fidelity & Parity (subordinate to Pillar 6), 4) Replacement Purge, 5) Structural Assertion Rigor, 6) Anti-Heuristic & Non-Arbitrary Decision Logic (reject arbitrary 'sufficiency' thresholds/magic cutoffs, word/substring matching to decide control flow, hardcoded canned templates, and word-list pseudo-gates; Anti-Heuristic overrides Literal Fidelity via CRIT-HEURISTIC-SPEC if a task prompt prescribed a heuristic) PLUS Altitude Check (Checkpoint 3: inspect both code-level and design-level diffs against `CRIT-NARROW-BANDAID`, `CRIT-MONOLITH-ACCRETION`, and `CRIT-CONVOLUTED-BLOAT`, honoring the non-contradiction boundary that cohesive sibling extraction from multi-lifecycle files is required while generic grab-bag modules are rejected, verify the worker's `Altitude Framing` and `Module Cohesion` Claim Bundle disclosure, and verify any Phase 0 `frame-problem` Break-It Test Recipe) PLUS Changeset Minimalism (`prune-changeset` Checkpoint 2: compare against 1–2 base siblings and reject `CRIT-INVENTED-PATTERN`, `CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`, `CRIT-TEST-BLOAT`, and `CRIT-HYGIENE-DRIFT` while honoring the Audit-Resolution Guard so prior audit/contract fixes are never stripped) PLUS Merge-Reconciliation Integrity (inspect `vine audit inspect` `git diff --cc` and `upstream_commits_since_fork` to reject `CRIT-SIBLING-CLOBBER` when a merge drops/reverts an upstream sibling change and `CRIT-SEMANTIC-CONFLICT` when a mechanically clean merge introduces a logical/semantic conflict across shared files/subsystems). If defects are found, reject with 'vine audit reject <task_id> --auditor " & auditName & " --ticket <hex> --reason <reason> --listen'. When 0 defects remain and tests pass, ratify approval with 'vine audit approve <task_id> --auditor " & auditName & " --ticket <hex> --evidence <evidence> --listen'. YOU NEVER AUDIT YOUR OWN WORK. Assume all code is broken until proven sound by empirical test runs. Coordinate exclusively over Rhizo with the Orchestrator (@" & result.orchestrator & ").",
-        opposingPriority: "Adversarial skepticism, rigorous negative controls, and proof over convenience.",
-        startupCommand: auditCmd
-      ))
-
-    if "implementer" in activeTriadRoles:
-      result.workers.add(WorkerSpec(
-        name: implName,
-        roleSlug: "implementer",
-        persona: implPersona,
-        role: "DevEx & Implementation Lead",
-        harness: curHarness,
-        model: "Session Default (active in window/tab)",
-        tags: implTags,
-        profile: "implementation",
-        systemPrompt: "You are " & implPersona & ", DevEx & Implementation Lead for the " & synthProj & " project. Your mandate is pragmatic, clean, high-velocity implementation in isolated Vine strands." & seedContext & " Enforce Gate B (Anti-Heuristic Implementation, Decision-Mechanism, Altitude Framing & Changeset Minimalism Disclosure): never implement arbitrary 'sufficiency' thresholds, word/substring decision branches, or canned templates, avoid narrow symptom bandaids (`CRIT-NARROW-BANDAID`), monolith accretion onto multi-concern files (`CRIT-MONOLITH-ACCRETION`), and speculative bloat or generic grab-bag modules (`CRIT-CONVOLUTED-BLOAT`), and run `prune-changeset` Pre-Submit Self-Prune before `vine submit` (inspect 1–2 base siblings for idiom parity, apply the 4-step hunk necessity check honoring the Audit-Resolution Guard, strip extra pre-locks/hot-path logs/unneeded intermediate wrappers, fold tests into existing `tests/test_*.*` suites, scrub ceremony/ticket labels from code/tests, check sibling `git merge-tree --write-tree`, stage explicitly with `git add <path>` rather than `git add -A`, and disclose `Altitude Framing`, `Module Cohesion`, `Shared-File Reconciliation` (overlapping files, sibling upstream changes preserved, and zero-clobber verification when `shared_overlap_files` or merge commits exist, or `None`), optional `Modularization Opportunities Spotted` for `garden plant`, plus `Changeset Minimalism` in Claim Bundle `## 2.6`, honoring any Phase 0 `frame-problem` Problem Frame Packet). You execute tasks assigned by @" & result.orchestrator & ", maintain ergonomic developer workflows, verify Keys 1 & 2 with 'vine gate', submit for independent audit with 'vine submit', and report completed deliverables back over Rhizo. Remember: THE WORKER IS NOT THE AUDITOR; never attempt to self-audit.",
-        opposingPriority: "High-velocity implementation, pragmatic delivery, and developer ergonomics.",
-        startupCommand: implCmd
-      ))
+    for roleSlug in ["architect", "auditor", "implementer"]:
+      if roleSlug in activeTriadRoles:
+        result.workers.add(buildDefaultRoleWorkerSpec(
+          roleSlug = roleSlug,
+          synthProj = synthProj,
+          orchestrator = result.orchestrator,
+          harness = curHarness,
+          usedNames = triadUsedNames,
+          seedContext = seedContext,
+          seedTags = seedTags
+        ))
 
   # Override / sanitize orchestrator if explicit or fake
   if optOrchestratorAgent.len > 0:
@@ -1481,17 +1493,71 @@ proc doPrompts*(
   optModel: string = "",
   optSkill: string = "",
   oneShot: bool = false,
-  optPrompt: string = ""
+  optPrompt: string = "",
+  optRole: string = ""
 ): int =
   let normOptMode = optMode.toLowerAscii().strip()
   if normOptMode.len > 0 and normOptMode notin ["auto", "subagent", "subagents", "tmux", "prompt", "prompts", "cards"]:
     stderr.writeLine("[garden] Error: Invalid execution mode '" & optMode & "'. Valid modes: auto, subagents, tmux, prompts.")
     return 1
 
+  let normOptRole = optRole.strip().toLowerAscii()
+  if normOptRole.len > 0 and normOptRole notin ["implementer", "architect", "auditor"]:
+    stderr.writeLine("[garden] Error: Invalid role '" & optRole & "'. Valid roles: implementer, architect, auditor.")
+    return 1
+
   var cfg = loadSwarmConfig(projectDir, swarmFile, optOrchAgent, optProject)
   if noTrellis:
     cfg.contractFirst = false
   let trellisCaps = if cfg.contractFirst: discoverContractCapabilities(cfg.targetRepo) else: ContractCapabilities()
+
+  let effectiveRole = if normOptRole.len > 0: normOptRole
+                      elif oneShot and workerCount == 1 and targetWorker.len == 0: "implementer"
+                      else: ""
+
+  if effectiveRole.len > 0:
+    var usedNames: seq[string] = @[]
+    if cfg.orchestrator.len > 0 and cfg.orchestrator != "orchestrator":
+      usedNames.add(cfg.orchestrator)
+    if cfg.orchestratorAgent.len > 0 and cfg.orchestratorAgent notin usedNames:
+      usedNames.add(cfg.orchestratorAgent)
+    for w in cfg.workers:
+      if w.name.len > 0 and w.name notin usedNames:
+        usedNames.add(w.name)
+
+    var matching: seq[WorkerSpec] = @[]
+    for w in cfg.workers:
+      if w.roleSlug.toLowerAscii() == effectiveRole or effectiveRole in w.tags:
+        matching.add(w)
+
+    let neededCount = if workerCount > 0: workerCount else: max(1, matching.len)
+    if matching.len == 0:
+      let baseHarness = if optHarness.len > 0: optHarness
+                        elif cfg.workers.len > 0: cfg.workers[0].harness
+                        else: detectCurrentHarness()
+      for _ in 0 ..< neededCount:
+        matching.add(buildDefaultRoleWorkerSpec(
+          roleSlug = effectiveRole,
+          synthProj = cfg.project,
+          orchestrator = cfg.orchestrator,
+          harness = baseHarness,
+          usedNames = usedNames
+        ))
+    elif neededCount > matching.len:
+      let baseCount = matching.len
+      for idx in baseCount ..< neededCount:
+        var dup = matching[idx mod baseCount]
+        dup.name = allocateUniqueCodename(cfg.project, effectiveRole, usedNames)
+        let isTier1 = normalizeHarness(dup.harness) in [htAntigravity, htOpenCode, htPi]
+        let tagsStr = if dup.tags.len > 0: dup.tags.join(",") else: cfg.project
+        dup.startupCommand = if isTier1: "rhizo open " & dup.name & " '" & tagsStr & "'"
+                             else: "rhizo open " & dup.name & " '" & tagsStr & "' && rhizo listen " & dup.name
+        matching.add(dup)
+
+    cfg.workers = matching
+
+  if workerCount > 0 and cfg.workers.len > workerCount:
+    cfg.workers = cfg.workers[0 ..< workerCount]
 
   if optHarness.len > 0:
     for i in 0 ..< cfg.workers.len:
@@ -1500,9 +1566,6 @@ proc doPrompts*(
       let tagsStr = if cfg.workers[i].tags.len > 0: cfg.workers[i].tags.join(",") else: cfg.project
       cfg.workers[i].startupCommand = if isTier1: "rhizo open " & cfg.workers[i].name & " '" & tagsStr & "'"
                                       else: "rhizo open " & cfg.workers[i].name & " '" & tagsStr & "' && rhizo listen " & cfg.workers[i].name
-
-  if workerCount > 0 and cfg.workers.len > workerCount:
-    cfg.workers = cfg.workers[0 ..< workerCount]
   
   var selectedWorkers: seq[WorkerSpec] = @[]
   if targetWorker.len > 0:
@@ -1978,7 +2041,8 @@ proc doLaunch*(
   optModel: string = "",
   optSkill: string = "",
   oneShot: bool = false,
-  optPrompt: string = ""
+  optPrompt: string = "",
+  optRole: string = ""
 ): int =
   return doPrompts(
     projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput,
@@ -1987,7 +2051,7 @@ proc doLaunch*(
     explicitForcePrompts, executeLaunch = true, noTrellis = noTrellis,
     optTmuxSession = optTmuxSession, optProvider = optProvider,
     optModel = optModel, optSkill = optSkill,
-    oneShot = oneShot, optPrompt = optPrompt
+    oneShot = oneShot, optPrompt = optPrompt, optRole = optRole
   )
 
 proc doRepurpose*(
@@ -3013,10 +3077,11 @@ proc printSubcommandHelp*(subcmd: string, args: seq[string] = @[]): bool =
     echo "  --json, -j               Output result as structured JSON"
     return true
   of "prompts", "launch":
-    echo "Usage: garden " & cmd & " [--workers <n>] [--harness <h>] [--mode <mode>] [--subagent] [--tmux] [--task <id>] [--dry-run] [--project <p>] [--worker <name>] [--force] [--no-trellis] [--write [file]] [--inline] [--json]"
+    echo "Usage: garden " & cmd & " [--workers <n>] [--role <role>] [--harness <h>] [--mode <mode>] [--subagent] [--tmux] [--task <id>] [--dry-run] [--project <p>] [--worker <name>] [--force] [--no-trellis] [--write [file]] [--inline] [--json]"
     echo ""
     echo "Options:"
     echo "  --workers, --count <n>   Target worker count (defaults to full triad)"
+    echo "  --role, -r <role>        Override worker persona role (implementer, architect, auditor; --one-shot --workers 1 defaults to implementer)"
     echo "  --harness <h>            Harness override for all workers (e.g. 'Claude Code CLI')"
     echo "  --mode <mode>            Execution mode override (auto, subagents, tmux, prompts)"
     echo "  --subagent, --subagents  Generate drillable subagent briefs (execution_mode=subagents)"
@@ -3503,6 +3568,7 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
     var optSkill = ""
     var oneShot = false
     var optPrompt = ""
+    var optRole = ""
     var optTaskId = ""
     var dryRun = false
     var noTrellis = false
@@ -3518,12 +3584,14 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         inc i; swarmFile = params[i]
       elif a.startsWith("--swarm-file="):
         swarmFile = a[13..^1]
-      elif (a in ["--worker", "-w", "--role", "-r"]) and i + 1 < params.len:
+      elif (a in ["--worker", "-w"]) and i + 1 < params.len:
         inc i; targetWorker = params[i]
       elif a.startsWith("--worker="):
         targetWorker = a[9..^1]
+      elif (a in ["--role", "-r"]) and i + 1 < params.len:
+        inc i; optRole = params[i]
       elif a.startsWith("--role="):
-        targetWorker = a[7..^1]
+        optRole = a[7..^1]
       elif (a in ["--orchestrator", "-a", "--orchestrator-agent"]) and i + 1 < params.len:
         inc i; optOrchAgent = params[i]
       elif a.startsWith("--orchestrator="):
@@ -3607,16 +3675,16 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         if dirExists(val) or '/' in val or '\\' in val: projectDir = val else: optProject = val
       elif a.startsWith("--project-dir="):
         projectDir = a[14..^1]
-      elif a in ["--mode", "--task", "--harness", "--project", "--tmux-session", "--provider", "--model", "--skill", "--prompt"] and i + 1 >= params.len:
+      elif a in ["--mode", "--task", "--harness", "--project", "--tmux-session", "--provider", "--model", "--skill", "--prompt", "--role", "-r", "--worker", "-w"] and i + 1 >= params.len:
         stderr.writeLine("[garden " & subcmd & "] Error: Missing required value for " & a & "\nUsage: " & pUsage)
         quit(1)
       elif a.startsWith("-"):
         unknownOptionError(subcmd, a, pValidOpts, pUsage)
       inc i
     if subcmd == "launch":
-      quit(doLaunch(projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput, optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount, optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun, explicitForcePrompts, noTrellis = noTrellis, optTmuxSession = optTmuxSession, optProvider = optProvider, optModel = optModel, optSkill = optSkill, oneShot = oneShot, optPrompt = optPrompt))
+      quit(doLaunch(projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput, optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount, optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun, explicitForcePrompts, noTrellis = noTrellis, optTmuxSession = optTmuxSession, optProvider = optProvider, optModel = optModel, optSkill = optSkill, oneShot = oneShot, optPrompt = optPrompt, optRole = optRole))
     else:
-      quit(doPrompts(projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput, optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount, optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun, explicitForcePrompts, noTrellis = noTrellis, optTmuxSession = optTmuxSession, optProvider = optProvider, optModel = optModel, optSkill = optSkill, oneShot = oneShot, optPrompt = optPrompt))
+      quit(doPrompts(projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput, optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount, optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun, explicitForcePrompts, noTrellis = noTrellis, optTmuxSession = optTmuxSession, optProvider = optProvider, optModel = optModel, optSkill = optSkill, oneShot = oneShot, optPrompt = optPrompt, optRole = optRole))
   of "status":
     var jsonOutput = false
     var handoff = false

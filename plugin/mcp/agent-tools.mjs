@@ -19,6 +19,7 @@ const BUNDLED_BIN_SCRIPTS = {
 
 const ALLOWED_CLIS = new Set(["rhizo", "garden", "vine"]);
 const ALLOWED_HARNESSES = new Set(["pi", "claude", "codex", "opencode", "generic"]);
+const ALLOWED_ROLES = new Set(["implementer", "architect", "auditor"]);
 const SUNLIGHT_LEVELS = new Set(["low", "medium", "high", "blazing"]);
 const MESSAGE_TYPES = new Set(["task", "query", "reply", "status"]);
 
@@ -355,6 +356,12 @@ export const AGENT_TOOL_DEFINITIONS = [
           minimum: 1,
           maximum: 8,
           description: "Optional number of workers to spawn (1..8).",
+        },
+        role: {
+          type: "string",
+          enum: ["implementer", "architect", "auditor"],
+          description:
+            "Optional worker persona role override (implementer, architect, auditor). When omitted with oneShot=true and workers=1, defaults to 'implementer'.",
         },
         taskId: {
           type: "string",
@@ -924,6 +931,18 @@ export async function handleAgentToolCall(toolName, args = {}, deps = {}) {
             return toolError("Invalid workers: must be an integer between 1 and 8.");
           }
           cliArgs.push("--workers", String(args.workers));
+        }
+        if (args.role !== undefined && args.role !== null && String(args.role).trim() !== "") {
+          if (typeof args.role !== "string") {
+            return toolError("Invalid role: must be a string.");
+          }
+          const roleValue = args.role.trim().toLowerCase();
+          if (!ALLOWED_ROLES.has(roleValue)) {
+            return toolError(
+              `Invalid role: must be one of ${Array.from(ALLOWED_ROLES).join(", ")}.`
+            );
+          }
+          cliArgs.push("--role", roleValue);
         }
         if (args.taskId !== undefined && args.taskId !== null && String(args.taskId).trim() !== "") {
           const taskId = validateIdentifier(args.taskId, "taskId");
