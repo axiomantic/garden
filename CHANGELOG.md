@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **One-Shot Pi Launch Mode (`src/garden.nim`, `plugin/mcp/agent-tools.mjs`)**:
+  - Added `--one-shot` and `--prompt <text>` flags to `garden launch` (and `oneShot` / `prompt` parameters on the `garden_launch` MCP tool), emitting `pi -p --no-session --approve ... --append-system-prompt <file> <prompt> </dev/null` for `pi` workers so headless one-shot workers exit cleanly and close their tmux windows upon completion, while leaving non-`pi` harnesses unchanged and exposing `one_shot` in `--json` output.
+- **MCP Automatic Idle / TTL Worker Reaper (`plugin/mcp/worker-reaper.mjs`, `plugin/mcp/server.mjs`, `plugin/mcp/agent-tools.mjs`)**:
+  - Added a cohesive `createWorkerReaper` lifecycle module wired into `createDashboardRuntime` and `garden_launch` / `garden_teardown` (with `idleTtlMinutes` per-launch override and `GARDEN_WORKER_IDLE_TTL_MINUTES` default of 30 minutes, `0` to disable), automatically reaping exited workers after boot grace or idle workers past TTL via `garden teardown --kill-tmux` while preserving active (`BUSY`/`WORKING`/`IN_PROGRESS`) workers and tolerating transient `rhizo who` failures.
+
 ## [0.2.46] - 2026-12-17
 
 ### Changed
@@ -120,7 +126,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Triad Diagnostics (`garden doctor`, `src/doctor.nim`, `src/garden.nim`)**:
   - Added read-only health diagnostics across Redis connectivity (`rhizo ping`), installed binary versions (`garden`, `rhizo`, `vine`, `rift`), `AGENTS.md` guide blocks and version parity, active/orphaned Vine strands (`vine list --json`), and active/stale Rhizo handles (`rhizo who --all --json`), plus safe `--fix` repairs (guide re-installs and `rhizo sweep`) and `--json` output.
 - **Cross-File Release Parity & Version Bump (`garden release`, `src/release.nim`, `src/garden.nim`)**:
-  - Added `garden release <version> [--check] [--allow-dirty] [--dir <path>] [--json]` normalizing `X.Y.Z` / `vX.Y.Z`, enforcing clean git working tree checks, dynamically discovering `*.nimble`, `package.json`, `package-lock.json`, `src/*.nim` package version constants (excluding `GuideVersion`), and `CHANGELOG.md`, and atomically bumping versions while promoting `## [Unreleased]` to `## [<version>] - YYYY-MM-DD` (UTC).
+  - Added `garden release <version> [--check] [--allow-dirty] [--dir <path>] [--json]` normalizing `X.Y.Z` / `vX.Y.Z`, enforcing clean git working tree checks, dynamically discovering `*.nimble`, `package.json`, `package-lock.json`, `src/*.nim` package version constants (excluding `GuideVersion`), and `CHANGELOG.md`, and atomically bumping versions while promoting `## [Unreleased]
+
+### Added
+- **One-Shot Pi Launch Mode (`src/garden.nim`, `plugin/mcp/agent-tools.mjs`)**:
+  - Added `--one-shot` and `--prompt <text>` flags to `garden launch` (and `oneShot` / `prompt` parameters on the `garden_launch` MCP tool), emitting `pi -p --no-session --approve ... --append-system-prompt <file> <prompt> </dev/null` for `pi` workers so headless one-shot workers exit cleanly and close their tmux windows upon completion, while leaving non-`pi` harnesses unchanged and exposing `one_shot` in `--json` output.
+- **MCP Automatic Idle / TTL Worker Reaper (`plugin/mcp/worker-reaper.mjs`, `plugin/mcp/server.mjs`, `plugin/mcp/agent-tools.mjs`)**:
+  - Added a cohesive `createWorkerReaper` lifecycle module wired into `createDashboardRuntime` and `garden_launch` / `garden_teardown` (with `idleTtlMinutes` per-launch override and `GARDEN_WORKER_IDLE_TTL_MINUTES` default of 30 minutes, `0` to disable), automatically reaping exited workers after boot grace or idle workers past TTL via `garden teardown --kill-tmux` while preserving active (`BUSY`/`WORKING`/`IN_PROGRESS`) workers and tolerating transient `rhizo who` failures.` to `## [<version>] - YYYY-MM-DD` (UTC).
 - **Session Handoff Brief (`garden status --handoff`, `src/garden.nim`)**:
   - Added `--handoff` (with `--project-dir` and `--json` support) to `doStatus` emitting a compact handoff brief with canonical root, orchestrator leader lease (`rhizo leader status`), active strands (`vine list --json`), open seeds (`.garden/seeds`), and discovered `/tmp/vine-<project>/*/` gate/audit report paths.
 

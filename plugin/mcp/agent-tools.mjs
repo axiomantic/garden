@@ -376,6 +376,22 @@ export const AGENT_TOOL_DEFINITIONS = [
           type: "string",
           description: "Optional detached tmux session name (default: garden-<project>).",
         },
+        oneShot: {
+          type: "boolean",
+          description:
+            "When true with harness 'pi', runs headless 'pi -p --no-session' so the worker and its tmux window exit automatically upon completing a single task.",
+        },
+        prompt: {
+          type: "string",
+          description: "Optional initial user prompt passed to the worker (max 4000 chars).",
+        },
+        idleTtlMinutes: {
+          type: "integer",
+          minimum: 0,
+          maximum: 1440,
+          description:
+            "Optional idle TTL override in minutes for the MCP auto-reaper (0 disables TTL reaping for this launch; defaults to GARDEN_WORKER_IDLE_TTL_MINUTES or 30).",
+        },
         dryRun: {
           type: "boolean",
           description: "When true, generate launch commands and metadata without spawning tmux windows.",
@@ -557,7 +573,7 @@ function buildChildEnv(baseEnv = process.env) {
   return childEnv;
 }
 
-async function runCli(cliName, cliArgs, { cwd, deps = {}, env = process.env } = {}) {
+export async function runCli(cliName, cliArgs, { cwd, deps = {}, env = process.env } = {}) {
   if (typeof deps.execCli === "function") {
     return deps.execCli(cliName, cliArgs, { cwd, env: buildChildEnv(env) });
   }
@@ -935,6 +951,31 @@ export async function handleAgentToolCall(toolName, args = {}, deps = {}) {
           if (!session.ok) return toolError(session.error);
           cliArgs.push("--tmux-session", session.value);
         }
+        if (args.oneShot !== undefined && args.oneShot !== null) {
+          if (typeof args.oneShot !== "boolean") {
+            return toolError("Invalid oneShot: must be a boolean.");
+          }
+          if (args.oneShot === true) {
+            cliArgs.push("--one-shot");
+          }
+        }
+        if (args.prompt !== undefined && args.prompt !== null) {
+          const prompt = validateText(args.prompt, "prompt", { required: true, maxLen: 4000 });
+          if (!prompt.ok) return toolError(prompt.error);
+          cliArgs.push("--prompt", prompt.value);
+        }
+        let idleTtlMinutesValue;
+        if (args.idleTtlMinutes !== undefined && args.idleTtlMinutes !== null) {
+          if (
+            typeof args.idleTtlMinutes !== "number" ||
+            !Number.isInteger(args.idleTtlMinutes) ||
+            args.idleTtlMinutes < 0 ||
+            args.idleTtlMinutes > 1440
+          ) {
+            return toolError("Invalid idleTtlMinutes: must be an integer between 0 and 1440.");
+          }
+          idleTtlMinutesValue = args.idleTtlMinutes;
+        }
         if (args.dryRun !== undefined && args.dryRun !== null) {
           if (typeof args.dryRun !== "boolean") {
             return toolError("Invalid dryRun: must be a boolean.");
@@ -946,11 +987,40 @@ export async function handleAgentToolCall(toolName, args = {}, deps = {}) {
         cliArgs.push("--project-dir", cwd, "--json");
 
         const res = await runCli("garden", cliArgs, { cwd, deps, env });
-        return formatToolSuccess(res.stdout, "{}");
+        const formatted = formatToolSuccess(res.stdout, "{}");
+        if (args.dryRun !== true && deps.workerReaper && typeof deps.workerReaper.registerLaunch === "function") {
+          const parsed = tryParseJson(res.stdout);
+          if (parsed.ok && parsed.value && typeof parsed.value === "object") {
+            const tmuxSession =
+              typeof parsed.value.tmux_session === "string" ? parsed.value.tmux_session.trim() : "";
+            const workers =
+              Array.isArray(parsed.value.tmux_spawned) && parsed.value.tmux_spawned.length > 0
+                ? parsed.value.tmux_spawned
+                : Array.isArray(parsed.value.workers)
+                  ? parsed.value.workers.map((w) => (typeof w === "string" ? w : w?.name)).filter(Boolean)
+                  : [];
+            if (tmuxSession) {
+              const tracked = deps.workerReaper.registerLaunch({
+                tmuxSession,
+                projectDir: cwd,
+                workers,
+                harness: harnessValue,
+                oneShot: args.oneShot === true,
+                idleTtlMinutes: idleTtlMinutesValue,
+              });
+              if (tracked && formatted.structuredContent && typeof formatted.structuredContent === "object") {
+                formatted.structuredContent.idle_ttl_minutes = tracked.idleTtlMinutes;
+              }
+            }
+          }
+        }
+        return formatted;
       }
 
       case "garden_teardown": {
         const cliArgs = ["teardown", "--project-dir", cwd];
+        const validatedAgents = [];
+        let validatedSession = "";
 
         if (args.agents !== undefined && args.agents !== null) {
           if (!Array.isArray(args.agents) || args.agents.length > 32) {
@@ -959,12 +1029,14 @@ export async function handleAgentToolCall(toolName, args = {}, deps = {}) {
           for (const rawAgent of args.agents) {
             const agent = validateIdentifier(rawAgent, "agents[]");
             if (!agent.ok) return toolError(agent.error);
+            validatedAgents.push(agent.value);
             cliArgs.push("--agent", agent.value);
           }
         }
         if (args.tmuxSession !== undefined && args.tmuxSession !== null && String(args.tmuxSession).trim() !== "") {
           const session = validateIdentifier(args.tmuxSession, "tmuxSession");
           if (!session.ok) return toolError(session.error);
+          validatedSession = session.value;
           cliArgs.push("--tmux-session", session.value);
         }
         if (args.killTmux !== undefined && args.killTmux !== null) {
@@ -978,6 +1050,14 @@ export async function handleAgentToolCall(toolName, args = {}, deps = {}) {
         cliArgs.push("--json");
 
         const res = await runCli("garden", cliArgs, { cwd, deps, env });
+        if (deps.workerReaper && typeof deps.workerReaper.unregister === "function") {
+          deps.workerReaper.unregister({
+            tmuxSession: validatedSession,
+            projectDir: cwd,
+            agents: validatedAgents,
+            killTmux: args.killTmux === true,
+          });
+        }
         return formatToolSuccess(res.stdout, "{}");
       }
 

@@ -31,6 +31,11 @@ import {
 } from "./server.mjs";
 import { AGENT_TOOL_DEFINITIONS, resolveCliCommand } from "./agent-tools.mjs";
 import { parseCliOptions, startHttpServer, verifyBearerToken } from "./http-transport.mjs";
+import {
+  DEFAULT_WORKER_IDLE_TTL_MINUTES,
+  createWorkerReaper,
+  parseIdleTtlMinutes,
+} from "./worker-reaper.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_DIR = path.resolve(HERE, "..");
@@ -1376,6 +1381,9 @@ test("agent MCP tools expose 16 model-visible Rhizo/Garden/Vine tools, validate 
     provider: "anthropic",
     model: "claude-sonnet-4",
     tmuxSession: "garden-demo",
+    oneShot: true,
+    prompt: "Fix unit tests and exit.",
+    idleTtlMinutes: 15,
     dryRun: true,
   });
   assert.deepEqual(calls.at(-1).args, [
@@ -1393,6 +1401,9 @@ test("agent MCP tools expose 16 model-visible Rhizo/Garden/Vine tools, validate 
     "claude-sonnet-4",
     "--tmux-session",
     "garden-demo",
+    "--one-shot",
+    "--prompt",
+    "Fix unit tests and exit.",
     "--dry-run",
     "--project-dir",
     REPO_ROOT,
@@ -1473,6 +1484,13 @@ test("agent MCP tools expose 16 model-visible Rhizo/Garden/Vine tools, validate 
     ["garden_launch", { model: "-m" }],
     ["garden_launch", { model: "bad\0model" }],
     ["garden_launch", { tmuxSession: "-s" }],
+    ["garden_launch", { oneShot: "yes" }],
+    ["garden_launch", { prompt: "   " }],
+    ["garden_launch", { prompt: "bad\0prompt" }],
+    ["garden_launch", { idleTtlMinutes: -1 }],
+    ["garden_launch", { idleTtlMinutes: 1441 }],
+    ["garden_launch", { idleTtlMinutes: 12.5 }],
+    ["garden_launch", { idleTtlMinutes: "15" }],
     ["garden_launch", { dryRun: "yes" }],
     ["garden_teardown", { agents: ["--all"] }],
     ["garden_teardown", { tmuxSession: "--kill" }],
@@ -1668,4 +1686,215 @@ test("Streamable HTTP MCP transport handles /healthz, /mcp JSON & SSE, notificat
   } finally {
     await handle.close();
   }
+});
+
+test("workerReaper reaps idle/exited sessions, respects busy/grace/TTL=0/who-failure, and wires with garden_launch & garden_teardown", async () => {
+  // 1. parseIdleTtlMinutes edge cases
+  assert.equal(parseIdleTtlMinutes(undefined), DEFAULT_WORKER_IDLE_TTL_MINUTES);
+  assert.equal(parseIdleTtlMinutes(""), DEFAULT_WORKER_IDLE_TTL_MINUTES);
+  assert.equal(parseIdleTtlMinutes("0"), 0);
+  assert.equal(parseIdleTtlMinutes(0), 0);
+  assert.equal(parseIdleTtlMinutes("15"), 15);
+  assert.equal(parseIdleTtlMinutes("-5"), DEFAULT_WORKER_IDLE_TTL_MINUTES);
+  assert.equal(parseIdleTtlMinutes("not-a-number"), DEFAULT_WORKER_IDLE_TTL_MINUTES);
+
+  // 2. Idle worker reaped after ttlMs; busy worker refreshes activity; bootGraceMs protects exited workers; TTL=0 disables TTL reaping; failed rhizo who does not falsely mark exited
+  let now = 1_000_000;
+  const cliLog = [];
+  const logs = [];
+  let whoBehavior = () => ({ stdout: "[]" });
+
+  const reaper = createWorkerReaper({
+    env: { GARDEN_WORKER_IDLE_TTL_MINUTES: "10" },
+    nowFn: () => now,
+    bootGraceMs: 60_000,
+    logger: (line) => logs.push(line),
+    runCli: async (cli, args, opts) => {
+      cliLog.push({ cli, args, opts });
+      if (cli === "rhizo" && args[0] === "who") {
+        return whoBehavior();
+      }
+      return { stdout: JSON.stringify({ ok: true }) };
+    },
+  });
+
+  // Empty sweep must not invoke any CLI commands
+  const emptySweep = await reaper.sweep();
+  assert.deepEqual(emptySweep, { checked: 0, reaped: [] });
+  assert.equal(cliLog.length, 0);
+
+  // Case A: Idle worker reaped after ttlMs (10 min = 600_000ms)
+  reaper.registerLaunch({
+    tmuxSession: "garden-idle",
+    projectDir: "/repo/idle",
+    workers: ["worker-idle-1"],
+    harness: "pi",
+  });
+  whoBehavior = () => ({
+    stdout: JSON.stringify([{ agent: "worker-idle-1", status: "IDLE" }]),
+  });
+  now += 599_999;
+  assert.deepEqual(await reaper.sweep(), { checked: 1, reaped: [] });
+  now += 1;
+  const idleRes = await reaper.sweep();
+  assert.deepEqual(idleRes, {
+    checked: 1,
+    reaped: [{ tmuxSession: "garden-idle", reason: "idle_ttl" }],
+  });
+  assert.equal(reaper.getTrackedSessions().length, 0);
+  const idleTeardown = cliLog.find((c) => c.cli === "garden" && c.args[0] === "teardown");
+  assert.deepEqual(idleTeardown.args, [
+    "teardown",
+    "--project-dir",
+    "/repo/idle",
+    "--tmux-session",
+    "garden-idle",
+    "--kill-tmux",
+    "--agent",
+    "worker-idle-1",
+    "--json",
+  ]);
+  assert.match(logs.at(-1), /Reaped worker session garden-idle \(reason: idle_ttl\)/);
+
+  // Case B (Negative control): Busy worker refreshes lastActivityAtMs and is NOT reaped at ttlMs
+  reaper.registerLaunch({
+    tmuxSession: "garden-busy",
+    projectDir: "/repo/busy",
+    workers: ["worker-busy-1"],
+    harness: "pi",
+    idleTtlMinutes: 5,
+  });
+  whoBehavior = () => ({
+    stdout: JSON.stringify([{ agent: "worker-busy-1", status: "BUSY" }]),
+  });
+  now += 300_000; // exactly 5 min, but BUSY refreshes lastActivityAtMs to `now`
+  assert.deepEqual(await reaper.sweep(), { checked: 1, reaped: [] });
+  assert.equal(reaper.getTrackedSessions().length, 1);
+  // Switch to IDLE: still not reaped until another 5 min elapse
+  whoBehavior = () => ({
+    stdout: JSON.stringify([{ agent: "worker-busy-1", status: "IDLE" }]),
+  });
+  now += 299_999;
+  assert.deepEqual(await reaper.sweep(), { checked: 1, reaped: [] });
+  now += 1;
+  assert.deepEqual(await reaper.sweep(), {
+    checked: 1,
+    reaped: [{ tmuxSession: "garden-busy", reason: "idle_ttl" }],
+  });
+
+  // Case C: Exited/missing workers NOT reaped during bootGraceMs (negative control), ARE reaped after bootGraceMs
+  reaper.registerLaunch({
+    tmuxSession: "garden-exited",
+    projectDir: "/repo/exited",
+    workers: ["worker-exit-1"],
+    harness: "pi",
+  });
+  whoBehavior = () => ({ stdout: "[]" });
+  now += 59_999;
+  assert.deepEqual(await reaper.sweep(), { checked: 1, reaped: [] });
+  now += 1;
+  assert.deepEqual(await reaper.sweep(), {
+    checked: 1,
+    reaped: [{ tmuxSession: "garden-exited", reason: "workers_exited" }],
+  });
+
+  // Case D (Negative control): GARDEN_WORKER_IDLE_TTL_MINUTES=0 disables TTL reaping
+  const zeroTtlReaper = createWorkerReaper({
+    env: { GARDEN_WORKER_IDLE_TTL_MINUTES: "0" },
+    nowFn: () => now,
+    bootGraceMs: 60_000,
+    logger: () => {},
+    runCli: async (cli) =>
+      cli === "rhizo"
+        ? { stdout: JSON.stringify([{ agent: "worker-forever", status: "IDLE" }]) }
+        : { stdout: "{}" },
+  });
+  zeroTtlReaper.registerLaunch({
+    tmuxSession: "garden-forever",
+    projectDir: "/repo/forever",
+    workers: ["worker-forever"],
+  });
+  now += 24 * 60 * 60 * 1000;
+  assert.deepEqual(await zeroTtlReaper.sweep(), { checked: 1, reaped: [] });
+  assert.equal(zeroTtlReaper.getTrackedSessions().length, 1);
+
+  // Case E (Negative control): Failed rhizo who does NOT falsely mark workers as exited
+  reaper.registerLaunch({
+    tmuxSession: "garden-who-fail",
+    projectDir: "/repo/whofail",
+    workers: ["worker-wf-1"],
+    idleTtlMinutes: 30,
+  });
+  whoBehavior = () => {
+    throw new Error("redis unavailable");
+  };
+  now += 120_000; // past bootGraceMs, well under 30 min TTL
+  assert.deepEqual(await reaper.sweep(), { checked: 1, reaped: [] });
+  assert.equal(reaper.getTrackedSessions().length, 1);
+
+  // 3. MCP wiring: garden_launch registers non-dryRun launches (not dryRun), garden_teardown unregisters
+  const wiredReaper = createWorkerReaper({
+    env: { GARDEN_WORKER_IDLE_TTL_MINUTES: "20" },
+    nowFn: () => now,
+    logger: () => {},
+    runCli: async () => ({ stdout: "{}" }),
+  });
+  const mcpDeps = {
+    projectDir: REPO_ROOT,
+    workerReaper: wiredReaper,
+    execCli: async (cli, args) => {
+      if (cli === "garden" && args[0] === "launch") {
+        return {
+          stdout: JSON.stringify({
+            tmux_session: "garden-wired",
+            tmux_spawned: ["garden-w1", "garden-w2"],
+            one_shot: args.includes("--one-shot"),
+          }),
+          stderr: "",
+        };
+      }
+      return { stdout: JSON.stringify({ ok: true }), stderr: "" };
+    },
+  };
+
+  // dryRun: true must NOT register with workerReaper
+  await handleJsonRpcMessage(
+    {
+      jsonrpc: "2.0",
+      id: 101,
+      method: "tools/call",
+      params: { name: "garden_launch", arguments: { tmuxSession: "garden-wired", dryRun: true } },
+    },
+    mcpDeps
+  );
+  assert.equal(wiredReaper.getTrackedSessions().length, 0);
+
+  // Live launch registers and surfaces idle_ttl_minutes
+  const liveLaunch = await handleJsonRpcMessage(
+    {
+      jsonrpc: "2.0",
+      id: 102,
+      method: "tools/call",
+      params: {
+        name: "garden_launch",
+        arguments: { tmuxSession: "garden-wired", oneShot: true, idleTtlMinutes: 12 },
+      },
+    },
+    mcpDeps
+  );
+  assert.equal(liveLaunch.result.structuredContent.idle_ttl_minutes, 12);
+  assert.equal(wiredReaper.getTrackedSessions().length, 1);
+  assert.deepEqual(wiredReaper.getTrackedSessions()[0].workers, ["garden-w1", "garden-w2"]);
+
+  // garden_teardown unregisters
+  await handleJsonRpcMessage(
+    {
+      jsonrpc: "2.0",
+      id: 103,
+      method: "tools/call",
+      params: { name: "garden_teardown", arguments: { tmuxSession: "garden-wired", killTmux: true } },
+    },
+    mcpDeps
+  );
+  assert.equal(wiredReaper.getTrackedSessions().length, 0);
 });

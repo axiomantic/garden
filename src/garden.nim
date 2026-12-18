@@ -148,6 +148,8 @@ Options for 'prompts' and 'launch':
   --provider <provider>    Pi provider override (default: $GARDEN_PI_PROVIDER)
   --model <model>          Pi model override (default: $GARDEN_PI_MODEL)
   --skill <dir>            Pi skill directory override (default: $GARDEN_PI_SKILL_DIR)
+  --one-shot               Run Pi workers in headless one-shot mode (pi -p --no-session </dev/null)
+  --prompt <text>          Custom initial user prompt for Pi tmux workers
   --task <task_id>         Bind a specific task ID in generated subagent briefs
   --dry-run                Prepare commands and metadata without spawning tmux windows
   --write, -o [file]       Write generated prompts to markdown file (default: garden-prompts.md)
@@ -1237,7 +1239,9 @@ proc buildTmuxSpawnCommand*(
   createSession: bool = false,
   optProvider: string = "",
   optModel: string = "",
-  optSkill: string = ""
+  optSkill: string = "",
+  oneShot: bool = false,
+  initialPrompt: string = ""
 ): string =
   let ht = normalizeHarness(w.harness)
   let cliBin = case ht
@@ -1252,6 +1256,9 @@ proc buildTmuxSpawnCommand*(
     cmdParts.add("RHIZO_REDIS_URL=" & quoteShell(redisUrl))
   cmdParts.add(cliBin)
   if ht == htPi:
+    if oneShot:
+      cmdParts.add("-p")
+      cmdParts.add("--no-session")
     cmdParts.add("--approve")
     let effProvider = if optProvider.strip().len > 0: optProvider.strip() else: getEnv("GARDEN_PI_PROVIDER", "").strip()
     let effModel = if optModel.strip().len > 0: optModel.strip() else: getEnv("GARDEN_PI_MODEL", "").strip()
@@ -1267,10 +1274,13 @@ proc buildTmuxSpawnCommand*(
       cmdParts.add(quoteShell(effSkill))
     cmdParts.add("--append-system-prompt")
     cmdParts.add(quoteShell(promptFilePath))
-    cmdParts.add(quoteShell("Please begin your session and check in."))
+    let effPrompt = if initialPrompt.strip().len > 0: initialPrompt.strip() else: "Please begin your session and check in."
+    cmdParts.add(quoteShell(effPrompt))
   else:
     cmdParts.add(quoteShell("Read and execute the bootstrap instructions in " & promptFilePath))
-  let innerCmd = cmdParts.join(" ")
+  var innerCmd = cmdParts.join(" ")
+  if ht == htPi and oneShot:
+    innerCmd &= " </dev/null"
   if tmuxSession.len > 0:
     if createSession:
       result = "tmux new-session -d -s " & quoteShell(tmuxSession) & " -n " & quoteShell(w.name) & " -c " & quoteShell(cfg.targetRepo) & " " & quoteShell(innerCmd)
@@ -1469,7 +1479,9 @@ proc doPrompts*(
   optTmuxSession: string = "",
   optProvider: string = "",
   optModel: string = "",
-  optSkill: string = ""
+  optSkill: string = "",
+  oneShot: bool = false,
+  optPrompt: string = ""
 ): int =
   let normOptMode = optMode.toLowerAscii().strip()
   if normOptMode.len > 0 and normOptMode notin ["auto", "subagent", "subagents", "tmux", "prompt", "prompts", "cards"]:
@@ -1653,7 +1665,9 @@ proc doPrompts*(
       createSession = (useDetachedTmux and idx == 0),
       optProvider = optProvider,
       optModel = optModel,
-      optSkill = optSkill
+      optSkill = optSkill,
+      oneShot = oneShot,
+      initialPrompt = optPrompt
     )
 
     allWorkersBuf &= "## " & header & "\n\n"
@@ -1711,7 +1725,9 @@ proc doPrompts*(
             createSession = (not sessionAlive),
             optProvider = optProvider,
             optModel = optModel,
-            optSkill = optSkill
+            optSkill = optSkill,
+            oneShot = oneShot,
+            initialPrompt = optPrompt
           )
         let (tOut, tCode) = runDetachedTmuxCommand(generatedCards[i].tmuxCommand)
         if tCode == 0:
@@ -1737,6 +1753,7 @@ proc doPrompts*(
     jObj["supports_drillable_subagents"] = %supportsDrillableSubagents(effectiveHarness)
     jObj["supports_tmux"] = %supportsTmuxFactory(effectiveHarness)
     jObj["tmux_session"] = %tmuxSessionName
+    jObj["one_shot"] = %oneShot
     if executeLaunch and resolvedMode == "tmux" and not dryRun:
       jObj["tmux_spawned"] = %tmuxSpawned
       if tmuxErrors.len > 0:
@@ -1959,7 +1976,9 @@ proc doLaunch*(
   optTmuxSession: string = "",
   optProvider: string = "",
   optModel: string = "",
-  optSkill: string = ""
+  optSkill: string = "",
+  oneShot: bool = false,
+  optPrompt: string = ""
 ): int =
   return doPrompts(
     projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput,
@@ -1967,7 +1986,8 @@ proc doLaunch*(
     optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun,
     explicitForcePrompts, executeLaunch = true, noTrellis = noTrellis,
     optTmuxSession = optTmuxSession, optProvider = optProvider,
-    optModel = optModel, optSkill = optSkill
+    optModel = optModel, optSkill = optSkill,
+    oneShot = oneShot, optPrompt = optPrompt
   )
 
 proc doRepurpose*(
@@ -3005,6 +3025,8 @@ proc printSubcommandHelp*(subcmd: string, args: seq[string] = @[]): bool =
     echo "  --provider <provider>    Pi provider override (default: $GARDEN_PI_PROVIDER)"
     echo "  --model <model>          Pi model override (default: $GARDEN_PI_MODEL)"
     echo "  --skill <dir>            Pi skill directory override (default: $GARDEN_PI_SKILL_DIR)"
+    echo "  --one-shot               Run Pi workers in headless one-shot mode (pi -p --no-session </dev/null)"
+    echo "  --prompt <text>          Custom initial user prompt for Pi tmux workers"
     echo "  --task <task_id>         Bind a specific task ID in generated subagent briefs"
     echo "  --dry-run                Prepare commands and metadata without spawning tmux windows"
     echo "  --project, -p <proj>     Target project codename or project directory"
@@ -3479,11 +3501,13 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
     var optProvider = ""
     var optModel = ""
     var optSkill = ""
+    var oneShot = false
+    var optPrompt = ""
     var optTaskId = ""
     var dryRun = false
     var noTrellis = false
-    const pValidOpts = "--workers, --count, --harness, --mode, --subagent, --subagents, --tmux, --tmux-session, --provider, --model, --skill, --task, --dry-run, --project, --force, --force-prompts, --cards, --no-trellis, --worker, -w, --role, -r, --write, -o, --inline, -i, --project-dir, -p, --swarm-file, -f, --orchestrator, -a, --orchestrator-agent, --json"
-    let pUsage = "garden " & subcmd & " [--workers <n>] [--harness <h>] [--mode <mode>] [--subagent] [--tmux] [--tmux-session <name>] [--provider <p>] [--model <m>] [--skill <dir>] [--task <id>] [--dry-run] [--project <p>] [--worker <name>] [--role <role>] [--force] [--no-trellis] [--write [file]] [--inline] [--json]"
+    const pValidOpts = "--workers, --count, --harness, --mode, --subagent, --subagents, --tmux, --tmux-session, --provider, --model, --skill, --one-shot, --prompt, --task, --dry-run, --project, --force, --force-prompts, --cards, --no-trellis, --worker, -w, --role, -r, --write, -o, --inline, -i, --project-dir, -p, --swarm-file, -f, --orchestrator, -a, --orchestrator-agent, --json"
+    let pUsage = "garden " & subcmd & " [--workers <n>] [--harness <h>] [--mode <mode>] [--subagent] [--tmux] [--tmux-session <name>] [--provider <p>] [--model <m>] [--skill <dir>] [--one-shot] [--prompt <text>] [--task <id>] [--dry-run] [--project <p>] [--worker <name>] [--role <role>] [--force] [--no-trellis] [--write [file]] [--inline] [--json]"
     var i = 1
     while i < params.len:
       let a = params[i]
@@ -3531,6 +3555,12 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         inc i; optSkill = params[i]
       elif a.startsWith("--skill="):
         optSkill = a[8..^1]
+      elif a == "--one-shot":
+        oneShot = true
+      elif a == "--prompt" and i + 1 < params.len:
+        inc i; optPrompt = params[i]
+      elif a.startsWith("--prompt="):
+        optPrompt = a[9..^1]
       elif a == "--dry-run":
         dryRun = true
       elif a == "--no-trellis":
@@ -3577,16 +3607,16 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         if dirExists(val) or '/' in val or '\\' in val: projectDir = val else: optProject = val
       elif a.startsWith("--project-dir="):
         projectDir = a[14..^1]
-      elif a in ["--mode", "--task", "--harness", "--project", "--tmux-session", "--provider", "--model", "--skill"] and i + 1 >= params.len:
+      elif a in ["--mode", "--task", "--harness", "--project", "--tmux-session", "--provider", "--model", "--skill", "--prompt"] and i + 1 >= params.len:
         stderr.writeLine("[garden " & subcmd & "] Error: Missing required value for " & a & "\nUsage: " & pUsage)
         quit(1)
       elif a.startsWith("-"):
         unknownOptionError(subcmd, a, pValidOpts, pUsage)
       inc i
     if subcmd == "launch":
-      quit(doLaunch(projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput, optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount, optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun, explicitForcePrompts, noTrellis = noTrellis, optTmuxSession = optTmuxSession, optProvider = optProvider, optModel = optModel, optSkill = optSkill))
+      quit(doLaunch(projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput, optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount, optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun, explicitForcePrompts, noTrellis = noTrellis, optTmuxSession = optTmuxSession, optProvider = optProvider, optModel = optModel, optSkill = optSkill, oneShot = oneShot, optPrompt = optPrompt))
     else:
-      quit(doPrompts(projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput, optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount, optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun, explicitForcePrompts, noTrellis = noTrellis, optTmuxSession = optTmuxSession, optProvider = optProvider, optModel = optModel, optSkill = optSkill))
+      quit(doPrompts(projectDir, swarmFile, targetWorker, writeFileParam, jsonOutput, optOrchAgent, inlineOutput, forcePrompts, optProject, workerCount, optHarness, optMode, optSubagent, optTmux, optTaskId, dryRun, explicitForcePrompts, noTrellis = noTrellis, optTmuxSession = optTmuxSession, optProvider = optProvider, optModel = optModel, optSkill = optSkill, oneShot = oneShot, optPrompt = optPrompt))
   of "status":
     var jsonOutput = false
     var handoff = false

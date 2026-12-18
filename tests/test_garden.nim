@@ -1544,6 +1544,7 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
     let expectedSession = sanitizeTmuxSessionName("garden-" & tmpProj)
     check jPiEnv["execution_mode"].getStr() == "tmux"
     check jPiEnv["tmux_session"].getStr() == expectedSession
+    check jPiEnv["one_shot"].getBool() == false
     check jPiEnv["workers"].len == 3
     for idx in 0 ..< jPiEnv["workers"].len:
       let w = jPiEnv["workers"][idx]
@@ -1562,6 +1563,9 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
         else:
           "tmux new-window -d -t " & quoteShell(expectedSession) & " -n " & quoteShell(wName) & " -c " & quoteShell(jPiEnv["target_repo"].getStr()) & " " & quoteShell(expectedPiInner)
       check tmuxCmd == expectedPiTmux
+      check not tmuxCmd.contains(" -p ")
+      check not tmuxCmd.contains("--no-session")
+      check not tmuxCmd.contains("</dev/null")
       check not tmuxCmd.contains("Read and execute")
       let promptBody = w["prompt"].getStr()
       check promptBody.contains("EPHEMERAL TMUX COMPLETION & CLEAN EXIT")
@@ -1582,7 +1586,54 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
     check jPiCli["workers"][0]["tmux_command"].getStr().contains("--append-system-prompt " & quoteShell(jPiCli["workers"][0]["file_path"].getStr()))
     check not jPiCli["workers"][0]["tmux_command"].getStr().contains("Read and execute")
 
-    # 4. runDetachedTmuxCommand does not hang on forked background children and captures stderr on error
+    # 4. --one-shot and --prompt on pi emit exact headless command with </dev/null; codex is unaffected
+    let customPrompt = "Audit auth.nim and report findings."
+    let (piOneShotOut, piOneShotCode) = runGardenInProcess(@[
+      "launch", "--project", tmpProj, "--harness", "pi", "--tmux",
+      "--one-shot", "--prompt", customPrompt,
+      "--dry-run", "--force", "--json"
+    ])
+    check piOneShotCode == 0
+    let jPiOneShot = parseJson(piOneShotOut.strip())
+    check jPiOneShot["one_shot"].getBool() == true
+    check jPiOneShot["workers"].len == 3
+    for idx in 0 ..< jPiOneShot["workers"].len:
+      let w = jPiOneShot["workers"][idx]
+      let tmuxCmd = w["tmux_command"].getStr()
+      let promptPath = w["file_path"].getStr()
+      let wName = w["name"].getStr()
+      let expectedOneShotInner =
+        "env RHIZO_AGENT_NAME=" & quoteShell(wName) &
+        " RHIZO_REDIS_URL=" & quoteShell("redis://127.0.0.1:6399") &
+        " pi -p --no-session --approve --provider openai --model gpt-5.4 --skill /opt/garden/skills" &
+        " --append-system-prompt " & quoteShell(promptPath) & " " &
+        quoteShell(customPrompt) & " </dev/null"
+      let expectedOneShotTmux =
+        if idx == 0:
+          "tmux new-session -d -s " & quoteShell(expectedSession) & " -n " & quoteShell(wName) & " -c " & quoteShell(jPiOneShot["target_repo"].getStr()) & " " & quoteShell(expectedOneShotInner)
+        else:
+          "tmux new-window -d -t " & quoteShell(expectedSession) & " -n " & quoteShell(wName) & " -c " & quoteShell(jPiOneShot["target_repo"].getStr()) & " " & quoteShell(expectedOneShotInner)
+      check tmuxCmd == expectedOneShotTmux
+
+    # Negative control: non-pi harness (codex) ignores --one-shot and --prompt
+    let (codexOneShotOut, codexOneShotCode) = runGardenInProcess(@[
+      "launch", "--project", tmpProj, "--harness", "codex", "--tmux",
+      "--one-shot", "--prompt", customPrompt,
+      "--dry-run", "--force", "--json"
+    ])
+    check codexOneShotCode == 0
+    let jCodexOneShot = parseJson(codexOneShotOut.strip())
+    let codexW0 = jCodexOneShot["workers"][0]
+    let expectedCodexInner =
+      "env RHIZO_AGENT_NAME=" & quoteShell(codexW0["name"].getStr()) &
+      " RHIZO_REDIS_URL=" & quoteShell("redis://127.0.0.1:6399") &
+      " codex " & quoteShell("Read and execute the bootstrap instructions in " & codexW0["file_path"].getStr())
+    let expectedCodexTmux =
+      "tmux new-session -d -s " & quoteShell(expectedSession) & " -n " & quoteShell(codexW0["name"].getStr()) &
+      " -c " & quoteShell(jCodexOneShot["target_repo"].getStr()) & " " & quoteShell(expectedCodexInner)
+    check codexW0["tmux_command"].getStr() == expectedCodexTmux
+
+    # 5. runDetachedTmuxCommand does not hang on forked background children and captures stderr on error
     let t0 = epochTime()
     let (bgOut, bgCode) = runDetachedTmuxCommand("sleep 5 &")
     let elapsed = epochTime() - t0

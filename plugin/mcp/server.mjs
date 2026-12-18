@@ -14,6 +14,7 @@ import {
   handleAgentToolCall,
 } from "./agent-tools.mjs";
 import { parseCliOptions, startHttpServer } from "./http-transport.mjs";
+import { createWorkerReaper } from "./worker-reaper.mjs";
 
 const execFileAsync = promisify(execFileCb);
 
@@ -1791,6 +1792,15 @@ export function createDashboardRuntime(options = {}) {
     options.subscriber === null
       ? null
       : options.subscriber || new RedisSubscriber({ projectDir, ...options.redisConfig });
+  const workerReaper =
+    options.workerReaper ||
+    createWorkerReaper({
+      env: options.env || process.env,
+      runCli: options.reaperRunCli,
+    });
+  if (options.startReaper !== false && typeof workerReaper.start === "function") {
+    workerReaper.start();
+  }
 
   let eventSeq = options.initialEventSeq ?? 1;
   let closed = false;
@@ -1884,6 +1894,9 @@ export function createDashboardRuntime(options = {}) {
       clearTimeout(waiter.timer);
       waiter.resolve({ changed: false, eventSeq });
     }
+    if (workerReaper && typeof workerReaper.close === "function") {
+      workerReaper.close();
+    }
     if (subscriber && typeof subscriber.close === "function") {
       subscriber.close();
     }
@@ -1897,6 +1910,7 @@ export function createDashboardRuntime(options = {}) {
       return eventSeq;
     },
     redisClient,
+    workerReaper,
     bumpEventSeq,
     getSnapshot,
     waitForEvent,
@@ -2139,7 +2153,11 @@ export async function handleJsonRpcMessage(msg, deps = {}) {
       }
 
       if (AGENT_TOOL_NAMES.has(toolName)) {
-        return rpcResult(id, await handleAgentToolCall(toolName, args, deps));
+        const agentDeps = {
+          ...deps,
+          workerReaper: deps.workerReaper || deps.runtime?.workerReaper,
+        };
+        return rpcResult(id, await handleAgentToolCall(toolName, args, agentDeps));
       }
 
       return rpcError(id, -32602, `Unknown tool: ${String(toolName || "")}`);
