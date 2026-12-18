@@ -7,6 +7,10 @@ export const DEFAULT_BOOT_GRACE_MS = 60000;
 const ACTIVE_STATUSES = new Set(["BUSY", "WORKING", "IN_PROGRESS"]);
 const EXITED_STATUSES = new Set(["CLOSED", "OFFLINE", "EXITED", "DEAD"]);
 
+function leadingToken(raw) {
+  return String(raw ?? "").trim().toUpperCase().split(/[\s(]/)[0] || "";
+}
+
 export function parseIdleTtlMinutes(raw, fallback = DEFAULT_WORKER_IDLE_TTL_MINUTES) {
   if (raw === undefined || raw === null) {
     return fallback;
@@ -250,8 +254,9 @@ export function createWorkerReaper(options = {}) {
               exitedCount += 1;
               continue;
             }
-            const status = String(info.status ?? info.state ?? "").trim().toUpperCase();
-            if (ACTIVE_STATUSES.has(status)) {
+            const stateToken = leadingToken(info.state);
+            const statusToken = leadingToken(info.status);
+            if (ACTIVE_STATUSES.has(stateToken) || ACTIVE_STATUSES.has(statusToken)) {
               entry.lastActivityAtMs = Math.max(entry.lastActivityAtMs, now);
             }
             const lastSeenMs = Math.max(
@@ -261,7 +266,7 @@ export function createWorkerReaper(options = {}) {
             if (lastSeenMs > entry.lastActivityAtMs) {
               entry.lastActivityAtMs = lastSeenMs;
             }
-            if (EXITED_STATUSES.has(status)) {
+            if (EXITED_STATUSES.has(stateToken) || EXITED_STATUSES.has(statusToken)) {
               exitedCount += 1;
             }
           }

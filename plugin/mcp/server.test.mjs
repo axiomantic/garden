@@ -1757,6 +1757,7 @@ test("workerReaper reaps idle/exited sessions, respects busy/grace/TTL=0/who-fai
   assert.match(logs.at(-1), /Reaped worker session garden-idle \(reason: idle_ttl\)/);
 
   // Case B (Negative control): Busy worker refreshes lastActivityAtMs and is NOT reaped at ttlMs
+  // Tests live rhizo who --all --json shape with BOTH status ("ACTIVE") and state ("BUSY" / "BUSY (MSG_123)")
   reaper.registerLaunch({
     tmuxSession: "garden-busy",
     projectDir: "/repo/busy",
@@ -1765,14 +1766,21 @@ test("workerReaper reaps idle/exited sessions, respects busy/grace/TTL=0/who-fai
     idleTtlMinutes: 5,
   });
   whoBehavior = () => ({
-    stdout: JSON.stringify([{ agent: "worker-busy-1", status: "BUSY" }]),
+    stdout: JSON.stringify([{ agent: "worker-busy-1", status: "ACTIVE", state: "BUSY" }]),
   });
-  now += 300_000; // exactly 5 min, but BUSY refreshes lastActivityAtMs to `now`
+  now += 300_000; // exactly 5 min, but state=BUSY refreshes lastActivityAtMs to `now`
+  assert.deepEqual(await reaper.sweep(), { checked: 1, reaped: [] });
+  assert.equal(reaper.getTrackedSessions().length, 1);
+  // Also verify "BUSY (MSG_123)" token parsing
+  whoBehavior = () => ({
+    stdout: JSON.stringify([{ agent: "worker-busy-1", status: "ACTIVE", state: "BUSY (MSG_123)" }]),
+  });
+  now += 300_000;
   assert.deepEqual(await reaper.sweep(), { checked: 1, reaped: [] });
   assert.equal(reaper.getTrackedSessions().length, 1);
   // Switch to IDLE: still not reaped until another 5 min elapse
   whoBehavior = () => ({
-    stdout: JSON.stringify([{ agent: "worker-busy-1", status: "IDLE" }]),
+    stdout: JSON.stringify([{ agent: "worker-busy-1", status: "ACTIVE", state: "IDLE" }]),
   });
   now += 299_999;
   assert.deepEqual(await reaper.sweep(), { checked: 1, reaped: [] });

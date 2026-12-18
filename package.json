@@ -21,6 +21,7 @@
     "plugin/mcp/server.mjs",
     "plugin/mcp/http-transport.mjs",
     "plugin/mcp/agent-tools.mjs",
+    "plugin/mcp/worker-reaper.mjs",
     "plugin/mcp/redis-client.mjs",
     "plugin/mcp/monitor.lua",
     "plugin/mcp/dashboard.html",
