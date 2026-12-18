@@ -7,10 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.48] - 2026-12-18
+
 ### Added
 - **Worker Role Selection & One-Shot Implementer Default (`src/garden.nim`, `plugin/mcp/agent-tools.mjs`)**:
   - Added validated `--role <implementer|architect|auditor>` support to `garden launch` and `garden prompts` (and `role` on the `garden_launch` MCP tool), applying role selection before `--workers` slicing, duplicating matched roles with unique Rhizo codenames when `--workers > 1`, and synthesizing standard persona templates when custom configs omit the requested role.
   - Defaulted single-worker one-shot launches (`--one-shot --workers 1` without `--role` or `--worker`) to the `implementer` persona instead of the read-only `architect` slot, while preserving existing defaults for non-one-shot and multi-worker launches.
+
+### Changed
+- **Version Bump (`0.2.47` → `0.2.48`)**: Bumped `@axiomantic/garden` to `0.2.48` across `package.json`, `package-lock.json`, `garden.nimble`, `src/garden.nim`, `src/doctor.nim`, `plugin/plugin.json`, `plugin/mcp/server.mjs`, `plugin/mcp/dashboard.html`, and `tests/test_garden.nim`.
 
 ## [0.2.47] - 2026-12-18
 
