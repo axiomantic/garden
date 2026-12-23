@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.49] - 2026-12-23
+
+### Changed
+- **Version Bump (`0.2.48` → `0.2.49`)**: Bumped `@axiomantic/garden` to `0.2.49` across `package.json`, `package-lock.json`, `garden.nimble`, `src/garden.nim`, `src/doctor.nim`, `plugin/plugin.json`, `plugin/mcp/server.mjs`, `plugin/mcp/dashboard.html`, and `tests/test_garden.nim`.
+
 ### Fixed
 - **MCP Dashboard Read-Only `resources/read` Endpoints & Cancel Guard (`plugin/mcp/server.mjs`, `plugin/mcp/dashboard.html`, `plugin/mcp/server.test.mjs`)**:
   - Added read-only JSON resource handlers (`ui://garden/state`, `ui://garden/events`, and path-jailed `ui://garden/report`) to `resources/read` sharing the existing snapshot, event-waiter, and report-reader internals while keeping all `tools/call` handlers unchanged.
