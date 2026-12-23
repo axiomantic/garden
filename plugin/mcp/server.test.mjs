@@ -811,6 +811,16 @@ test("live stdio JSON-RPC lifecycle, SEP-1865 metadata, dashboard invariants, an
     assert.ok(htmlEntry.text.includes("All Projects"));
     assert.ok(htmlEntry.text.includes("Auditor"));
     assert.ok(htmlEntry.text.includes("Links"));
+    assert.ok(htmlEntry.text.includes("function canReadResources()"));
+    assert.ok(htmlEntry.text.includes("async function readJsonResource(uri)"));
+    assert.ok(htmlEntry.text.includes("ui://garden/state"));
+    assert.ok(htmlEntry.text.includes("ui://garden/events?"));
+    assert.ok(htmlEntry.text.includes('timeoutMs: "7500"'));
+    assert.ok(htmlEntry.text.includes("ui://garden/report?"));
+    assert.ok(htmlEntry.text.includes("/cancel/i.test(msg)"));
+    assert.ok(htmlEntry.text.includes("garden_refresh_state"));
+    assert.ok(htmlEntry.text.includes("garden_read_report"));
+    assert.ok(htmlEntry.text.includes("async function invokeWriteTool"));
 
     const dashRes = await client.request("tools/call", {
       name: "garden_dashboard",
@@ -858,6 +868,92 @@ test("live stdio JSON-RPC lifecycle, SEP-1865 metadata, dashboard invariants, an
       });
       assert.equal(badRes.result.isError, true, `Expected isError=true for ${badPath}`);
     }
+
+    // Read-only JSON resources/read endpoints mirror tools/call structured payloads
+    const stateUri = `ui://garden/state?${new URLSearchParams({ projectDir: projDir }).toString()}`;
+    const stateRes = await client.request("resources/read", { uri: stateUri });
+    assert.equal(stateRes.error, undefined);
+    assert.equal(stateRes.result.contents[0].uri, stateUri);
+    assert.equal(stateRes.result.contents[0].mimeType, "application/json");
+    const stateJson = JSON.parse(stateRes.result.contents[0].text);
+    assert.equal(stateJson.redisConnected, false);
+    assert.equal(stateJson.projectDir, dashRes.result.structuredContent.projectDir);
+    assert.equal(stateJson.summary.openSeedCount, dashRes.result.structuredContent.summary.openSeedCount);
+
+    const eventsUri = `ui://garden/events?${new URLSearchParams({
+      sinceSeq: "999999",
+      timeoutMs: "20",
+      projectDir: projDir,
+    }).toString()}`;
+    const eventsRes = await client.request("resources/read", { uri: eventsUri });
+    assert.equal(eventsRes.error, undefined);
+    assert.equal(eventsRes.result.contents[0].uri, eventsUri);
+    assert.equal(eventsRes.result.contents[0].mimeType, "application/json");
+    assert.deepEqual(JSON.parse(eventsRes.result.contents[0].text), waitRes.result.structuredContent);
+
+    const reportUri = `ui://garden/report?${new URLSearchParams({
+      path: fixtureGatePath,
+      projectDir: projDir,
+    }).toString()}`;
+    const reportRes = await client.request("resources/read", { uri: reportUri });
+    assert.equal(reportRes.error, undefined);
+    assert.equal(reportRes.result.contents[0].uri, reportUri);
+    assert.equal(reportRes.result.contents[0].mimeType, "application/json");
+    const reportJson = JSON.parse(reportRes.result.contents[0].text);
+    assert.equal(reportJson.name, "gate-latest.md");
+    assert.equal(reportJson.content, "# Gate Report\n\nAll checks passed.\n");
+
+    // Negative controls for resources/read
+    const unknownRes = await client.request("resources/read", { uri: "ui://garden/unknown" });
+    assert.equal(unknownRes.error.code, -32002);
+
+    const wrongHostRes = await client.request("resources/read", { uri: "ui://other/state" });
+    assert.equal(wrongHostRes.error.code, -32002);
+
+    const jailRes = await client.request("resources/read", {
+      uri: `ui://garden/report?${new URLSearchParams({ path: "/etc/passwd", projectDir: projDir }).toString()}`,
+    });
+    assert.equal(jailRes.error.code, -32002);
+
+    const missingPathRes = await client.request("resources/read", { uri: "ui://garden/report" });
+    assert.equal(missingPathRes.error.code, -32602);
+
+    // Verify ui://garden/events clamps timeoutMs to 0..7500 (default 7500) without affecting tools/call
+    const waitCalls = [];
+    const spyRuntime = {
+      waitForEvent: async (opts) => {
+        waitCalls.push(opts);
+        return { changed: false, eventSeq: opts.sinceSeq };
+      },
+    };
+    const clampedRes = await handleJsonRpcMessage(
+      { jsonrpc: "2.0", id: 201, method: "resources/read", params: { uri: "ui://garden/events?sinceSeq=5&timeoutMs=20000" } },
+      { runtime: spyRuntime }
+    );
+    assert.equal(clampedRes.error, undefined);
+    assert.equal(waitCalls[0].sinceSeq, 5);
+    assert.equal(waitCalls[0].timeoutMs, 7500);
+
+    const defaultRes = await handleJsonRpcMessage(
+      { jsonrpc: "2.0", id: 202, method: "resources/read", params: { uri: "ui://garden/events?sinceSeq=7" } },
+      { runtime: spyRuntime }
+    );
+    assert.equal(defaultRes.error, undefined);
+    assert.equal(waitCalls[1].timeoutMs, 7500);
+
+    const zeroRes = await handleJsonRpcMessage(
+      { jsonrpc: "2.0", id: 203, method: "resources/read", params: { uri: "ui://garden/events?sinceSeq=0&timeoutMs=0" } },
+      { runtime: spyRuntime }
+    );
+    assert.equal(zeroRes.error, undefined);
+    assert.equal(waitCalls[2].timeoutMs, 0);
+
+    const toolWaitRes = await handleJsonRpcMessage(
+      { jsonrpc: "2.0", id: 204, method: "tools/call", params: { name: "garden_wait_event", arguments: { sinceSeq: 0, timeoutMs: 20000 } } },
+      { runtime: spyRuntime }
+    );
+    assert.equal(toolWaitRes.error, undefined);
+    assert.equal(waitCalls[3].timeoutMs, 20000);
   } finally {
     const exitCode = await client.close();
     fs.rmSync(fixtureScope, { recursive: true, force: true });

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **MCP Dashboard Read-Only `resources/read` Endpoints & Cancel Guard (`plugin/mcp/server.mjs`, `plugin/mcp/dashboard.html`, `plugin/mcp/server.test.mjs`)**:
+  - Added read-only JSON resource handlers (`ui://garden/state`, `ui://garden/events`, and path-jailed `ui://garden/report`) to `resources/read` sharing the existing snapshot, event-waiter, and report-reader internals while keeping all `tools/call` handlers unchanged.
+  - Updated `dashboard.html` to prefer `resources/read` when the host advertises `serverResources` (eliminating Open WebUI `tools/call` confirmation modal spam during live polling), fall back to `tools/call` otherwise, and stop the live event loop when a call is cancelled.
+
 ## [0.2.48] - 2026-12-18
 
 ### Added

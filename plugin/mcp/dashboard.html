@@ -839,6 +839,19 @@
         });
       }
 
+      function canReadResources() {
+        return Boolean(state.hostCapabilities && state.hostCapabilities.serverResources);
+      }
+
+      async function readJsonResource(uri) {
+        const result = await sendRequest("resources/read", { uri });
+        const text = result?.contents?.[0]?.text;
+        if (typeof text !== "string" || !text) {
+          throw new Error("Empty resource response");
+        }
+        return JSON.parse(text);
+      }
+
       function sendNotification(method, params) {
         window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
       }
@@ -1035,21 +1048,29 @@
         clearNode(el.drawerBody);
         el.drawerBody.appendChild(createTextEl("div", "muted", "Loading..."));
         try {
-          const result = await sendRequest("tools/call", {
-            name: "garden_read_report",
-            arguments: {
-              path: filePath,
-              projectDir: state.projectDir || undefined,
-            },
-          });
-          if (result && result.isError) {
-            clearNode(el.drawerBody);
-            el.drawerBody.appendChild(
-              createTextEl("div", "status-text status-err", result.content?.[0]?.text || "Failed to read file")
-            );
-            return;
+          let content = "";
+          if (canReadResources()) {
+            const qs = new URLSearchParams({ path: filePath });
+            if (state.projectDir) qs.set("projectDir", state.projectDir);
+            const report = await readJsonResource(`ui://garden/report?${qs.toString()}`);
+            content = report?.content ?? "";
+          } else {
+            const result = await sendRequest("tools/call", {
+              name: "garden_read_report",
+              arguments: {
+                path: filePath,
+                projectDir: state.projectDir || undefined,
+              },
+            });
+            if (result && result.isError) {
+              clearNode(el.drawerBody);
+              el.drawerBody.appendChild(
+                createTextEl("div", "status-text status-err", result.content?.[0]?.text || "Failed to read file")
+              );
+              return;
+            }
+            content = result?.structuredContent?.content ?? result?.content?.[0]?.text ?? "";
           }
-          const content = result?.structuredContent?.content ?? result?.content?.[0]?.text ?? "";
           renderMarkdownSafe(el.drawerBody, content);
         } catch (err) {
           clearNode(el.drawerBody);
@@ -1961,14 +1982,22 @@
         state.isRefreshing = true;
         el.refreshBtn.disabled = true;
         try {
-          const result = await sendRequest("tools/call", {
-            name: "garden_refresh_state",
-            arguments: state.projectDir ? { projectDir: state.projectDir } : {},
-          });
-          if (result && result.structuredContent) {
-            renderSnapshot(result.structuredContent);
-          } else if (result && result.isError) {
-            renderWarnings([result.content?.[0]?.text || "Refresh failed"]);
+          if (canReadResources()) {
+            const qs = new URLSearchParams();
+            if (state.projectDir) qs.set("projectDir", state.projectDir);
+            const query = qs.toString();
+            const snapshot = await readJsonResource(`ui://garden/state${query ? `?${query}` : ""}`);
+            renderSnapshot(snapshot);
+          } else {
+            const result = await sendRequest("tools/call", {
+              name: "garden_refresh_state",
+              arguments: state.projectDir ? { projectDir: state.projectDir } : {},
+            });
+            if (result && result.structuredContent) {
+              renderSnapshot(result.structuredContent);
+            } else if (result && result.isError) {
+              renderWarnings([result.content?.[0]?.text || "Refresh failed"]);
+            }
           }
         } catch (err) {
           renderWarnings([`Refresh failed: ${err instanceof Error ? err.message : String(err)}`]);
@@ -1984,17 +2013,27 @@
         let retryMs = 1000;
         while (!state.stopped) {
           try {
-            const res = await sendRequest("tools/call", {
-              name: "garden_wait_event",
-              arguments: {
-                sinceSeq: state.eventSeq,
-                projectDir: state.projectDir || undefined,
-                timeoutMs: 20000,
-              },
-            });
+            let sc;
+            if (canReadResources()) {
+              const qs = new URLSearchParams({
+                sinceSeq: String(state.eventSeq),
+                timeoutMs: "7500",
+              });
+              if (state.projectDir) qs.set("projectDir", state.projectDir);
+              sc = await readJsonResource(`ui://garden/events?${qs.toString()}`);
+            } else {
+              const res = await sendRequest("tools/call", {
+                name: "garden_wait_event",
+                arguments: {
+                  sinceSeq: state.eventSeq,
+                  projectDir: state.projectDir || undefined,
+                  timeoutMs: 20000,
+                },
+              });
+              sc = res && res.structuredContent;
+            }
             retryMs = 1000;
             if (state.stopped) break;
-            const sc = res && res.structuredContent;
             if (sc) {
               if (typeof sc.eventSeq === "number") {
                 state.eventSeq = Math.max(state.eventSeq, sc.eventSeq);
@@ -2003,8 +2042,13 @@
                 renderSnapshot(sc.snapshot);
               }
             }
-          } catch {
+          } catch (err) {
             if (state.stopped) break;
+            const msg = err instanceof Error ? err.message : String(err || "");
+            if (/cancel/i.test(msg)) {
+              state.stopped = true;
+              break;
+            }
             await new Promise((r) => setTimeout(r, retryMs));
             retryMs = Math.min(5000, retryMs * 2);
           }

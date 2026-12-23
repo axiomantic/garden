@@ -30,6 +30,8 @@ const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 const MAX_REPORT_BYTES = 2 * 1024 * 1024;
 const MAX_WAIT_TIMEOUT_MS = 25000;
 const DEFAULT_WAIT_TIMEOUT_MS = 20000;
+const MAX_RESOURCE_WAIT_TIMEOUT_MS = 7500;
+const DEFAULT_RESOURCE_WAIT_TIMEOUT_MS = 7500;
 
 export const CLOSED_SEED_STATES = new Set([
   "WOVEN",
@@ -1982,6 +1984,60 @@ function rpcError(id, code, message, data) {
   return { jsonrpc: "2.0", id, error };
 }
 
+function resolveDashboardSnapshot(projectDir, deps) {
+  return deps.runtime
+    ? deps.runtime.getSnapshot({
+        projectDir,
+        tmpDirs: deps.tmpDirs,
+        tmpDir: deps.tmpDir,
+        homeDir: deps.homeDir,
+        journalPath: deps.journalPath,
+        readSeeds: deps.readSeeds,
+        readJournal: deps.readJournal,
+      })
+    : collectDashboardSnapshot({
+        projectDir,
+        redisClient: deps.redisClient,
+        tmpDirs: deps.tmpDirs,
+        tmpDir: deps.tmpDir,
+        homeDir: deps.homeDir,
+        journalPath: deps.journalPath,
+        readSeeds: deps.readSeeds,
+        readJournal: deps.readJournal,
+      });
+}
+
+function resolveWaitEvent({ sinceSeq, projectDir, timeoutMs }, deps) {
+  if (deps.runtime) {
+    return deps.runtime.waitForEvent({ sinceSeq, projectDir, timeoutMs });
+  }
+  const normalizedSince = Number.isFinite(Number(sinceSeq)) ? Number(sinceSeq) : 0;
+  return Promise.resolve({ changed: false, eventSeq: normalizedSince });
+}
+
+function resolveReportRead(filePath, projectDir, deps) {
+  const effectiveProjectDir = projectDir
+    ? resolveProjectDir(projectDir)
+    : deps.projectDir || resolveProjectDir("");
+  return readAllowedReport(filePath, {
+    tmpDir: deps.tmpDir,
+    projectDir: effectiveProjectDir,
+    homeDir: deps.homeDir,
+    journalPath: deps.journalPath,
+  });
+}
+
+function formatReportPayload(report) {
+  return {
+    path: report.path,
+    requestedPath: report.requestedPath,
+    name: report.name,
+    sizeBytes: report.sizeBytes,
+    modifiedAt: report.modifiedAt,
+    content: report.content,
+  };
+}
+
 export async function handleJsonRpcMessage(msg, deps = {}) {
   if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
     if (msg && Object.prototype.hasOwnProperty.call(msg, "id")) {
@@ -2027,32 +2083,106 @@ export async function handleJsonRpcMessage(msg, deps = {}) {
 
     case "resources/read": {
       const uri = params?.uri;
-      if (uri !== APP_RESOURCE_URI) {
+      if (uri === APP_RESOURCE_URI) {
+        try {
+          const html = readDashboardHtml(deps.dashboardPath || DEFAULT_DASHBOARD_PATH);
+          return rpcResult(id, {
+            contents: [
+              {
+                uri: APP_RESOURCE_URI,
+                mimeType: APP_MIME_TYPE,
+                text: html,
+                _meta: {
+                  ui: {
+                    prefersBorder: false,
+                  },
+                },
+              },
+            ],
+          });
+        } catch (err) {
+          return rpcError(
+            id,
+            -32603,
+            `Failed to load dashboard resource: ${err instanceof Error ? err.message : String(err)}`
+          );
+        }
+      }
+
+      let parsedUri = null;
+      if (typeof uri === "string" && uri) {
+        try {
+          parsedUri = new URL(uri);
+        } catch {
+          parsedUri = null;
+        }
+      }
+      if (!parsedUri || parsedUri.protocol !== "ui:" || parsedUri.hostname !== "garden") {
         return rpcError(id, -32002, `Resource not found: ${String(uri || "")}`);
       }
-      try {
-        const html = readDashboardHtml(deps.dashboardPath || DEFAULT_DASHBOARD_PATH);
+
+      const projectDir = parsedUri.searchParams.get("projectDir") || undefined;
+
+      if (parsedUri.pathname === "/state") {
+        const snapshot = await resolveDashboardSnapshot(projectDir, deps);
         return rpcResult(id, {
           contents: [
             {
-              uri: APP_RESOURCE_URI,
-              mimeType: APP_MIME_TYPE,
-              text: html,
-              _meta: {
-                ui: {
-                  prefersBorder: false,
-                },
-              },
+              uri,
+              mimeType: "application/json",
+              text: JSON.stringify(snapshot),
             },
           ],
         });
-      } catch (err) {
-        return rpcError(
-          id,
-          -32603,
-          `Failed to load dashboard resource: ${err instanceof Error ? err.message : String(err)}`
-        );
       }
+
+      if (parsedUri.pathname === "/events") {
+        const rawSince = parsedUri.searchParams.get("sinceSeq");
+        const rawTimeout = parsedUri.searchParams.get("timeoutMs");
+        const parsedTimeout = rawTimeout !== null && rawTimeout !== "" ? Number(rawTimeout) : NaN;
+        const resourceTimeoutMs = Number.isFinite(parsedTimeout)
+          ? Math.max(0, Math.min(MAX_RESOURCE_WAIT_TIMEOUT_MS, parsedTimeout))
+          : DEFAULT_RESOURCE_WAIT_TIMEOUT_MS;
+        const payload = await resolveWaitEvent(
+          {
+            sinceSeq: rawSince !== null && rawSince !== "" ? Number(rawSince) : 0,
+            projectDir,
+            timeoutMs: resourceTimeoutMs,
+          },
+          deps
+        );
+        return rpcResult(id, {
+          contents: [
+            {
+              uri,
+              mimeType: "application/json",
+              text: JSON.stringify(payload),
+            },
+          ],
+        });
+      }
+
+      if (parsedUri.pathname === "/report") {
+        const reportPath = parsedUri.searchParams.get("path");
+        if (!reportPath || !reportPath.trim()) {
+          return rpcError(id, -32602, "Missing required file path.");
+        }
+        const report = resolveReportRead(reportPath, projectDir, deps);
+        if (!report.ok) {
+          return rpcError(id, -32002, report.error);
+        }
+        return rpcResult(id, {
+          contents: [
+            {
+              uri,
+              mimeType: "application/json",
+              text: JSON.stringify(formatReportPayload(report)),
+            },
+          ],
+        });
+      }
+
+      return rpcError(id, -32002, `Resource not found: ${String(uri || "")}`);
     }
 
     case "tools/call": {
@@ -2060,26 +2190,7 @@ export async function handleJsonRpcMessage(msg, deps = {}) {
       const args = params?.arguments && typeof params.arguments === "object" ? params.arguments : {};
 
       if (toolName === "garden_dashboard" || toolName === "garden_refresh_state") {
-        const snapshot = deps.runtime
-          ? await deps.runtime.getSnapshot({
-              projectDir: args.projectDir,
-              tmpDirs: deps.tmpDirs,
-              tmpDir: deps.tmpDir,
-              homeDir: deps.homeDir,
-              journalPath: deps.journalPath,
-              readSeeds: deps.readSeeds,
-              readJournal: deps.readJournal,
-            })
-          : await collectDashboardSnapshot({
-              projectDir: args.projectDir,
-              redisClient: deps.redisClient,
-              tmpDirs: deps.tmpDirs,
-              tmpDir: deps.tmpDir,
-              homeDir: deps.homeDir,
-              journalPath: deps.journalPath,
-              readSeeds: deps.readSeeds,
-              readJournal: deps.readJournal,
-            });
+        const snapshot = await resolveDashboardSnapshot(args.projectDir, deps);
         return rpcResult(id, {
           content: [{ type: "text", text: formatSnapshotSummary(snapshot) }],
           structuredContent: snapshot,
@@ -2087,13 +2198,14 @@ export async function handleJsonRpcMessage(msg, deps = {}) {
       }
 
       if (toolName === "garden_wait_event") {
-        const payload = deps.runtime
-          ? await deps.runtime.waitForEvent({
-              sinceSeq: args.sinceSeq,
-              projectDir: args.projectDir,
-              timeoutMs: args.timeoutMs,
-            })
-          : { changed: false, eventSeq: Number(args.sinceSeq) || 0 };
+        const payload = await resolveWaitEvent(
+          {
+            sinceSeq: args.sinceSeq,
+            projectDir: args.projectDir,
+            timeoutMs: args.timeoutMs,
+          },
+          deps
+        );
         return rpcResult(id, {
           content: [
             {
@@ -2108,15 +2220,7 @@ export async function handleJsonRpcMessage(msg, deps = {}) {
       }
 
       if (toolName === "garden_read_report") {
-        const effectiveProjectDir = args.projectDir
-          ? resolveProjectDir(args.projectDir)
-          : deps.projectDir || resolveProjectDir("");
-        const report = readAllowedReport(args.path, {
-          tmpDir: deps.tmpDir,
-          projectDir: effectiveProjectDir,
-          homeDir: deps.homeDir,
-          journalPath: deps.journalPath,
-        });
+        const report = resolveReportRead(args.path, args.projectDir, deps);
         if (!report.ok) {
           return rpcResult(id, {
             isError: true,
@@ -2125,14 +2229,7 @@ export async function handleJsonRpcMessage(msg, deps = {}) {
         }
         return rpcResult(id, {
           content: [{ type: "text", text: report.content }],
-          structuredContent: {
-            path: report.path,
-            requestedPath: report.requestedPath,
-            name: report.name,
-            sizeBytes: report.sizeBytes,
-            modifiedAt: report.modifiedAt,
-            content: report.content,
-          },
+          structuredContent: formatReportPayload(report),
         });
       }
 
