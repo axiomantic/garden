@@ -120,6 +120,17 @@ test("Tier 1 local multi-machine Phase 1 E2E (isolated HOMEs, mismatched folder 
   delete baseEnv.RHIZO_PROJECT;
   delete baseEnv.RHIZO_SECRET;
   delete baseEnv.RHIZO_SECRET_FILE;
+  delete baseEnv.RHIZO_SESSION_ID;
+  delete baseEnv.RHIZO_AGENT_NAME;
+  for (const key of Object.keys(baseEnv)) {
+    if (
+      key.startsWith("ANTIGRAVITY_") ||
+      key.startsWith("OPENCODE_") ||
+      key.startsWith("PI_")
+    ) {
+      delete baseEnv[key];
+    }
+  }
 
   const envA = {
     ...baseEnv,
