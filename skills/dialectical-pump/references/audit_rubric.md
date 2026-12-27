@@ -103,15 +103,17 @@ When a deliverable is recreating, porting, reverse-engineering, duplicating func
 
 #### Pillar 5: Green Mirage Elimination & Structural Assertion Rigor
 <CRITICAL>
-Assertion Rigor & Anti-Green-Mirage Mandate:
-1. Complete Object Equality: Partial or loose assertions ("loosey goosey" tests) are strictly forbidden:
+Assertion Rigor & Risk-Driven Testing Mandate:
+1. Scope (Every Test Must Pay Rent): Structural assertion rigor applies strictly to tests guarding real runtime behavior or wire/schema/security contracts. Zero new tests is the right default for non-behavioral edits (help text, descriptions, comments, docs, formatting, compiler-checked renames).
+2. Complete Object Equality: On behavioral and contract tests, partial or loose assertions are forbidden:
    - ❌ FORBIDDEN: `assert "foo" in response`
    - ❌ FORBIDDEN: `assert len(result) > 0`
    - ❌ FORBIDDEN: `assert obj.status == "ok"` (ignoring payload fields)
    - ✅ MANDATED: `assert actual == expected` comparing the complete expected parent object, schema, or full deterministic string.
-2. Structural Snapshotting: Prefer Nim's `tripwire` library or Python's `pytest-tripwire` to assert complete structural integrity without brittle manual mocks.
-3. Mandatory Negative Controls: Tests must explicitly assert that invalid inputs, expired leases, missing files, or corrupted data fail deterministically with expected error codes.
-4. Zero Happy-Path-Only Testing: Boundary values (empty, 0, 1, max, unicode, timeout, disconnection) must be explicitly exercised.
+3. Structural Snapshotting: Prefer Nim's `tripwire` library or Python's `pytest-tripwire` to assert complete structural integrity without brittle manual mocks.
+4. Mandatory Negative Controls: Tests for runtime behavior must explicitly assert that invalid inputs, expired leases, missing files, or corrupted data fail deterministically with expected error codes.
+5. Zero Happy-Path-Only Testing: Boundary values (empty, 0, 1, max, unicode, timeout, disconnection) must be explicitly exercised on runtime paths.
+6. Audit Discipline: Never demand tests for non-behavioral edits, and never ask to tighten a prose-policing test. Reject prose-policing / tooltip tests, proof-of-edit / change-detector tests, constant-mirroring tests, and mock-call echo tests as `CRIT-TEST-BLOAT` and delete them.
 </CRITICAL>
 
 #### Pillar 6: Anti-Heuristic, Non-Arbitrary Decision Logic, Altitude Framing & Changeset Minimalism (Gate C — Overrides Pillar 3 Literal Fidelity)
@@ -130,7 +132,7 @@ Anti-Heuristic, Altitude Framing & Changeset Minimalism Quality Gate (Pillar 6 O
    - **`CRIT-INVENTED-PATTERN`**: Reject foreign abstractions absent from base siblings and `understanding.md` idioms (dynamic eval/compilation, reflection walkers, global monkey-patching, dump fixtures, single-use wrapper or factory classes).
    - **`CRIT-UNNECESSARY-HUNK`**: Reject production hunks failing the 4-step necessity check or causing collateral edits to unrelated existing tests outside `--own`.
    - **`CRIT-SIDE-EFFECT-BLOAT`**: Reject extra pre-locking before atomic writes/Lua scripts, hot-path no-op `info`/metric log spam, or unneeded intermediate wrapper structs/tuples.
-   - **`CRIT-TEST-BLOAT`**: Reject standalone per-task test files, duplicate harnesses instead of folding into existing `tests/test_*.*` suites, unit tests placed in heavy integration suites, re-testing untouched base code, or cartesian $N \times M$ matrices instead of 1 representative happy + boundary/no-op + negative controls.
+   - **`CRIT-TEST-BLOAT`**: Reject prose-policing / tooltip tests, proof-of-edit / change-detector tests, constant-mirroring tests without runtime consumer checks, mock-call echo tests, demands for tests on non-behavioral edits, standalone per-task test files, duplicate harnesses instead of folding into existing `tests/test_*.*` suites, unit tests placed in heavy integration suites, re-testing untouched base code, or cartesian $N \times M$ matrices instead of 1 representative happy + boundary/no-op + negative controls.
    - **`CRIT-HYGIENE-DRIFT`**: Reject internal ceremony/rubric/ticket tags (`CRIT-1`, `Pillar 6`, `Gate B`, `Task 3.2`, `Round 2`, `AC#4`) inside source comments/identifiers/test names, unverified sibling `git merge-tree` collisions, bulk `git add -A` staging artifacts, or stale Claim Bundle paths/counts.
 Workers who discover a spec violates Gate A / Pillar 6 / `altitude-check` MUST halt or escalate via `[DESIGN ADDENDUM]` rather than implementing a heuristic or wrong-altitude patch verbatim.
 </CRITICAL>

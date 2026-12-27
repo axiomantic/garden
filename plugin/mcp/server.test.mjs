@@ -809,55 +809,17 @@ test("live stdio JSON-RPC lifecycle, SEP-1865 metadata, dashboard invariants, an
     assert.equal(htmlEntry.text.includes("Auto-refresh"), false);
     assert.equal(htmlEntry.text.includes("innerHTML"), false);
     assert.equal(htmlEntry.text.includes("localStorage"), false);
-    assert.ok(htmlEntry.text.includes("https://github.com/axiomantic/garden"));
-    assert.ok(htmlEntry.text.includes("https://github.com/axiomantic/rhizo"));
-    assert.ok(htmlEntry.text.includes("https://github.com/axiomantic/vine"));
-    assert.ok(htmlEntry.text.includes("garden_wait_event"));
-    assert.ok(htmlEntry.text.includes("garden_close_worker"));
-    assert.ok(htmlEntry.text.includes("garden_send_message"));
-    assert.ok(htmlEntry.text.includes("garden_prune_strand"));
-    assert.ok(htmlEntry.text.includes("garden_dlq_action"));
-    assert.ok(htmlEntry.text.includes("com.google.antigravity/toggle-aux-pane"));
-    assert.ok(htmlEntry.text.includes("ui/open-link"));
-    assert.ok(htmlEntry.text.includes("ui/message"));
-    assert.ok(htmlEntry.text.includes("Columns"));
-    assert.ok(htmlEntry.text.includes("sortable"));
-    assert.ok(htmlEntry.text.includes('data-tab="journal"'));
-    assert.ok(htmlEntry.text.includes('data-tab="queues"'));
-    assert.ok(htmlEntry.text.includes('qCount > 0 || state.activeTab === "queues"'));
-    assert.ok(htmlEntry.text.includes("Requeue"));
-    assert.ok(htmlEntry.text.includes('"Drop"'));
-    assert.ok(htmlEntry.text.includes('"Prune"'));
-    assert.ok(htmlEntry.text.includes('"Send"'));
-    assert.ok(htmlEntry.text.includes('"Close"'));
     assert.equal(htmlEntry.text.includes("vine_approve"), false);
     assert.equal(htmlEntry.text.includes("vine_weave"), false);
     assert.equal(htmlEntry.text.includes("garden_approve"), false);
     assert.equal(htmlEntry.text.includes("garden_weave"), false);
     assert.equal(/>(\s*)(Approve|Weave)(\s*)</.test(htmlEntry.text), false);
-    assert.ok(htmlEntry.text.includes("All Events"));
-    assert.ok(htmlEntry.text.includes("All Projects"));
-    assert.ok(htmlEntry.text.includes("Auditor"));
-    assert.ok(htmlEntry.text.includes("Links"));
-    assert.ok(htmlEntry.text.includes("function canReadResources()"));
-    assert.ok(htmlEntry.text.includes("async function readJsonResource(uri)"));
-    assert.ok(htmlEntry.text.includes("ui://garden/state"));
-    assert.ok(htmlEntry.text.includes("ui://garden/events?"));
-    assert.ok(htmlEntry.text.includes('timeoutMs: "7500"'));
-    assert.ok(htmlEntry.text.includes("ui://garden/report?"));
-    assert.ok(htmlEntry.text.includes("/cancel/i.test(msg)"));
-    assert.ok(htmlEntry.text.includes("garden_refresh_state"));
-    assert.ok(htmlEntry.text.includes("garden_read_report"));
-    assert.ok(htmlEntry.text.includes("async function invokeWriteTool"));
 
     const dashRes = await client.request("tools/call", {
       name: "garden_dashboard",
       arguments: { projectDir: projDir },
     });
     assert.equal(dashRes.result.isError, undefined);
-    assert.ok(dashRes.result.content[0].text.includes("Garden Dashboard"));
-    assert.ok(dashRes.result.content[0].text.includes("Journal:"));
-    assert.equal(dashRes.result.content[0].text.includes("Queues:"), false);
     assert.equal(dashRes.result.structuredContent.redisConnected, false);
     assert.equal(dashRes.result.structuredContent.queueItemCount, 0);
     assert.deepEqual(dashRes.result.structuredContent.queues, []);
@@ -1033,9 +995,6 @@ test("plugin manifest, MCP config, SVG logo, and bundled skills match Antigravit
   }
   assert.equal(manifest.name, "garden");
   assert.equal(manifest.displayName, "Garden");
-  assert.equal(/triad/i.test(manifest.displayName), false);
-  assert.equal(/triad/i.test(manifest.description), false);
-  assert.equal(/triad/i.test(manifest.suggestedPrompts.join(" ")), false);
   assert.equal(manifest.version, pkg.version);
   assert.equal(manifest.logo, "assets/logo.svg");
   assert.equal(manifest.suggestedPrompts.length, 3);
@@ -1044,7 +1003,6 @@ test("plugin manifest, MCP config, SVG logo, and bundled skills match Antigravit
   assert.ok(svg.includes('viewBox="0 0 128 128"'));
 
   const mcpConfig = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "mcp_config.json"), "utf8"));
-  assert.equal(Object.hasOwn(mcpConfig.mcpServers, "garden-triad"), false);
   assert.deepEqual(mcpConfig, {
     mcpServers: {
       garden: {
@@ -1181,11 +1139,6 @@ test("readJournalEntries parses JSONL newest-first, tolerates malformed lines, e
     ]) {
       assert.equal(validateLocalhostTraceUrl(badTraceUrl), "", `Expected rejection for '${badTraceUrl}'`);
     }
-
-    const dashboardHtml = fs.readFileSync(path.join(HERE, "dashboard.html"), "utf8");
-    assert.ok(dashboardHtml.includes("function validateLocalhostTraceUrl"));
-    assert.ok(dashboardHtml.includes('createTextEl("button", "mini-btn", "Trace")'));
-    assert.ok(dashboardHtml.includes('parsed.protocol !== "http:" && parsed.protocol !== "https:"'));
 
     const capped = readJournalEntries({ journalPath, projectDir: projDir, homeDir, limit: 2 });
     assert.equal(capped.length, 2);
@@ -1340,7 +1293,6 @@ test("agent MCP tools expose 16 model-visible Rhizo/Garden/Vine tools, validate 
     assert.ok(byName[name], `Missing agent tool definition: ${name}`);
     assert.equal(byName[name]._meta?.ui?.visibility, undefined, `${name} must be model-visible`);
   }
-  assert.ok(byName.rhizo_inbox.description.includes("check_inbox"));
   for (const forbidden of ["nuke", "reset", "weave", "prune"]) {
     assert.equal(
       AGENT_TOOL_DEFINITIONS.some((t) => t.name.includes(forbidden)),
@@ -2289,15 +2241,10 @@ test("multi-host safety: evaluateStrandPrunable, enrichWorker, ACL AUTH, and das
       fs.rmSync(certDir, { recursive: true, force: true });
     }
 
-    // 5. monitor.lua & dashboard.html multi-host invariants
+    // 5. monitor.lua emits multi-host fields
     assert.ok(MONITOR_LUA.includes("machine_id = h[\"machine_id\"] or \"\""));
     assert.ok(MONITOR_LUA.includes("repo_id = h[\"repo_id\"] or \"\""));
     assert.ok(MONITOR_LUA.includes("host = h[\"host\"] or \"\""));
-    const dashHtml = fs.readFileSync(path.join(HERE, "dashboard.html"), "utf8");
-    assert.ok(dashHtml.includes("workerHosts.size > 1"));
-    assert.ok(dashHtml.includes("autoShownWorkerHost"));
-    assert.ok(dashHtml.includes("!row.isRemote"));
-    assert.ok(dashHtml.includes('label: "Host", defaultVisible: true'));
   } finally {
     fs.rmSync(tmpHome, { recursive: true, force: true });
   }

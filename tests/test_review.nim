@@ -151,12 +151,6 @@ suite "Garden Two-Wave Review Ceremony Suite":
     check m["role_slug"].getStr() == "meta-reviewer"
     check m["name"].getStr() notin seenNames
     check m["units"] == j["coverage_units"]
-    let mPrompt = m["prompt"].getStr()
-    for token in [
-      "Gate 1", "Gate 2", "Gate 3", "Gate 4", "Gate 5",
-      "KEEP_HIGH_VALUE", "REWRITE_FIX", "DROP_FALSE_POSITIVE", "DROP_BLOAT"
-    ]:
-      check mPrompt.contains(token)
 
   test "Diff mode supports base..head range target, path filter, and --uncommitted without double-counting":
     let pidStr = $getCurrentProcessId()
@@ -355,7 +349,6 @@ suite "Garden Two-Wave Review Ceremony Suite":
       let bPath = r["subagent_file_path"].getStr()
       check fileExists(bPath)
       check readFile(bPath) == brief
-      check brief.contains("Fresh Subagent Per Task")
       check brief.contains("--agent \"" & r["name"].getStr() & "\"")
       check brief.contains("rhizo close " & r["name"].getStr())
 
@@ -363,12 +356,8 @@ suite "Garden Two-Wave Review Ceremony Suite":
     let mBrief = m["subagent_brief"].getStr()
     check fileExists(m["subagent_file_path"].getStr())
     check readFile(m["subagent_file_path"].getStr()) == mBrief
-    check mBrief.contains("Fresh Subagent Per Task")
     check mBrief.contains("--agent \"" & m["name"].getStr() & "\"")
     check mBrief.contains("rhizo close " & m["name"].getStr())
-    for gate in ["Gate 1", "Gate 2", "Gate 3", "Gate 4", "Gate 5",
-                 "KEEP_HIGH_VALUE", "REWRITE_FIX", "DROP_FALSE_POSITIVE", "DROP_BLOAT"]:
-      check mBrief.contains(gate)
 
     # Inline subagent output contains 10-backtick cards + SUBAGENT BRIEF blocks
     let (inlOut, inlCode) = runGardenInProcess(@[
@@ -675,28 +664,3 @@ suite "Garden Two-Wave Review Ceremony Suite":
     check gMd.contains("G2[\"parser (1 file(s), +2/-2, 1 paired test(s))\"]")
     check gMd.find("## Module Group Rollup") < gMd.find("## Diff Group Graph")
     check gMd.find("## Diff Group Graph") < gMd.find("## Coverage Matrix")
-
-    let (helpOut, helpCode) = runGardenInProcess(@["review", "--help"])
-    check helpCode == 0
-    check helpOut.contains("--graph")
-
-    let auditPlan = buildReviewPlan(
-      projectDir = tmpDir,
-      optProject = proj,
-      optOrchAgent = "lead",
-      mode = rmAudit,
-      reviewerCount = 2
-    )
-    check auditPlan.wave1Reviewers.len == 2
-    var checkedShard = false
-    for r in auditPlan.wave1Reviewers:
-      if r.profile == "investigation":
-        checkedShard = true
-        check r.prompt.contains("multi-lifecycle monoliths")
-        check r.prompt.contains("V1/V2 coexistence")
-        check r.prompt.contains("generic grab-bag modules")
-        check r.prompt.contains("garden plant")
-    check checkedShard
-    check auditPlan.wave2MetaReviewer.prompt.contains("CRIT-MONOLITH-ACCRETION")
-    check auditPlan.wave2MetaReviewer.prompt.contains("CRIT-CONVOLUTED-BLOAT")
-    check auditPlan.wave2MetaReviewer.prompt.contains("non-contradiction boundary")

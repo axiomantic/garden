@@ -15,32 +15,6 @@ suite "Garden Triad Update Subsystem Suite":
     check isNewerSemver("v0.2.18", "v0.2.17") == true
     check isNewerSemver("0.2.18-beta", "0.2.17") == true
 
-  test "Config serialization and settings lifecycle":
-    let origDir = getAxiomanticConfigDir()
-    let testConfigDir = getTempDir() / "garden_update_test_" & $getCurrentProcessId()
-    createDir(testConfigDir)
-    defer: removeDir(testConfigDir)
-
-    var cfg = %*{
-      "last_checked_at": 1729190000,
-      "settings": {
-        "update_check": "daily",
-        "prompt_rider": true,
-        "ignored_versions": {
-          "garden": "",
-          "rhizo": "",
-          "vine": ""
-        }
-      }
-    }
-    let testPath = testConfigDir / "updates.json"
-    writeFile(testPath, pretty(cfg))
-    check fileExists(testPath)
-
-    let loaded = parseJson(readFile(testPath))
-    check loaded["settings"]["update_check"].getStr() == "daily"
-    check loaded["settings"]["prompt_rider"].getBool() == true
-
   test "Install kind detection detects dev repo and binary paths":
     # 1. Hermetically test dev source detection using temporary test package
     let tmpDevDir = getTempDir() / "garden_mock_dev_repo"

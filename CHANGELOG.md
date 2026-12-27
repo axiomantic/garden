@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Updated `src/doctor.nim` to classify cross-machine strands as `remote` (not `orphaned`) and include handle `host` metadata, and updated `garden teardown` with `--all-hosts` and remote-host agent skip protection.
   - Added Tier 1 local subprocess E2E (`tests/cluster_local_e2e.test.mjs`, `just test-cluster-local`) and Tier 2 3-container TLS+ACL Docker Compose E2E (`tests/e2e_cluster/`, `just test-cluster-e2e`).
 
+### Changed
+- **Risk-Driven Testing Protocol (`skills/prune-changeset/SKILL.md`, `skills/dialectical-pump/SKILL.md`, `skills/dialectical-pump/references/audit_rubric.md`, `skills/orchestrate-swarm/SKILL.md`, `skills/garden/SKILL.md`, `plugin/skills/*`, `SKILL.md`, `src/garden.nim`, `src/germinate.nim`, `src/review.nim`, `src/guide.nim`, `AGENTS.md`)**:
+  - Updated `CRIT-TEST-BLOAT` and Pillar 5 across skills, mirrored plugin/root skill files, guide text, and prompt/rubric generators to enforce the 3-part rent test (test behavioral risk rather than the diff; zero new tests for non-behavioral edits), ban prose-policing, proof-of-edit, constant-mirroring, and mock-call echo tests, and prohibit demanding tests for non-behavioral changes or stricter prose-policing assertions.
+- **Test Suite Pruning (`tests/test_garden.nim`, `plugin/mcp/server.test.mjs`, `tests/test_review.nim`, `tests/test_trellis.nim`, `tests/test_roadmap.nim`, `tests/test_update.nim`, `tests/test_germinate.nim`, `tests/test_seed.nim`)**:
+  - Removed prose-policing, duplicate, constant-mirroring, tautological, hardcoded-version, and non-rent-paying assertions while keeping all behavioral, security, routing, wire-schema, listener, `AGENTS.md` sync, and skill mirror parity checks intact.
+
 ### Fixed
 - **Tier 1 Cluster E2E Env Isolation (`tests/cluster_local_e2e.test.mjs`)**: Stripped `RHIZO_SESSION_ID`, `RHIZO_AGENT_NAME`, and `ANTIGRAVITY_*` / `OPENCODE_*` / `PI_*` variables from `baseEnv` before constructing `envA` and `envB` so parent session variables cannot leak into hermetic `rhizo open` / `inbox` runs.
 

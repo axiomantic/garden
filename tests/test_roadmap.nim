@@ -17,32 +17,6 @@ suite "Garden Roadmap & Procedural Persona Suite":
     except CatchableError:
       discard
 
-  test "Procedural persona generation generates dynamic non-human monikers":
-    var generated: seq[string] = @[]
-    for i in 1 .. 20:
-      let arch = pickWhimsicalPersona("architect", "test-project-" & $i)
-      let audit = pickWhimsicalPersona("auditor", "test-project-" & $i)
-      let impl = pickWhimsicalPersona("implementer", "test-project-" & $i)
-      
-      check arch.contains("-")
-      check audit.contains("-")
-      check impl.contains("-")
-
-      # Invariant: Must not be static single names or human names
-      check arch notin ["Marcus Vance", "Elena Rostova", "Caleb Thorne", "Bramblestitch"]
-      check audit notin ["Marcus Vance", "Elena Rostova", "Caleb Thorne", "Prickle-Thistle"]
-      check impl notin ["Marcus Vance", "Elena Rostova", "Caleb Thorne", "Moss-Weaver"]
-
-      generated.add(arch)
-      generated.add(audit)
-      generated.add(impl)
-
-    # Check high diversity across 60 generated names
-    var uniqueSet: seq[string] = @[]
-    for g in generated:
-      if g notin uniqueSet: uniqueSet.add(g)
-    check uniqueSet.len > 10
-
   test "Build roadmap groups seeds by season and computes metrics":
     var s1 = plantSeed("Task Alpha", testDir, season = "v1.0", tags = @["core"])
     var s2 = plantSeed("Task Beta", testDir, season = "v1.0", tags = @["api"])

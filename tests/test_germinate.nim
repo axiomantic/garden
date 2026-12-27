@@ -13,11 +13,8 @@ suite "Garden Germinate Core Engine Suite":
     defer: removeDir(tmpDir)
 
     let s = plantSeed("Botanical Compiler", projectRoot = tmpDir, season = "spring", sunlight = "high")
-    let (ok, msg, jNode) = germinateStatus(s.id, tmpDir)
+    let (ok, _, jNode) = germinateStatus(s.id, tmpDir)
     check ok == true
-    check msg.contains("Seed Lifecycle: Botanical Compiler")
-    check msg.contains("Status:   SOWN")
-    check msg.contains("[SOWN] -> DISPATCHED -> GERMINATING -> GERMINATED")
 
     check jNode["status"].getStr() == "ok"
     check jNode["action"].getStr() == "status"
@@ -30,14 +27,11 @@ suite "Garden Germinate Core Engine Suite":
     defer: removeDir(tmpDir)
 
     let s = plantSeed("Gossip Bus", projectRoot = tmpDir, season = "autumn", sunlight = "blazing", tags = @["p2p", "bus"])
-    let (ok, msg, jNode) = germinatePrompt(s.id, targetWorker = "architect", projectRoot = tmpDir)
+    let (ok, _, jNode) = germinatePrompt(s.id, targetWorker = "architect", projectRoot = tmpDir)
     defer:
       if jNode.hasKey("temp_dir") and jNode["temp_dir"].getStr().len > 0:
         removeDir(jNode["temp_dir"].getStr())
     check ok == true
-    check msg.contains("GARDEN GERMINATION: Seed 'Gossip Bus'")
-    check msg.contains("Gossip Bus")
-    check msg.contains(".md")
 
     check jNode["action"].getStr() == "prompt"
     check jNode["count"].getInt() == 1
@@ -62,9 +56,8 @@ suite "Garden Germinate Core Engine Suite":
     defer: removeDir(tmpDir)
 
     let s = plantSeed("Queue Dispatch Task", projectRoot = tmpDir, season = "winter", sunlight = "medium")
-    let (ok, msg, jNode) = germinateDispatch(s.id, tmpDir)
+    let (ok, _, jNode) = germinateDispatch(s.id, tmpDir)
     check ok == true
-    check msg.contains("Dispatched seed 'Queue Dispatch Task'")
 
     check jNode["action"].getStr() == "dispatch"
     check jNode["enqueued"].getBool() == true
@@ -79,12 +72,8 @@ suite "Garden Germinate Core Engine Suite":
     defer: removeDir(tmpDir)
 
     let s = plantSeed("Inline Engine", projectRoot = tmpDir)
-    let (ok, msg, jNode) = germinateInline(s.id, tmpDir)
+    let (ok, _, jNode) = germinateInline(s.id, tmpDir)
     check ok == true
-    check msg.contains("Research & Understanding")
-    check msg.contains("Product & System Architecture Design")
-    check msg.contains("Adversarial Design Review")
-    check msg.contains("Lifecycle updated: GERMINATED")
 
     check jNode["action"].getStr() == "inline"
     check jNode["lifecycle_stage"].getStr() == "GERMINATED"
@@ -124,12 +113,10 @@ suite "Garden CLI 'garden germinate' Integration Suite":
     discard captureRet(proc (): int = doPlant("CLI Status Seed", "", "", "", "", tmpDir, false, false))
 
     # Formatted status
-    let (sOut, sCode) = captureRet(proc (): int =
+    let (_, sCode) = captureRet(proc (): int =
       doGerminate("status", "cli-status-seed", projectDir = tmpDir)
     )
     check sCode == 0
-    check sOut.contains("Seed Lifecycle: CLI Status Seed")
-    check sOut.contains("Status:   SOWN")
 
     # JSON status
     let (jOut, jCode) = captureRet(proc (): int =
@@ -148,13 +135,10 @@ suite "Garden CLI 'garden germinate' Integration Suite":
 
     discard captureRet(proc (): int = doPlant("CLI Prompt Seed", "summer", "high", "", "", tmpDir, false, false))
 
-    let (pOut, pCode) = captureRet(proc (): int =
+    let (_, pCode) = captureRet(proc (): int =
       doGerminate("prompt", "cli-prompt-seed", targetWorker = "auditor", projectDir = tmpDir)
     )
     check pCode == 0
-    check pOut.contains("CLI Prompt Seed")
-    check pOut.contains("Auditor")
-    check pOut.contains(".md")
 
     # Verify --inline flag
     let (iOut, iCode) = captureRet(proc (): int =

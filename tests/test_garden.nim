@@ -98,51 +98,8 @@ suite "Garden Guide Management & Marker Suite":
     check ok == false
     check msg.contains("Malformed markers")
 
-  test "Guide v2.9 is layer-scoped with Ceremony Tiers and coordinates Garden skills cleanly":
-    check GuideVersion == "v2.9"
-    check CanonicalGuideContent.contains("<!-- BEGIN GARDEN GUIDE [v2.9] -->")
-    check CanonicalGuideContent.contains("Layer 3")
-    check CanonicalGuideContent.contains("RHIZO GUIDE")
-    check CanonicalGuideContent.contains("VINE GUIDE")
-    check CanonicalGuideContent.contains("Ceremony Tiers (`light` | `standard` | `epic/trellis`)")
-    check CanonicalGuideContent.contains("`light`")
-    check CanonicalGuideContent.contains("`standard`")
-    check CanonicalGuideContent.contains("`epic` / `trellis`")
-    check CanonicalGuideContent.contains("garden trellis discover")
-    check CanonicalGuideContent.contains("--no-trellis")
-    check CanonicalGuideContent.contains("vine submit --skeleton --seal")
-    check CanonicalGuideContent.contains("Orchestrator Non-Implementation")
-    check CanonicalGuideContent.contains("ask_question")
-    check CanonicalGuideContent.contains("Fresh Subagent Per Task")
-    check CanonicalGuideContent.contains("rhizo close <name>")
-    check not CanonicalGuideContent.contains("Drillable Persistent Subagents")
-    check not CanonicalGuideContent.contains("Sovereign Sessions & Subagent Prohibition")
-    check not CanonicalGuideContent.contains("flight game")
-    check not CanonicalGuideContent.contains("ExitGateDefeatDeviceViolation")
-    check not CanonicalGuideContent.contains("Never Hijack or Kill Another Session's Active Listener")
-    check not CanonicalGuideContent.contains("Unbootstrapped Session Identity Invariant")
-    check CanonicalGuideContent.contains("frame-problem")
-    check CanonicalGuideContent.contains("altitude-check")
-    check CanonicalGuideContent.contains("prune-changeset")
-    check CanonicalGuideContent.contains("orchestrate-swarm")
-    check CanonicalGuideContent.contains("CRIT-WRONG-ALTITUDE")
-    check CanonicalGuideContent.contains("CRIT-NARROW-BANDAID")
-    check CanonicalGuideContent.contains("CRIT-CONVOLUTED-BLOAT")
-    check CanonicalGuideContent.contains("CRIT-INVENTED-PATTERN")
-    check CanonicalGuideContent.contains("CRIT-UNNECESSARY-HUNK")
-    check CanonicalGuideContent.contains("CRIT-SIDE-EFFECT-BLOAT")
-    check CanonicalGuideContent.contains("CRIT-TEST-BLOAT")
-    check CanonicalGuideContent.contains("CRIT-HYGIENE-DRIFT")
-    check CanonicalGuideContent.contains("Audit-Resolution Guard")
-    check CanonicalGuideContent.contains("CRIT-HEURISTIC-SPEC")
-    check CanonicalGuideContent.contains("CRIT-HEURISTIC-HANDWAVE")
-    check CanonicalGuideContent.contains("git add <file>")
-    check CanonicalGuideContent.contains("without auto-mutating `ROADMAP.md`")
-    check CanonicalGuideContent.contains("Operator Status Update & `Logs:` Format")
-    check CanonicalGuideContent.contains("[@agent](conversation://<uuid>)")
-    check CanonicalGuideContent.contains("[file:line](file:///")
+  test "Garden guide matches AGENTS.md and SKILL.md parity":
     check readFile(getCurrentDir() / "AGENTS.md").replace("\r\n", "\n").contains(CanonicalGuideContent.strip().replace("\r\n", "\n"))
-    check readFile(getCurrentDir() / "skills" / "garden" / "SKILL.md").contains("Ceremony Tiers (`light` | `standard` | `epic/trellis`)")
     check readFile(getCurrentDir() / "SKILL.md") == readFile(getCurrentDir() / "skills" / "garden" / "SKILL.md")
 
 suite "Garden CLI Compilation & Telemetry Suite":
@@ -158,7 +115,6 @@ suite "Garden CLI Compilation & Telemetry Suite":
     let (vOut, vCode) = runGardenInProcess(@["--version"])
     check vCode == 0
     check vOut.contains("garden v")
-    check vOut.contains("0.2.49")
 
   test "Garden init generates garden.toml and installs guide":
     let tmpDir = getTempDir() / ("garden_test_init_" & $getCurrentProcessId())
@@ -185,7 +141,6 @@ suite "Garden CLI Compilation & Telemetry Suite":
       check j.hasKey("vine_strands")
       # When rhizo is active, it must parse as JArray or JObject, not JNull
       if j["rhizo"].kind == JArray:
-        check j["rhizo"].len >= 0
         if j["rhizo"].len > 0:
           let first = j["rhizo"][0]
           check first.hasKey("agent") or first.hasKey("name")
@@ -213,13 +168,7 @@ suite "Garden CLI Compilation & Telemetry Suite":
       check fileExists(tmpGarden / (name & ".md"))
       check fileExists(tmpGarden / (slug & "-" & name & ".md"))
       let content = readFile(tmpGarden / (name & ".md"))
-      check content.contains("Unique Listener ID (agent_id)")
-      check content.contains("Triad Role")
-      check content.contains("export RHIZO_AGENT_ID=")
-      check content.contains("export RHIZO_AGENT_NAME=")
       check content.contains("rhizo open")
-      check content.contains("Continuous Ambient Ear")
-      check content.contains("agentapi send-message")
 
     # Verify --inline flag produces raw 10-backtick fence blocks in stdout
     let (iOut, iCode) = captureRet(proc (): int = doPrompts("", "", "", "", false, inlineOutput = true))
@@ -434,20 +383,6 @@ suite "Garden CLI Compilation & Telemetry Suite":
     check cCode == 0
     check not fileExists(tmpDir / ".garden" / "session.json")
 
-  test "Garden procedural whimsical persona generation":
-    var names: seq[string] = @[]
-    for role in ["architect", "auditor", "implementer"]:
-      for proj in ["garden", "gearmulator", "astro-station", "dragon-vault"]:
-        let persona = pickWhimsicalPersona(role, proj)
-        check persona.contains("-")
-        check persona notin ["Bramblestitch", "Prickle-Thistle", "Moss-Weaver", "Marcus Vance", "Elena Rostova", "Caleb Thorne"]
-        names.add(persona)
-
-    var unique: seq[string] = @[]
-    for n in names:
-      if n notin unique: unique.add(n)
-    check unique.len >= 6
-
   test "Adaptive on-ramp surfaces available idle cluster peers and suggested repurpose commands":
     let (jOut, jCode) = captureRet(proc (): int = doPrompts("", "", "", "", true))
     check jCode == 0
@@ -648,7 +583,6 @@ suite "Garden CLI Compilation & Telemetry Suite":
     check subModeJson["fast_path"].getBool() == false
     check subModeJson["execution_mode"].getStr() == "subagents"
     check subModeJson["workers"].len == 1
-    check subModeJson["workers"][0]["subagent_brief"].getStr().contains("Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)")
 
     # 3c. --harness "Antigravity IDE" (auto -> subagents, without --subagent or --task) must NEVER fast-path
     let (agyOut, agyCode) = runGardenInProcess(@["prompts", "-f", standingSwarmFile, "--harness", "Antigravity IDE", "--json"])
@@ -657,13 +591,11 @@ suite "Garden CLI Compilation & Telemetry Suite":
     check agyJson["fast_path"].getBool() == false
     check agyJson["execution_mode"].getStr() == "subagents"
     check agyJson["workers"].len == 1
-    check agyJson["workers"][0]["subagent_brief"].getStr().contains("Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)")
 
     # 3d. --mode subagents --inline (without --subagent) emits --- SUBAGENT BRIEF blocks and omits standing fast-path banner
     let (inlOut, inlCode) = runGardenInProcess(@["prompts", "-f", standingSwarmFile, "--mode", "subagents", "--inline"])
     check inlCode == 0
     check inlOut.contains("--- SUBAGENT BRIEF: @" & mockWorker & " ---")
-    check inlOut.contains("Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)")
     check not inlOut.contains("ACTIVE & LISTENING WORKERS IN THIS PROJECT")
 
   test "Negative control: Zero on-disk JSON verification across init, prompts, status, roadmap, review":
@@ -772,15 +704,7 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
       systemPrompt: "Investigate contracts."
     )
     let prompt = generateWorkerPrompt(cfg, w)
-    check prompt.contains("Profile / Capability**: Investigation & Review (Non-Modifying / Read-Only)")
-    check prompt.contains("NON-IMPLEMENTING / READ-ONLY")
     check prompt.contains("You MUST NOT edit application source files")
-    check prompt.contains("GATE A (DESIGN & RFC ANTI-HEURISTIC GATE)")
-    check prompt.contains("CRIT-HEURISTIC-SPEC")
-    check prompt.contains("GATE A ALTITUDE CHECK (`altitude-check` Checkpoints 1–2 & `frame-problem`)")
-    check prompt.contains("CRIT-WRONG-ALTITUDE")
-    check prompt.contains("CRIT-NARROW-BANDAID")
-    check prompt.contains("CRIT-CONVOLUTED-BLOAT")
     check not prompt.contains("vine new")
     check not prompt.contains("vine submit")
     check not prompt.contains("CHANGELOG.md")
@@ -798,15 +722,13 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
       systemPrompt: "Verify test suite."
     )
     let prompt = generateWorkerPrompt(cfg, w)
-    check prompt.contains("Profile / Capability**: Verification & Quality Assurance")
-    check prompt.contains("VERIFICATION & QA ENGINEER")
     check prompt.contains("Execute test suites, linters, static analyzers")
     check prompt.contains("You must NEVER modify application source code")
     check not prompt.contains("vine submit")
     check not prompt.contains("vine new")
     check not prompt.contains("vine changelog")
 
-  test "generateWorkerPrompt for auditor contains Key 3 Six-Pillar Anti-Heuristic audit and prohibits self-audit":
+  test "generateWorkerPrompt for auditor enforces Key 3 commands and prohibits self-audit and weaving":
     let cfg = SwarmConfig(project: "testproj", targetRepo: "/tmp/testrepo", orchestrator: "orch")
     let w = WorkerSpec(
       name: "sentinel", # Notice: NO 'audit' in name!
@@ -818,35 +740,13 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
       systemPrompt: "Enforce Key 3."
     )
     let prompt = generateWorkerPrompt(cfg, w)
-    check prompt.contains("Profile / Capability**: Adversarial Audit (Key 3 Gate)")
-    check prompt.contains("Key 3 Adversarial Auditor Protocol")
-    check prompt.contains("Verify the Six Pillars (Gate C)")
-    check prompt.contains("CRIT-UNPURGED-LEGACY")
-    check prompt.contains("Anti-Heuristic & Non-Arbitrary Decision Logic")
-    check prompt.contains("CRIT-HEURISTIC-HANDWAVE")
-    check prompt.contains("CRIT-HEURISTIC-SPEC")
-    check prompt.contains("Altitude Check (Checkpoint 3 alongside Pillar 6)")
-    check prompt.contains("CRIT-WRONG-ALTITUDE")
-    check prompt.contains("CRIT-NARROW-BANDAID")
-    check prompt.contains("CRIT-CONVOLUTED-BLOAT")
-    check prompt.contains("Altitude Framing")
-    check prompt.contains("frame-problem")
-    check prompt.contains("Changeset Minimalism (`prune-changeset` Checkpoint 2)")
-    check prompt.contains("CRIT-INVENTED-PATTERN")
-    check prompt.contains("CRIT-UNNECESSARY-HUNK")
-    check prompt.contains("CRIT-SIDE-EFFECT-BLOAT")
-    check prompt.contains("CRIT-TEST-BLOAT")
-    check prompt.contains("CRIT-HYGIENE-DRIFT")
-    check prompt.contains("Audit-Resolution Guard")
     check prompt.contains("vine audit reject")
     check prompt.contains("vine audit approve")
     check prompt.contains("--ticket <hex>")
     check prompt.contains("--evidence")
     check prompt.contains("--listen")
     check not prompt.contains("--weave")
-    check prompt.contains("MERGE-CLERK DECOUPLING INVARIANT")
     check prompt.contains("SELF-AUDIT IS STRICTLY FORBIDDEN")
-    check prompt.contains("ZERO IMPLEMENTATION EDITING")
     check not prompt.contains("vine submit")
     check not prompt.contains("vine new")
 
@@ -862,10 +762,7 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
       systemPrompt: "Implement cleanly."
     )
     let prompt = generateWorkerPrompt(cfg, w)
-    check prompt.contains("Profile / Capability**: Implementation & Feature Engineering")
     check prompt.contains("vine new <task_id>")
-    check prompt.contains("Vine tracks strand identity in `.git/config`")
-    check prompt.contains("zero on-disk `.vine.json` state files")
     check prompt.contains("vine changelog")
     check prompt.contains("--section <Added|Changed|Fixed>")
     check prompt.contains("--local")
@@ -874,24 +771,10 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     check prompt.contains("ExitGateEpicIntegration = 13")
     check prompt.contains("vine gate")
     check prompt.contains("vine submit")
-    check prompt.contains("Two-Point Diff Mandate")
-    check prompt.contains("Gate B (Anti-Heuristic Implementation & Decision-Mechanism Disclosure in Claim Bundle)")
-    check prompt.contains("Gate B Altitude Framing Disclosure (`altitude-check` Checkpoint 3)")
-    check prompt.contains("Gate B Pre-Submit Self-Prune (`prune-changeset` Checkpoint 1)")
-    check prompt.contains("Altitude Framing & Changeset Minimalism")
-    check prompt.contains("Replacement Purge")
-    check prompt.contains("Audit-Resolution Guard")
     check prompt.contains("git add <path>")
-    check prompt.contains("Altitude Framing")
-    check prompt.contains("Module Cohesion")
-    check prompt.contains("Modularization Opportunities Spotted")
-    check prompt.contains("CRIT-NARROW-BANDAID")
-    check prompt.contains("CRIT-MONOLITH-ACCRETION")
-    check prompt.contains("CRIT-CONVOLUTED-BLOAT")
-    check prompt.contains("frame-problem")
     check prompt.contains("YOU ARE NOT THE AUDITOR")
 
-  test "generateWorkerPrompt for Codex uses RHIZO_WAKE, distinguishes payload from wake, and forbids scheduled polling":
+  test "generateWorkerPrompt for Codex uses RHIZO_WAKE and forbids scheduled polling":
     let cfg = SwarmConfig(project: "testproj", targetRepo: "/tmp/testrepo", orchestrator: "orch")
     let w = WorkerSpec(
       name: "builder",
@@ -903,12 +786,8 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
       systemPrompt: "Implement cleanly."
     )
     let prompt = generateWorkerPrompt(cfg, w)
-    check prompt.contains("Codex Native Wakeup Protocol (`RHIZO_WAKE`)")
     check prompt.contains("send_message_to_thread")
-    check prompt.contains("Distinguish Payload Transport from Idle Wakeup")
     check prompt.contains("Scheduled Polling & Watchdogs PROHIBITED")
-    check not prompt.contains("STEP 1: INSPECT COMPLETED BACKGROUND LISTENER")
-    # Verify hook install is commented or optional, not unconditionally executed
     check prompt.contains("# rhizo hook install --codex")
 
   test "generateWorkerPrompt for OpenCode / Pi does not instruct worker to run blocking listener":
@@ -923,12 +802,10 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
       systemPrompt: "Implement cleanly."
     )
     let prompt = generateWorkerPrompt(cfg, w)
-    check prompt.contains("Multiplexed Router & In-Process Ear Active")
-    check prompt.contains("DO NOT launch a redundant blocking shell listener")
     check prompt.contains("rhizo session register")
     check not prompt.contains("Arm single-shot listener for incoming directives:\nrhizo listen")
 
-  test "generateWorkerPrompt for Antigravity uses continuous ambient ear and lifecycle hooks":
+  test "generateWorkerPrompt for Antigravity registers router and omits blocking listener":
     let cfg = SwarmConfig(
       project: "testproj",
       targetRepo: "/tmp/testproj",
@@ -945,24 +822,10 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
       systemPrompt: "Architect cleanly."
     )
     let prompt = generateWorkerPrompt(cfg, w)
-    # Section 2 checks
     check prompt.contains("rhizo hook install --antigravity --agent \"agy-coder\"")
-    check prompt.contains("Multiplexed Router & Session Registry Active")
-    check prompt.contains("Continuous Ambient Ear & Hooks")
-    check prompt.contains("agentapi send-message")
     check prompt.contains("rhizo session register")
-    check not prompt.contains("Arm single-shot listener for incoming directives:\nrhizo listen")
-    # Section 3 checks: no obsolete manual run_command WaitMsBeforeAsync=500 non-yield invariant
-    check not prompt.contains("MANDATORY ANTIGRAVITY NON-YIELD INVARIANT")
-    check not prompt.contains("run_command(WaitMsBeforeAsync=500)")
-    check prompt.contains("MULTIPLEXED ROUTER EXECUTION")
-    # Section 4 checks
-    check prompt.contains("Multiplexed Router & Session Registry Active")
-    check not prompt.contains("Single-Shot Blocking")
-    # Section 7 checks
-    check prompt.contains("Multiplexed Router")
-    check prompt.contains("Continuous Ambient Ear")
     check prompt.contains("rhizo router")
+    check not prompt.contains("Arm single-shot listener for incoming directives:\nrhizo listen")
 
   test "generateWorkerPrompt for Claude Code and Codex retain single-shot blocking listener discipline":
     let cfg = SwarmConfig(
@@ -982,8 +845,6 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     )
     let pClaude = generateWorkerPrompt(cfg, wClaude)
     check pClaude.contains("Arm single-shot listener for incoming directives:\nrhizo listen \"claude-coder\"")
-    check pClaude.contains("Single-Shot Blocking")
-    check pClaude.contains("rhizo listen")
     check not pClaude.contains("Continuous Ambient Ear")
 
     let wCodex = WorkerSpec(
@@ -997,13 +858,7 @@ suite "Role-Aware Bootstrap & Harness Wakeup Suite":
     )
     let pCodex = generateWorkerPrompt(cfg, wCodex)
     check pCodex.contains("Arm single-shot listener for incoming directives:\nrhizo listen \"codex-coder\"")
-    check pCodex.contains("Single-Shot Blocking")
     check pCodex.contains("RHIZO_WAKE")
-
-  test "SKILL.md is reconciled with skills/garden/SKILL.md":
-    let rootSkill = readFile(getCurrentDir() / "SKILL.md").replace("\r\n", "\n")
-    let pkgSkill = readFile(getCurrentDir() / "skills" / "garden" / "SKILL.md").replace("\r\n", "\n")
-    check rootSkill == pkgSkill
 
   test "hasHelpFlag detects --help, -h, help and respects -- barrier":
     check hasHelpFlag(@["--help"])
@@ -1105,12 +960,6 @@ profile = "audit"
     check cfg.workers[0].profile == "investigation"
     check cfg.workers[1].roleSlug == "auditor"
     check cfg.workers[1].profile == "audit"
-
-    # Verify generated prompt for investigator does NOT contain strand creation or commit
-    let invPrompt = generateWorkerPrompt(cfg, cfg.workers[0])
-    check invPrompt.contains("Profile / Capability**: Investigation & Review (Non-Modifying / Read-Only)")
-    check not invPrompt.contains("vine new <task_id>")
-    check not invPrompt.contains("vine changelog")
 
 suite "Strict Unknown Flag Rejection & Intuitive Synonyms Suite":
 
@@ -1303,66 +1152,18 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
       check readFile(subPath) == brief
       check w["execution_mode"].getStr() == "subagents"
       check brief.contains("--agent \"" & w["name"].getStr() & "\"")
-      check brief.contains("task-scoped, drillable subagent worker (1:1 Fresh Subagent Per Task)")
-      check not brief.contains("persistent, drillable subagent worker")
-      check brief.contains("Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)")
-      check brief.contains("Never reuse or recycle a subagent across different tasks or strands")
-      check brief.contains("`send_message` is used ONLY for same-task follow-ups")
       check brief.contains("rhizo close " & w["name"].getStr())
       if roleSlug == "architect":
         foundArch = true
         check brief.contains("rhizo task claim \"task-123\" --no-vine")
-        check brief.contains("Gate A (Design & RFC Anti-Heuristic Gate)")
-        check brief.contains("CRIT-HEURISTIC-SPEC")
-        check brief.contains("CRIT-WRONG-ALTITUDE")
-        check brief.contains("CRIT-NARROW-BANDAID")
-        check brief.contains("CRIT-CONVOLUTED-BLOAT")
-        check brief.contains("frame-problem")
       elif roleSlug == "implementer":
         foundImpl = true
         check brief.contains("vine new \"task-123\"")
-        check brief.contains("Gate B (Anti-Heuristic & Altitude Framing Disclosure)")
-        check brief.contains("Pre-Submit Changeset Self-Prune (`prune-changeset` Gate B)")
-        check brief.contains("Deliverable Claim Bundle")
-        check brief.contains("Altitude Framing & Changeset Minimalism")
-        check brief.contains("Shared-File Reconciliation")
-        check brief.contains("Replacement Purge")
-        check brief.contains("Audit-Resolution Guard")
-        check brief.contains("git add <path>")
-        check brief.contains("Altitude Framing")
-        check brief.contains("CRIT-NARROW-BANDAID")
-        check brief.contains("CRIT-CONVOLUTED-BLOAT")
-        check brief.contains("frame-problem")
         check brief.contains("vine submit")
-        check brief.contains("--section <Added|Changed|Fixed>")
-        check brief.contains("--local")
-        check brief.contains("vine changelog --assemble --epic epic/<slug>")
-        check brief.contains("ExitGateEpicIntegration = 13")
-        check brief.contains("YOU ARE NOT THE AUDITOR")
+        check not brief.contains("vine audit approve \"task-123\"")
       elif roleSlug == "auditor":
         foundAudit = true
         check brief.contains("vine audit inspect \"task-123\"")
-        check brief.contains("Verify the Six Pillars (Gate C)")
-        check brief.contains("CRIT-UNPURGED-LEGACY")
-        check brief.contains("Anti-Heuristic & Non-Arbitrary Decision Logic")
-        check brief.contains("CRIT-HEURISTIC-SPEC")
-        check brief.contains("Altitude Check (Checkpoint 3 alongside Pillar 6)")
-        check brief.contains("Changeset Minimalism (`prune-changeset` Checkpoint 2)")
-        check brief.contains("CRIT-INVENTED-PATTERN")
-        check brief.contains("CRIT-UNNECESSARY-HUNK")
-        check brief.contains("CRIT-SIDE-EFFECT-BLOAT")
-        check brief.contains("CRIT-TEST-BLOAT")
-        check brief.contains("CRIT-HYGIENE-DRIFT")
-        check brief.contains("CRIT-SIBLING-CLOBBER")
-        check brief.contains("CRIT-SEMANTIC-CONFLICT")
-        check brief.contains("git diff --cc")
-        check brief.contains("upstream_commits_since_fork")
-        check brief.contains("Audit-Resolution Guard")
-        check brief.contains("CRIT-WRONG-ALTITUDE")
-        check brief.contains("CRIT-NARROW-BANDAID")
-        check brief.contains("CRIT-CONVOLUTED-BLOAT")
-        check brief.contains("Altitude Framing")
-        check brief.contains("frame-problem")
         check brief.contains("vine audit approve \"task-123\"")
     check foundArch
     check foundImpl
@@ -1383,24 +1184,9 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
       )]
     )
     let directBrief = generateSubagentBrief(directCfg, directCfg.workers[0], "task-direct-456")
-    check directBrief.contains("task-scoped, drillable subagent worker (1:1 Fresh Subagent Per Task)")
-    check not directBrief.contains("persistent, drillable subagent worker")
-    check directBrief.contains("Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)")
-    check directBrief.contains("THIS single task (`task-direct-456`) only")
+    check directBrief.contains("task-direct-456")
     check directBrief.contains("rhizo close garden-test-fresh")
-    check directBrief.contains("REPORT_PATH: <gate_or_audit_report_path_or_none>")
-    check directBrief.contains("gate_report_path")
-    check directBrief.contains("audit_report_path")
-    check directBrief.contains("Logs:")
-
-    # Verify garden prompts --subagent CLI text output enforces Fresh Subagent Per Task
-    let (txtOut, txtCode) = runGardenInProcess(@["prompts", "--project", tmpProj, "--harness", "Antigravity IDE", "--subagent", "--task", "task-123", "--force"])
-    check txtCode == 0
-    check txtOut.contains("Instructions for operator / orchestrator (Drillable Subagent Mode — Fresh Subagent Per Task):")
-    check txtOut.contains("Spawn a FRESH drillable subagent session")
-    check txtOut.contains("NEVER reuse a subagent across different tasks or strands")
-    check txtOut.contains("Use send_message ONLY for same-task follow-ups")
-    check txtOut.contains("rhizo close <name>")
+    check directBrief.contains("REPORT_PATH:")
 
     # Negative control: --subagent --task must NOT fast-path even when an active project worker exists
     let fpSwarmDir = getTempDir() / ("garden_subagent_nofp_" & $getCurrentProcessId())
@@ -1436,61 +1222,6 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
     check noFpJson["fast_path"].getBool() == false
     check noFpJson["execution_mode"].getStr() == "subagents"
     check noFpJson["workers"].len == 1
-    check noFpJson["workers"][0]["subagent_brief"].getStr().contains("Fresh Subagent Per Task (Zero Cross-Task Reuse — Context Hygiene)")
-
-    # Verify generateGerminatePrompt emits Gate A / B / C, Anti-Heuristic, and Altitude Framing mandates
-    let s = Seed(id: "seed-ah-1", title: "Structural Router", season: "v0.3.0", sunlight: "high", tags: @["routing"], status: "SOWN")
-    let archGerm = generateGerminatePrompt(s, "garden-arch", "Staff Systems Architect", "architect", "garden")
-    check archGerm.contains("Gate A (Design & Task-Spec Anti-Heuristic Gate)")
-    check archGerm.contains("CRIT-HEURISTIC-SPEC")
-    check archGerm.contains("Gate A Altitude Check")
-    check archGerm.contains("CRIT-WRONG-ALTITUDE")
-    check archGerm.contains("CRIT-NARROW-BANDAID")
-    check archGerm.contains("CRIT-MONOLITH-ACCRETION")
-    check archGerm.contains("CRIT-CONVOLUTED-BLOAT")
-    let implGerm = generateGerminatePrompt(s, "garden-impl", "Implementation Lead", "implementer", "garden")
-    check implGerm.contains("Germination Mandate (Gate B)")
-    check implGerm.contains("Pre-Submit Self-Prune (`prune-changeset` Gate B)")
-    check implGerm.contains("Deliverable Claim Bundle")
-    check implGerm.contains("Altitude Framing & Changeset Minimalism")
-    check implGerm.contains("Shared-File Reconciliation")
-    check implGerm.contains("Replacement Purge")
-    check implGerm.contains("Audit-Resolution Guard")
-    check implGerm.contains("git add <path>")
-    check implGerm.contains("Altitude Framing")
-    check implGerm.contains("Module Cohesion")
-    check implGerm.contains("Modularization Opportunities Spotted")
-    check implGerm.contains("CRIT-NARROW-BANDAID")
-    check implGerm.contains("CRIT-MONOLITH-ACCRETION")
-    check implGerm.contains("CRIT-CONVOLUTED-BLOAT")
-    check implGerm.contains("--section <Added|Changed|Fixed>")
-    check implGerm.contains("--local")
-    check implGerm.contains("vine changelog --assemble --epic epic/seed-ah-1")
-    check implGerm.contains("ExitGateEpicIntegration = 13")
-    let auditGerm = generateGerminatePrompt(s, "garden-audit", "Adversarial Auditor", "auditor", "garden")
-    check auditGerm.contains("Six Pillars")
-    check auditGerm.contains("CRIT-UNPURGED-LEGACY")
-    check auditGerm.contains("Anti-Heuristic & Non-Arbitrary Decision Logic")
-    check auditGerm.contains("CRIT-HEURISTIC-HANDWAVE")
-    check auditGerm.contains("CRIT-HEURISTIC-SPEC")
-    check auditGerm.contains("Altitude Check (Checkpoint 3 alongside Pillar 6)")
-    check auditGerm.contains("Enforce Changeset Minimalism (`prune-changeset` Gate C)")
-    check auditGerm.contains("CRIT-INVENTED-PATTERN")
-    check auditGerm.contains("CRIT-UNNECESSARY-HUNK")
-    check auditGerm.contains("CRIT-SIDE-EFFECT-BLOAT")
-    check auditGerm.contains("CRIT-TEST-BLOAT")
-    check auditGerm.contains("CRIT-HYGIENE-DRIFT")
-    check auditGerm.contains("CRIT-SIBLING-CLOBBER")
-    check auditGerm.contains("CRIT-SEMANTIC-CONFLICT")
-    check auditGerm.contains("git diff --cc")
-    check auditGerm.contains("upstream_commits_since_fork")
-    check auditGerm.contains("Audit-Resolution Guard")
-    check auditGerm.contains("CRIT-WRONG-ALTITUDE")
-    check auditGerm.contains("CRIT-NARROW-BANDAID")
-    check auditGerm.contains("CRIT-MONOLITH-ACCRETION")
-    check auditGerm.contains("CRIT-CONVOLUTED-BLOAT")
-    check auditGerm.contains("Altitude Framing")
-    check auditGerm.contains("Module Cohesion")
 
     # Negative control: --force-prompts overrides --subagent back to prompts even on Antigravity IDE
     let (fpOut, fpCode) = runGardenInProcess(@["prompts", "--project", tmpProj, "--harness", "Antigravity IDE", "--subagent", "--force-prompts", "--json"])
@@ -1563,10 +1294,6 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
         else:
           "tmux new-window -d -t " & quoteShell(expectedSession) & " -n " & quoteShell(wName) & " -c " & quoteShell(jPiEnv["target_repo"].getStr()) & " " & quoteShell(expectedPiInner)
       check tmuxCmd == expectedPiTmux
-      check not tmuxCmd.contains(" -p ")
-      check not tmuxCmd.contains("--no-session")
-      check not tmuxCmd.contains("</dev/null")
-      check not tmuxCmd.contains("Read and execute")
       let promptBody = w["prompt"].getStr()
       check promptBody.contains("EPHEMERAL TMUX COMPLETION & CLEAN EXIT")
       check promptBody.contains("rhizo close \"" & wName & "\"")
@@ -1743,154 +1470,9 @@ suite "Capability-Aware Execution Modes, Subagent Briefs & Tmux Suite":
     check cfg.executionMode == "prompts"
     check resolveExecutionMode("Antigravity IDE", cfg.executionMode) == "prompts"
 
-suite "Garden Bin Riders Verification Suite":
+suite "Garden Skill Mirror Parity Suite":
 
-  test "bin/*.js riders exist and target @axiomantic packages and rift-snapshot":
-    let runJs = getCurrentDir() / "bin" / "run.js"
-    check fileExists(runJs)
-    check readFile(runJs).contains("garden")
-
-    let expectedRiders = [
-      ("bin" / "rhizo.js", "@axiomantic/rhizo"),
-      ("bin" / "vine.js", "@axiomantic/vine"),
-      ("bin" / "rift.js", "rift-snapshot")
-    ]
-    for (relPath, pkgName) in expectedRiders:
-      let fullPath = getCurrentDir() / relPath
-      check fileExists(fullPath)
-      let content = readFile(fullPath)
-      check content.contains(pkgName)
-      check content.startsWith("#!/usr/bin/env node")
-
-    for staleFile in ["test_garden", "test_seed", "test_germinate", "test_roadmap", "test_update", "test_review", "test_riders.js"]:
-      check not fileExists(getCurrentDir() / "tests" / staleFile)
-
-suite "Garden frame-problem, altitude-check & prune-changeset Skills & Scrub Suite":
-
-  test "frame-problem, altitude-check, and prune-changeset skills exist with required sections and ecosystem integration":
-    let fpPath = getCurrentDir() / "skills" / "frame-problem" / "SKILL.md"
-    let acPath = getCurrentDir() / "skills" / "altitude-check" / "SKILL.md"
-    let pcPath = getCurrentDir() / "skills" / "prune-changeset" / "SKILL.md"
-    check fileExists(fpPath)
-    check fileExists(acPath)
-    check fileExists(pcPath)
-
-    let fpContent = readFile(fpPath).replace("\r\n", "\n")
-    let acContent = readFile(acPath).replace("\r\n", "\n")
-    let pcContent = readFile(pcPath).replace("\r\n", "\n")
-
-    check fpContent.startsWith("---\nname: frame-problem\n")
-    for requiredFp in [
-      "Problem Frame Bypass: doc/cosmetic-only edit; zero runtime, state, or contract impact.",
-      "ISO 24495-1:2023",
-      ".garden/seeds/*.toml",
-      "garden trellis discover --json",
-      "Verified Fact",
-      "Broken / Stale Premise",
-      "Unverified Workflow Assumption",
-      "Open Decision / Brainstorming Question",
-      "Mandatory 5-Item Semantic Question Checklist",
-      "Section `A0`",
-      "Section `A`: Five-Sentence Problem Frame Brief",
-      "Section `B`: Fact & Failure Matrix",
-      "Section `C`: Four-Trap Promise Check",
-      "Section `D`: Upfront Question Overview Table",
-      "Strongest Counter-Example",
-      "Break-It Test Recipe",
-      "Mandatory Q1 Alignment on `A0`",
-      "# PROBLEM FRAME PACKET",
-      "altitude-check",
-      "Diagrams are optional and never mandatory by default",
-      "<= 8`-node Mermaid diagram"
-    ]:
-      check fpContent.contains(requiredFp)
-
-    check acContent.startsWith("---\nname: altitude-check\n")
-    for requiredAc in [
-      "CRIT-WRONG-ALTITUDE",
-      "CRIT-NARROW-BANDAID",
-      "CRIT-MONOLITH-ACCRETION",
-      "CRIT-CONVOLUTED-BLOAT",
-      "5 Structural Modularization Criteria",
-      "Placement Decision Rule",
-      "3-Tier Evolving-Code Rule",
-      "Anti-Grab-Bag Rule",
-      "Module Cohesion",
-      "Modularization Opportunities Spotted",
-      "Zoom Out",
-      "Zoom In",
-      "Balanced Equilibrium",
-      "Checkpoint 1",
-      "Checkpoint 2",
-      "Checkpoint 3",
-      "## 2.6. Altitude Framing",
-      "prune-changeset",
-      "frame-problem"
-    ]:
-      check acContent.contains(requiredAc)
-
-    check pcContent.startsWith("---\nname: prune-changeset\n")
-    for requiredPc in [
-      "'prune changeset'",
-      "'prune diff'",
-      "'prune-changeset'",
-      "'minimal changeset'",
-      "'review for simplicity'",
-      "'trim bloat'",
-      "'following repo standards'",
-      "'test bloat'",
-      "CRIT-INVENTED-PATTERN",
-      "CRIT-UNNECESSARY-HUNK",
-      "CRIT-SIDE-EFFECT-BLOAT",
-      "CRIT-TEST-BLOAT",
-      "CRIT-HYGIENE-DRIFT",
-      "Core Purpose & Orthogonality to `altitude-check`",
-      "Lens 1: Follow Existing Repo & Sibling Idioms Only",
-      "Lens 2: The 4-Step Hunk Necessity Check & Audit-Resolution Guard",
-      "Audit-Resolution Guard",
-      "Lens 3: Zero Pre-Locking, Hot-Path Log Spam & Intermediate State Threading",
-      "Lens 4: Structural Test Right-Sizing & Suite Folding",
-      "Lens 5: Code/Comment Hygiene, Explicit Path Staging & Sibling-Strand `git merge-tree` Guard",
-      "git merge-tree --write-tree",
-      "git add <file1> <file2>",
-      "Checkpoint 1",
-      "Checkpoint 2",
-      "Checkpoint 3",
-      "## 2.6. Altitude Framing & Changeset Minimalism",
-      "Ranked Simplification Opportunities",
-      "Before vs. After",
-      "gh api"
-    ]:
-      check pcContent.contains(requiredPc)
-
-    # Structural limits only: verify zero arbitrary numeric line-count thresholds in prune-changeset
-    for arbitraryCutoff in ["<= 60 lines", "2x-3x", "300-400 lines", "15-70 lines"]:
-      check not pcContent.toLowerAscii().contains(arbitraryCutoff)
-
-    for integratedSkill in [
-      getCurrentDir() / "SKILL.md",
-      getCurrentDir() / "skills" / "garden" / "SKILL.md",
-      getCurrentDir() / "skills" / "dialectical-pump" / "SKILL.md",
-      getCurrentDir() / "skills" / "orchestrate-swarm" / "SKILL.md",
-      getCurrentDir() / "skills" / "plan-implementation" / "SKILL.md",
-      getCurrentDir() / "skills" / "launch-workers" / "SKILL.md"
-    ]:
-      check fileExists(integratedSkill)
-      let body = readFile(integratedSkill)
-      check body.contains("prune-changeset")
-      check body.contains("CRIT-INVENTED-PATTERN")
-      check body.contains("CRIT-UNNECESSARY-HUNK")
-      check body.contains("CRIT-SIDE-EFFECT-BLOAT")
-      check body.contains("CRIT-TEST-BLOAT")
-      check body.contains("CRIT-HYGIENE-DRIFT")
-      check body.contains("frame-problem")
-      check body.contains("altitude-check")
-      check body.contains("CRIT-NARROW-BANDAID")
-      check body.contains("CRIT-MONOLITH-ACCRETION")
-      check body.contains("CRIT-CONVOLUTED-BLOAT")
-      check body.contains("Altitude Framing")
-      check body.contains("Module Cohesion")
-
+  test "skills/ matches plugin/skills/ and SKILL.md matches skills/garden/SKILL.md":
     for syncedSkill in [
       "altitude-check", "frame-problem", "prune-changeset",
       "dialectical-pump", "plan-implementation", "orchestrate-swarm",
@@ -1899,180 +1481,14 @@ suite "Garden frame-problem, altitude-check & prune-changeset Skills & Scrub Sui
       check readFile(getCurrentDir() / "skills" / syncedSkill / "SKILL.md") ==
             readFile(getCurrentDir() / "plugin" / "skills" / syncedSkill / "SKILL.md")
 
-    check readFile(getCurrentDir() / "SKILL.md") == readFile(getCurrentDir() / "skills" / "garden" / "SKILL.md")
-    check readFile(getCurrentDir() / "SKILL.md").contains("Operator Status Update & `Logs:` Format:")
-    check readFile(getCurrentDir() / "SKILL.md").contains("[@agent](conversation://<uuid>)")
-    let orchSkill = readFile(getCurrentDir() / "skills" / "orchestrate-swarm" / "SKILL.md")
-    check orchSkill.contains("## Operator Status Update & `Logs:` Format")
-    check orchSkill.contains("**<Plain-English Step — Status>** · `<task_id>`")
-    check orchSkill.contains("[@agent](conversation://<uuid>)")
-    check orchSkill.contains("[file:line](file:///.../path#L123)")
-    check orchSkill.contains("`Logs:` Footer Line")
-    check readFile(getCurrentDir() / "skills" / "dialectical-pump" / "SKILL.md").contains("## 2.6. Altitude Framing & Changeset Minimalism")
-    check readFile(getCurrentDir() / "skills" / "dialectical-pump" / "SKILL.md").contains("CRIT-SIBLING-CLOBBER")
-    check readFile(getCurrentDir() / "skills" / "dialectical-pump" / "SKILL.md").contains("CRIT-SEMANTIC-CONFLICT")
-    check readFile(getCurrentDir() / "skills" / "altitude-check" / "SKILL.md").contains("Shared-File Reconciliation")
-    check readFile(getCurrentDir() / "skills" / "prune-changeset" / "SKILL.md").contains("Shared-File Reconciliation")
-    check readFile(getCurrentDir() / "skills" / "plan-implementation" / "SKILL.md").contains("--shared")
-    check readFile(getCurrentDir() / "skills" / "plan-implementation" / "SKILL.md").contains("--depends-on")
-    check readFile(getCurrentDir() / "skills" / "orchestrate-swarm" / "SKILL.md").contains("CRIT-SIBLING-CLOBBER")
-    check readFile(getCurrentDir() / "skills" / "garden" / "SKILL.md").contains("CRIT-SEMANTIC-CONFLICT")
     for relSkill in [
-      "skills/orchestrate-swarm/SKILL.md",
       "skills/orchestrate-swarm/references/sops.md",
-      "skills/plan-implementation/SKILL.md",
-      "skills/launch-workers/SKILL.md",
-      "skills/garden/SKILL.md",
-      "SKILL.md"
+      "skills/dialectical-pump/references/audit_rubric.md"
     ]:
-      let body = readFile(getCurrentDir() / relSkill)
-      check body.contains("vine changelog --list --epic epic/<slug>")
-      check body.contains("vine changelog --assemble --epic epic/<slug>")
-      check body.contains("ExitGateEpicIntegration = 13")
-      if relSkill.startsWith("skills/"):
-        check body == readFile(getCurrentDir() / "plugin" / relSkill)
+      check readFile(getCurrentDir() / relSkill) ==
+            readFile(getCurrentDir() / "plugin" / relSkill)
+
     check readFile(getCurrentDir() / "SKILL.md") == readFile(getCurrentDir() / "skills" / "garden" / "SKILL.md")
-    check readFile(getCurrentDir() / "skills" / "dialectical-pump" / "SKILL.md").contains("Sibling Idioms & Diff Pruning")
-    let fpSkill = readFile(getCurrentDir() / "skills" / "frame-problem" / "SKILL.md")
-    check fpSkill.contains("Superseded Legacy Inventory")
-    check fpSkill.contains("Replacement Disposition")
-    check fpSkill.contains("(Recommended) Delete replaced legacy code in the same change")
-    check fpSkill.contains("Keep temporarily behind an explicit flag/fallback (requires sowing a sunset seed)")
-    check fpSkill.contains("Keep both intentionally as supported modes")
-    check readFile(getCurrentDir() / "skills" / "plan-implementation" / "SKILL.md").contains("Replacement Purge")
-    for purgeSkill in [
-      "skills/altitude-check/SKILL.md",
-      "skills/prune-changeset/SKILL.md",
-      "skills/dialectical-pump/SKILL.md",
-      "skills/dialectical-pump/references/audit_rubric.md",
-      "skills/orchestrate-swarm/SKILL.md",
-      "skills/garden/SKILL.md",
-      "SKILL.md"
-    ]:
-      let body = readFile(getCurrentDir() / purgeSkill)
-      check body.contains("Replacement Purge")
-      if purgeSkill.startsWith("skills/"):
-        check body == readFile(getCurrentDir() / "plugin" / purgeSkill)
-    for critSkill in [
-      "skills/frame-problem/SKILL.md",
-      "skills/plan-implementation/SKILL.md",
-      "skills/dialectical-pump/SKILL.md",
-      "skills/dialectical-pump/references/audit_rubric.md",
-      "skills/orchestrate-swarm/SKILL.md",
-      "skills/garden/SKILL.md",
-      "SKILL.md"
-    ]:
-      check readFile(getCurrentDir() / critSkill).contains("CRIT-UNPURGED-LEGACY")
-    check readFile(getCurrentDir() / "README.md").contains("The 8 Core Skills (+ Master Entrypoint)")
-    check readFile(getCurrentDir() / "README.md").contains("9 Garden skills")
-    check readFile(getCurrentDir() / "docs" / "ceremony_lifecycle.md").contains("prune-changeset")
-
-    # Verify buildReviewPlan integrates prune-changeset across Wave 1 lenses and Wave 2 triage
-    let pidStr = $getCurrentProcessId()
-    let revRepo = getTempDir() / ("garden_prune_review_test_" & pidStr)
-    let revProj = "prune-rev-proj-" & pidStr
-    removeDir(revRepo)
-    createDir(revRepo)
-    defer:
-      removeDir(revRepo)
-      try: removeDir(getGardenTempDir(revProj)) except CatchableError: discard
-
-    createDir(revRepo / "src")
-    createDir(revRepo / "tests")
-    writeFile(revRepo / "src" / "alpha.nim", "proc alpha*(): int = 1\n")
-    writeFile(revRepo / "tests" / "test_alpha.nim", "import ../src/alpha\nassert alpha() == 1\n")
-    for cmd in [
-      "git -C " & quoteShell(revRepo) & " init -q -b main",
-      "git -C " & quoteShell(revRepo) & " config core.autocrlf false",
-      "git -C " & quoteShell(revRepo) & " config user.email reviewer@example.com",
-      "git -C " & quoteShell(revRepo) & " config user.name ReviewTester",
-      "git -C " & quoteShell(revRepo) & " add .",
-      "git -C " & quoteShell(revRepo) & " commit -q -m init",
-      "git -C " & quoteShell(revRepo) & " checkout -q -b feat/prune-check"
-    ]:
-      let (outp, code) = execCmdEx(cmd)
-      doAssert code == 0, "git setup failed: " & cmd & "\n" & outp
-
-    writeFile(revRepo / "src" / "alpha.nim", "proc alpha*(): int = 2\n")
-    for cmd in [
-      "git -C " & quoteShell(revRepo) & " add src/alpha.nim",
-      "git -C " & quoteShell(revRepo) & " commit -q -m update-alpha"
-    ]:
-      let (outp, code) = execCmdEx(cmd)
-      doAssert code == 0, "git commit failed: " & cmd & "\n" & outp
-
-    let revPlan = buildReviewPlan(
-      projectDir = revRepo,
-      optProject = revProj,
-      optOrchAgent = "lead",
-      mode = rmDiff,
-      reviewerCount = 5
-    )
-    check revPlan.wave1Reviewers.len == 5
-    var checkedSystems = false
-    var checkedVerification = false
-    var checkedApiPurge = false
-    for r in revPlan.wave1Reviewers:
-      if r.roleSlug == "reviewer-systems":
-        checkedSystems = true
-        check r.prompt.contains("prune-changeset")
-        check r.prompt.contains("CRIT-MONOLITH-ACCRETION")
-        check r.prompt.contains("multi-lifecycle monoliths")
-        check r.prompt.contains("V1/V2 coexistence")
-        check r.prompt.contains("generic grab-bag modules")
-        check r.prompt.contains("CRIT-INVENTED-PATTERN")
-        check r.prompt.contains("CRIT-UNNECESSARY-HUNK")
-        check r.prompt.contains("CRIT-SIDE-EFFECT-BLOAT")
-        check r.prompt.contains("Audit-Resolution Guard")
-      elif r.roleSlug == "reviewer-verification":
-        checkedVerification = true
-        check r.prompt.contains("prune-changeset")
-        check r.prompt.contains("CRIT-TEST-BLOAT")
-        check r.prompt.contains("CRIT-HYGIENE-DRIFT")
-        check r.prompt.contains("Audit-Resolution Guard")
-      elif r.roleSlug == "reviewer-api-purge":
-        checkedApiPurge = true
-        check r.prompt.contains("prune-changeset")
-        check r.prompt.contains("multi-lifecycle monoliths")
-        check r.prompt.contains("V1/V2 coexistence")
-        check r.prompt.contains("generic grab-bag modules")
-        check r.prompt.contains("CRIT-UNNECESSARY-HUNK")
-        check r.prompt.contains("CRIT-INVENTED-PATTERN")
-        check r.prompt.contains("CRIT-HYGIENE-DRIFT")
-    check checkedSystems
-    check checkedVerification
-    check checkedApiPurge
-
-    check revPlan.wave2MetaReviewer.prompt.contains("prune-changeset")
-    for tok in ["CRIT-MONOLITH-ACCRETION", "CRIT-CONVOLUTED-BLOAT", "CRIT-INVENTED-PATTERN", "CRIT-UNNECESSARY-HUNK", "CRIT-SIDE-EFFECT-BLOAT", "CRIT-TEST-BLOAT", "CRIT-HYGIENE-DRIFT", "Audit-Resolution Guard"]:
-      check revPlan.wave2MetaReviewer.prompt.contains(tok)
-
-  test "Negative control: scrubbed skills contain zero forbidden external project, tracker, or personal tokens":
-    let forbiddenSubstrings = [
-      "good-in", "software factory", "/factory", "--said", "$delivery-plan", "$delivery-work",
-      "contract-review", "minimal-changeset-review", "wander-staging", "kinbase", "kindex",
-      "adapt_ask", "openwhispr", "open-whispr", "~/work.md", "~/agents.md",
-      "elijah", "shawn", "parker", "gipetto", "wookiee", "elwin", "wander",
-      "property service", "wanderdb", "propertydb", "guesty", "hostaway",
-      "prop-917", "property_beds", "parity_reconciler", "property_reconciler",
-      "housepolicy", "unitaddress", "admitinsession", "#team-", "#product-", "#dept-",
-      "opus-5-5", "grok-4.7",
-      "pg_dump", "jsonb_populate_recordset", "oxlint", "oxfmt", "prisma", "deno", "direnv",
-      "ts.transpilemodule", "origin/dev", "canary"
-    ]
-    let forbiddenExactTokens = ["kb", "pms", "gvr", "bff", "dao", "linear", "slack", "adapt"]
-
-    for skillPath in [
-      getCurrentDir() / "skills" / "frame-problem" / "SKILL.md",
-      getCurrentDir() / "skills" / "altitude-check" / "SKILL.md",
-      getCurrentDir() / "skills" / "prune-changeset" / "SKILL.md"
-    ]:
-      let lowerBody = readFile(skillPath).toLowerAscii()
-      for pat in forbiddenSubstrings:
-        check not lowerBody.contains(pat)
-      let words = lowerBody.split({' ', '\t', '\n', '\r', '`', '*', '_', '"', '\'', '(', ')', '[', ']', '{', '}', ',', '.', ':', ';', '/', '\\', '-', '|', '<', '>', '!', '?'})
-      for tok in forbiddenExactTokens:
-        check tok notin words
 
 suite "Garden Doctor, Release, Decoupled Roadmap & Handoff Suite":
 

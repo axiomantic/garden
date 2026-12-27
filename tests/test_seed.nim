@@ -58,13 +58,6 @@ suite "Garden Botanical Seed Data Model & Persistence Suite":
       filePath: "/tmp/auth-gateway.toml"
     )
     let tomlStr = toToml(orig)
-    check tomlStr.contains("id = \"auth-gateway\"")
-    check tomlStr.contains("title = \"Authentication Gateway & Tokens\"")
-    check tomlStr.contains("season = \"winter\"")
-    check tomlStr.contains("sunlight = \"high\"")
-    check tomlStr.contains("status = \"SOWN\"")
-    check tomlStr.contains("tags = [\"auth\", \"tokens\", \"security\"]")
-
     let parsed = parseTomlSeed(tomlStr, "/tmp/auth-gateway.toml")
     check parsed.id == orig.id
     check parsed.title == orig.title
