@@ -51,7 +51,7 @@ function readPluginVersion() {
   } catch {
     // Fallback when running server standalone outside plugin directory.
   }
-  return "0.2.49";
+  return "0.2.50";
 }
 
 export const SERVER_VERSION = readPluginVersion();

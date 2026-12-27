@@ -46,8 +46,8 @@ Closed-Circuit Two-Point Diff, Literal Fidelity, Anti-Heuristic (Pillar 6) & Hol
 3. Anti-Heuristic & Non-Arbitrary Decision Logic (3-Checkpoint Quality Gate — Pillar 6): Static word-matching pseudo-gates are prohibited; heuristic prevention is enforced across Design/Spec (Gate A), Worker Claim Bundle Decision-Mechanism Disclosure (Gate B), and Key 3 Adversarial Audit Pillar 6 (Gate C). Reject (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`) any code relying on arbitrary "sufficiency" concepts or magic count/score/hop thresholds (`count >= N`, `score > X`, `hasSufficient...`), word/substring/prefix matching (`contains`, `startsWith`, static keyword lists) to classify intent or decide control flow where structural AST/type/schema/state-machine/model evaluation belongs, hardcoded canned templates, or static word-blacklist pseudo-gates.
 4. Autonomous Intensive Audit Mandate: Intensive Six-Pillar adversarial audits (Key 3) are Standard Operating Procedure (SOP). They are pre-authorized, mandatory, and autonomous across the Triad. Orchestrators and Auditors MUST execute them automatically without prompting for human operator permission or input.
 5. Literal Fidelity & True-Fidelity Mandate (Subordinate to Pillar 6): When recreating, porting, reverse-engineering, duplicating functionality, or fulfilling an operator directive, the code must exhibit literal, true fidelity—EXCEPT where a prompt, spec, or addendum itself prescribed a heuristic hand-wave, in which case Pillar 6 (Anti-Heuristic) strictly overrides Literal Fidelity (`CRIT-HEURISTIC-SPEC`). Approximations ("looks right", "good enough for happy paths") are strictly rejected.
-6. Aggressive Replacement Purge: Any legacy or obsolete code targeted for replacement MUST be deleted in the same strand—never preserved as a vestigial fallback or commented out.
-7. Structural Assertion Rigor: Reject loose/partial assertions (`assert 'foo' in bar`). Enforce full structural equality (`assert actual == expected`) and negative controls.
+6. Aggressive Replacement Purge (Pillar 4 — `CRIT-UNPURGED-LEGACY`): Any legacy or obsolete code targeted for replacement MUST be deleted in the same strand—never preserved as a vestigial fallback or commented out. Key 3 `@auditor` MUST reject (`vine audit reject --defect CRIT-UNPURGED-LEGACY ...`) whenever any `DELETE`-disposition legacy path, dual-write shim, or fallback remains in the diff or untouched in base files.
+7. Structural Assertion Rigor: Enforce full structural equality (`assert actual == expected`) and negative controls strictly for tests guarding real runtime behavior or wire/schema/security contracts (reject loose/partial assertions like `assert 'foo' in bar` there). Never demand tests for non-behavioral edits or ask to tighten prose-policing tests; reject prose-policing, proof-of-edit, constant-mirroring, and mock-call echo tests as `CRIT-TEST-BLOAT`.
 </CRITICAL>
 
 <INVARIANT>
@@ -65,7 +65,7 @@ Never stage or commit workspace metadata into Git. Strand metadata must remain u
 
 <CRITICAL>
 Pre-Weave Changelog Invariant:
-Whenever a project contains a changelog (`CHANGELOG.md`, `changelog.md`, `CHANGES.md`, etc.), task deliverables MUST update the changelog under the `## [Unreleased]` section (or equivalent) before requesting a trunk weave. Strands failing to update an existing changelog are rejected at Key 2 (`GATE_CHANGELOG_VIOLATION`, exit code 5) unless explicitly bypassed with `--allow-no-changelog` or `allow_no_changelog = true` in `vine.toml`. Use `vine changelog "Description of change"` or `vine changelog --ensure-unreleased` to update it.
+Whenever a project contains a changelog (`CHANGELOG.md`, `changelog.md`, `CHANGES.md`, etc.), task deliverables MUST update the changelog under the `## [Unreleased]` section (or equivalent) before requesting a trunk weave. Strands failing to update an existing changelog are rejected at Key 2 (`GATE_CHANGELOG_VIOLATION`, exit code 5) unless explicitly bypassed with `--allow-no-changelog` or `allow_no_changelog = true` in `vine.toml`. Use `vine changelog "Description of change"` or `vine changelog --ensure-unreleased` to update it. On `epic/*` child strands, `vine changelog "<entry>"` queues the entry idempotently in Redis by `task_id` without touching `CHANGELOG.md` (passing Key 2 with `changelog_queued: true`, unless `--local` is passed); before weaving `epic/*` into `main`, run `vine changelog --assemble --epic <epic_branch>` and commit `CHANGELOG.md` or the Epic-to-Main Integration Gate fails with exit code `13`.
 </CRITICAL>
 
 <CRITICAL>
@@ -125,18 +125,18 @@ Rhizo, Garden, and Vine coordinate all multi-agent work through the **Work Item 
 
 | Command | Purpose |
 | :--- | :--- |
-| `vine new <task_id> [--parent <ref>] [--own <paths>] [--seal <paths>]` | Provision an isolated Rift strand outside canonical trunk (`--worktree` fallback). |
-| `vine status [<task_id>] [--json]` / `vine list` | Inspect commits ahead/behind, `owned_paths`, `sealed_paths`, and lifecycle state. |
-| `vine collisions [--json]` | Forecast overlapping file footprints across active strands before merge. |
-| `vine changelog [entry]` | Record changes under `## [Unreleased]` (`--ensure-unreleased`, `--section`, `--check`). |
-| `vine gate [--skeleton] [--json] [-- <cmd...>]` | Evaluate Keys 1 & 2 (merge-tree, build/tests, changelog, `--own`, `--seal`). |
+| `vine new <task_id> [--parent <ref>] [--own <paths>] [--shared <paths>] [--seal <paths>]` | Provision an isolated Rift strand outside canonical trunk (`--worktree` fallback). |
+| `vine status [<task_id>] [--json]` / `vine list` | Inspect commits ahead/behind, `orig_base_commit`, `owned_paths`, `shared_paths`, `sealed_paths`, and lifecycle state. |
+| `vine collisions [--json]` | Forecast undeclared `collisions` and declared `shared_overlaps` across active strands before merge. |
+| `vine changelog [entry]` | Record changes under `## [Unreleased]` (`--ensure-unreleased`, `--section`, `--check`) or queue/list/assemble epic changelog entries in Redis (`--epic`, `--local`, `--list`, `--assemble`, `--json`). |
+| `vine gate [--skeleton] [--amend-contract] [--shared <paths>] [--json] [-- <cmd...>]` | Evaluate Keys 1 & 2 (merge-tree, build/tests, changelog, `--own`, `--shared`, `--seal`). |
 | `vine submit [task_id\|path] --author <agent_id> [...]` | Evaluate Keys 1–2, mark `READY_FOR_AUDIT`, and emit Rhizo `STRAND_SUBMITTED` tickets. |
-| `vine audit inspect [task_id\|path] [--json]` | Print live `<parentBranch>...HEAD` diff & Six-Pillar Rubric; stamp `inspected_tree_sha`. |
+| `vine audit inspect [task_id\|path] [--json]` | Print live `<parentBranch>...HEAD` diff, Merge & Shared-File Forensics (`orig_base_commit`, `upstream_commits_since_fork`, `shared_overlap_files`, `merge_commits` with `diff_cc`), & Six-Pillar Rubric; stamp `inspected_tree_sha`. |
 | `vine audit approve <task_id> --auditor <id> --ticket <hex> --evidence <text>` | Ratify Key 3 (`AUDIT_RATIFIED`); `--force` and `--weave` are strictly banned. |
 | `vine audit reject <task_id> --auditor <id> --reason <text>` | Mark `AUDIT_REJECTED` with recorded defects for Delta Re-Pump remediation. |
 | `vine audit status` / `vine audit set-ticket` | Query audit state or register a delivery ticket SHA-256 hash in Redis. |
 | `vine weave [<task_id>] [--base <ref>]` | Lead Orchestrator fast-forwards ratified strand into `--base` and prunes workspace. |
-| `vine sync [--parent <ref>] [--rebase]` | Re-sync diverged parent/epic changes and refresh `intended_merge_base`. |
+| `vine sync [--parent <ref>] [--rebase]` | Re-sync diverged parent/epic changes (merge by default, returning `conflicted_files` on conflict), refresh `intended_merge_base`, and clear stale Key 2/Key 3 tokens. |
 | `vine prune [--max-age <hours>]` | Garbage-collect merged, stale, or abandoned strands. |
 | `vine guide <install\|check\|uninstall>` | Manage the Vine Coordination Guide block in `AGENTS.md`. |
 
@@ -151,13 +151,15 @@ Rhizo, Garden, and Vine coordinate all multi-agent work through the **Work Item 
 ### Key Configuration & Gate Exit Codes
 
 - **Configuration**: `VINE_WORKSPACES_DIR`, `VINE_PROJECTS_DIR`, `VINE_PRIMARY_BRANCH`, `VINE_TEST_COMMAND`, `VINE_BUILD_COMMAND`, `VINE_VENV_POLICY`, and `vine.toml` (`[contracts]`, `[ownership]`, `[verification]`).
+- **Cache & Timeouts**: `[cache]` in `vine.toml` and `VINE_CACHE_*` variables control ccache shims, prefix-map, sccache and Go `-trimpath` (see `docs/cache_normalization.md`). Test timeout (default 180s) comes from `--timeout/-t` on `vine gate`, `vine submit` and `vine weave`, `VINE_GATE_TIMEOUT`, `VINE_TEST_TIMEOUT`, or `[verification] timeout`.
 - **Exit `5` (`GATE_CHANGELOG_VIOLATION`)**: Missing `## [Unreleased]` changelog update (bypass only via `--allow-no-changelog`).
 - **Exit `6` (`ExitGateAuditViolation`)**: Self-audit attempt or invalid/missing auditor ratification.
-- **Exit `8` (`ExitGateContractTampered`)**: Child strand edited, renamed, or deleted a sealed file (`--seal` / `[contracts].sealed_paths`).
-- **Exit `9` (`ExitGateOwnershipViolation`)**: Child strand modified paths outside `--own` / `[ownership]` or overlapped an active sibling strand.
+- **Exit `8` (`ExitGateContractTampered`)**: Child strand edited, renamed, or deleted a sealed file (`--seal` / `[contracts].sealed_paths`) without `--amend-contract`. Pass `--amend-contract` on `vine gate` / `vine submit` for intentional contract updates (mutually exclusive with `--skeleton`; surfaces `[CONTRACT AMENDMENT]` in `vine audit inspect` and refreshes `epic/*` `sealed_hashes` on weave).
+- **Exit `9` (`ExitGateOwnershipViolation`)**: Child strand modified paths outside `--own` / `--shared` / `[ownership]` or had an undeclared overlap with an active sibling strand (mutually or repo-declared `shared_paths` overlaps pass Key 2 and populate `shared_overlap_files`; sealed paths still take precedence unless `--amend-contract` is passed).
 - **Exit `10` (`ExitGateStaleContract`)**: Upstream parent epic seal changed since strand creation; run `vine sync`.
+- **Exit `11` (`ExitGateBaseDiverged`)**: Parent/base branch advanced (`commits_behind > 0`); enforced before Key 2 (`vine gate`/`vine submit`) and before Key 3 `audit_token` checks (`vine weave`). Run `vine sync`, resolve any conflicts, re-run `vine submit` (fresh full Key 2), and obtain a fresh Key 3 audit.
 - **Exit `12` (`ExitGateRedMirage`)**: `--skeleton` failed Phase 1 compile, passed vacuously, missed `UNIMPLEMENTED_CONTRACT` markers, or contained passing/skipped cases.
-- **Exit `13` (`ExitGateEpicIntegration`)**: Epic-to-Main weave failed (unwoven child strands, remaining `contract_primitives`, or full-suite failure).
+- **Exit `13` (`ExitGateEpicIntegration`)**: Epic-to-Main weave failed (unwoven child strands, un-assembled Redis changelog entries, remaining `contract_primitives`, or full-suite failure).
 
 *For the complete `vine submit` & `vine audit` flag reference, Pre-Submit Auditor Registration Invariant, Six-Pillar Audit SOP, Epic weaving & CI timer guidelines, and `vine.toml` / Redis manifest details, see [references/cli_and_sop.md](references/cli_and_sop.md).*
 
