@@ -85,6 +85,16 @@ function readHashFromFlatArray(raw) {
   return obj;
 }
 
+function readJsonlFile(filePath) {
+  if (!fs.existsSync(filePath)) return [];
+  return fs
+    .readFileSync(filePath, "utf8")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+}
+
 function createClusterEnv(redisUrl, prefix, tmpRoot) {
   const homeA = path.join(tmpRoot, "home-a");
   const homeB = path.join(tmpRoot, "home-b");
@@ -300,12 +310,7 @@ test("Tier 1 local multi-machine Phase 1 E2E (isolated HOMEs, mismatched folder 
     assert.equal(newB.status, 0, `vine new on node-b failed: ${newB.combined}`);
 
     const rawStrandB = await redis.command("HGETALL", `${prefix}strand:${taskB}`);
-    const strandB = {};
-    if (Array.isArray(rawStrandB)) {
-      for (let i = 0; i + 1 < rawStrandB.length; i += 2) {
-        strandB[String(rawStrandB[i])] = String(rawStrandB[i + 1] ?? "");
-      }
-    }
+    const strandB = readHashFromFlatArray(rawStrandB);
     const hasRepoId = Boolean(strandB.repo_id);
 
     if (hasRepoId) {
@@ -414,7 +419,6 @@ test("Tier 1 local multi-machine Phase 2 cross-machine lifecycle & negative cont
   const {
     homeA,
     tmpA,
-    tmpB,
     journalA,
     journalB,
     bareRepo,
@@ -480,12 +484,17 @@ test("Tier 1 local multi-machine Phase 2 cross-machine lifecycle & negative cont
     assert.equal(remoteR1, headR1, "bare remote r1 ref must match round 1 HEAD");
     assert.equal(remoteLatest1, headR1, "bare remote latest ref must match round 1 HEAD");
 
-    // Verify gate-latest.md was written to Redis (and NOT to tmpA)
+    // Verify gate-latest.md was written to Redis and tmpA has no entries/report files for taskB.
+    // Note: Vine prefers /tmp over TMPDIR on macOS and writes <base>/vine-<project>/<task>/gate-latest.md.
     const gateRepR1 = readHashFromFlatArray(
       await redis.command("HGETALL", `${prefix}strand_report:${taskB}:gate-latest.md`)
     );
     assert.ok(gateRepR1.content && gateRepR1.content.length > 0, "Expected gate-latest.md content in Redis after r1 submit");
-    assert.equal(fs.existsSync(path.join(tmpA, `vine-gate-${taskB}-latest.md`)), false);
+    const tmpAEntriesForTaskB = fs
+      .readdirSync(tmpA, { recursive: true })
+      .map(String)
+      .filter((rel) => rel.includes(taskB));
+    assert.deepEqual(tmpAEntriesForTaskB, [], `Expected no taskB report files in tmpA, got: ${tmpAEntriesForTaskB.join(", ")}`);
 
     // Bind delivery ticket for round 1 reject on Machine A
     const ticketR1 = "a1b2c3d4e5f60718";
@@ -697,18 +706,41 @@ test("Tier 1 local multi-machine Phase 2 cross-machine lifecycle & negative cont
       prefixes: prefix,
     });
     assert.equal(journalRes.source, "redis", "Expected journal source=redis");
-    const nodeBEntries = journalRes.entries.filter(
-      (e) => e.machine_id === "node-b-test" || e.host === "node-b-host" || e.agent === authorId
-    );
+
+    const localJournalB = readJsonlFile(journalB);
+    const localJournalA = readJsonlFile(journalA);
+    const machineBEventsInB = localJournalB.filter((e) => e.task_id === taskB && e.agent === authorId);
     assert.ok(
-      nodeBEntries.length > 0,
-      `Expected cross-host journal entries from node-b in Redis stream; got ${journalRes.entries.length} entries`
+      machineBEventsInB.length > 0,
+      `Expected Machine B events for ${taskB} (agent=${authorId}) in journalB, got: ${JSON.stringify(localJournalB)}`
     );
-    const localJournalAContent = fs.existsSync(journalA) ? fs.readFileSync(journalA, "utf8") : "";
-    assert.equal(
-      localJournalAContent.includes("node-b-test"),
-      false,
-      "Machine A local journal.jsonl must not contain Machine B entries"
+    const machineBEventTypes = new Set(machineBEventsInB.map((e) => e.event));
+    assert.ok(
+      journalRes.entries.some((e) => e.task_id === taskB && e.agent === authorId && machineBEventTypes.has(e.event)),
+      `Expected Machine B events (${[...machineBEventTypes].join(", ")}) for ${taskB} in Redis journal stream`
+    );
+
+    const machineBEventsInA = localJournalA.filter(
+      (e) => e.task_id === taskB && machineBEventTypes.has(e.event)
+    );
+    assert.deepEqual(
+      machineBEventsInA,
+      [],
+      `Machine A local journalA must not contain Machine B event types: ${JSON.stringify(machineBEventsInA)}`
+    );
+    const machineAEventsInA = localJournalA.filter((e) => e.task_id === taskB && e.auditor === auditorId);
+    assert.ok(
+      machineAEventsInA.length > 0,
+      `Expected Machine A audit events for ${taskB} (auditor=${auditorId}) in journalA, got: ${JSON.stringify(localJournalA)}`
+    );
+    const machineAEventTypes = new Set(machineAEventsInA.map((e) => e.event));
+    const machineAEventsInB = localJournalB.filter(
+      (e) => e.task_id === taskB && machineAEventTypes.has(e.event)
+    );
+    assert.deepEqual(
+      machineAEventsInB,
+      [],
+      `Machine B local journalB must not contain Machine A event types: ${JSON.stringify(machineAEventsInB)}`
     );
     assert.notEqual(journalA, journalB);
 
@@ -746,8 +778,9 @@ test("Tier 1 local multi-machine Phase 2 cross-machine lifecycle & negative cont
     );
 
     // Negative control 2: remote strand missing its Redis report returns remote_report_unavailable
-    // even when a stale local /tmp/vine-* file exists in tmpA
-    const staleLocalFile = path.join(tmpA, `vine-gate-${taskMissing}-latest.md`);
+    // even when a stale local <base>/vine-<project>/<task>/gate-latest.md exists in tmpA
+    const staleLocalFile = path.join(tmpA, "vine-demo-cluster", taskMissing, "gate-latest.md");
+    fs.mkdirSync(path.dirname(staleLocalFile), { recursive: true });
     fs.writeFileSync(staleLocalFile, "STALE LOCAL REPORT MUST NOT LEAK\n", "utf8");
 
     const missingRemoteRead = await resolveUnifiedReportRead(
