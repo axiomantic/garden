@@ -201,7 +201,7 @@ for _, name in ipairs(agent_names) do
 
     local tags_json = encode_str_array(split_tags(h["tags"] or ""))
     local obj_json = string.format(
-      '{"agent":%s,"project":%s,"role":%s,"state":%s,"status":%s,"listener":%s,"harness":%s,"tags":%s,"activity":%s,"session_id":%s,"agy_conversation_id":%s,"host":%s,"cwd":%s,"last_seen":%d,"updated_at":%d,"elapsed_seconds":%d}',
+      '{"agent":%s,"project":%s,"role":%s,"state":%s,"status":%s,"listener":%s,"harness":%s,"tags":%s,"activity":%s,"session_id":%s,"agy_conversation_id":%s,"host":%s,"machine_id":%s,"cwd":%s,"last_seen":%d,"updated_at":%d,"elapsed_seconds":%d}',
       cjson.encode(name),
       cjson.encode(h["project"] or ""),
       cjson.encode(h["role"] or ""),
@@ -214,6 +214,7 @@ for _, name in ipairs(agent_names) do
       cjson.encode(h["session_id"] or ""),
       cjson.encode(h["agy_conversation_id"] or ""),
       cjson.encode(h["host"] or ""),
+      cjson.encode(h["machine_id"] or ""),
       cjson.encode(h["cwd"] or ""),
       last_seen,
       updated_at,
@@ -297,6 +298,9 @@ for _, entry in ipairs(strand_entries) do
       last_rejection_reason = rej_reason,
       strand_path = h["strand_path"] or "",
       canonical_repo = h["canonical_repo"] or "",
+      host = h["host"] or "",
+      machine_id = h["machine_id"] or "",
+      repo_id = h["repo_id"] or "",
       updated_at = updated_at,
       created_at = created_at
     })

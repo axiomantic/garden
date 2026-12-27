@@ -1,0 +1,110 @@
+services:
+  redis-hub:
+    image: valkey/valkey:8-alpine
+    command:
+      - valkey-server
+      - --port
+      - "0"
+      - --tls-port
+      - "6380"
+      - --tls-cert-file
+      - /certs/server.crt
+      - --tls-key-file
+      - /certs/server.key
+      - --tls-ca-cert-file
+      - /certs/ca.crt
+      - --tls-auth-clients
+      - "no"
+      - --user
+      - "default"
+      - "off"
+      - --user
+      - "clusteruser"
+      - "on"
+      - ">clusterpass"
+      - "~*"
+      - "&*"
+      - "+@all"
+    volumes:
+      - "${CERTS_DIR}:/certs:ro"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "valkey-cli",
+          "--tls",
+          "--cacert",
+          "/certs/ca.crt",
+          "-p",
+          "6380",
+          "--user",
+          "clusteruser",
+          "--pass",
+          "clusterpass",
+          "ping",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  node-a:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      redis-hub:
+        condition: service_healthy
+    hostname: node-a
+    working_dir: /srv/alice/demo-app
+    environment:
+      RHIZO_MACHINE_ID: node-a
+      VINE_MACHINE_ID: node-a
+      GARDEN_MACHINE_ID: node-a
+      RHIZO_REDIS_URL: "rediss://clusteruser:clusterpass@redis-hub:6380/0"
+      VINE_REDIS_URL: "rediss://clusteruser:clusterpass@redis-hub:6380/0"
+      RHIZO_REDIS_TLS_CA: /certs/ca.crt
+      GARDEN_REDIS_TLS_CA: /certs/ca.crt
+      RHIZO_REDIS_PREFIX: "${CLUSTER_PREFIX:-cluster_e2e:}"
+      VINE_REDIS_PREFIX: "${CLUSTER_PREFIX:-cluster_e2e:}"
+      VINE_WORKSPACES_DIR: /srv/alice/workspaces
+    volumes:
+      - "${CERTS_DIR}:/certs:ro"
+      - "${ORIGIN_REPO_DIR}:/git/demo-cluster.git"
+      - "${GARDEN_REPO_DIR}:/opt/garden:ro"
+      - node-a-home:/root
+      - node-a-ws:/srv/alice
+    command: ["sleep", "infinity"]
+
+  node-b:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      redis-hub:
+        condition: service_healthy
+    hostname: node-b
+    working_dir: /opt/bob/demo-worker
+    environment:
+      RHIZO_MACHINE_ID: node-b
+      VINE_MACHINE_ID: node-b
+      GARDEN_MACHINE_ID: node-b
+      RHIZO_REDIS_URL: "rediss://clusteruser:clusterpass@redis-hub:6380/0"
+      VINE_REDIS_URL: "rediss://clusteruser:clusterpass@redis-hub:6380/0"
+      RHIZO_REDIS_TLS_CA: /certs/ca.crt
+      GARDEN_REDIS_TLS_CA: /certs/ca.crt
+      RHIZO_REDIS_PREFIX: "${CLUSTER_PREFIX:-cluster_e2e:}"
+      VINE_REDIS_PREFIX: "${CLUSTER_PREFIX:-cluster_e2e:}"
+      VINE_WORKSPACES_DIR: /opt/bob/workspaces
+    volumes:
+      - "${CERTS_DIR}:/certs:ro"
+      - "${ORIGIN_REPO_DIR}:/git/demo-cluster.git"
+      - "${GARDEN_REPO_DIR}:/opt/garden:ro"
+      - node-b-home:/root
+      - node-b-ws:/opt/bob
+    command: ["sleep", "infinity"]
+
+volumes:
+  node-a-home:
+  node-a-ws:
+  node-b-home:
+  node-b-ws:

@@ -646,6 +646,7 @@
         strands: [
           { key: "task_id", label: "Task", defaultVisible: true, sortValue: (s) => s.task_id || "" },
           { key: "project", label: "Project", defaultVisible: true, sortValue: (s) => s.project || "" },
+          { key: "host", label: "Host", defaultVisible: true, sortValue: (s) => s.host || "" },
           { key: "state", label: "State", defaultVisible: true, sortValue: (s) => s.lifecycle_state || s.state || "" },
           { key: "branch", label: "Branch", defaultVisible: true, sortValue: (s) => s.branch || "" },
           { key: "author", label: "Author", defaultVisible: true, sortValue: (s) => s.author || "" },
@@ -744,6 +745,7 @@
         viewLabel: "",
         activeTab: "workers",
         selectedWorkerAgent: "",
+        autoShownWorkerHost: false,
         eventSeq: 0,
         hostCapabilities: {},
         isRefreshing: false,
@@ -969,7 +971,7 @@
 
       async function chatWithWorker(worker) {
         if (!state.hostCapabilities || !state.hostCapabilities.message) return;
-        const target = worker.conversationUri || `@${worker.agent}`;
+        const target = !worker.isRemote && worker.conversationUri ? worker.conversationUri : `@${worker.agent}`;
         try {
           await sendRequest("ui/message", {
             role: "user",
@@ -1420,7 +1422,7 @@
           }
           if (tab === "strands") {
             return matchesQuery(
-              [row.task_id, row.project, row.lifecycle_state, row.branch, row.author, row.auditor, row.seed_id],
+              [row.task_id, row.project, row.host, row.machine_id, row.lifecycle_state, row.branch, row.author, row.auditor, row.seed_id],
               ts.search
             );
           }
@@ -1502,33 +1504,40 @@
               break;
             case "session": {
               const rowBtns = createTextEl("div", "btn-row");
-              if (row.transcriptUri) {
-                const openBtn = createTextEl("button", "mini-btn", "Open Log");
-                openBtn.type = "button";
-                openBtn.addEventListener("click", (e) => {
-                  e.stopPropagation();
-                  state.selectedWorkerAgent = row.agent;
-                  openFileInAuxPane(row.transcriptUri, "", `${row.agent} transcript`);
-                });
-                rowBtns.appendChild(openBtn);
-              }
-              if (state.hostCapabilities && state.hostCapabilities.message && (row.conversationUri || row.agent)) {
-                const chatBtn = createTextEl("button", "mini-btn", "Chat");
-                chatBtn.type = "button";
-                chatBtn.addEventListener("click", (e) => {
-                  e.stopPropagation();
-                  chatWithWorker(row);
-                });
-                rowBtns.appendChild(chatBtn);
-              }
-              if (row.conversationUri || row.conversationId) {
-                const copyBtn = createTextEl("button", "mini-btn", "Copy ID");
-                copyBtn.type = "button";
-                copyBtn.addEventListener("click", (e) => {
-                  e.stopPropagation();
-                  copyText(row.conversationUri || row.conversationId, copyBtn);
-                });
-                rowBtns.appendChild(copyBtn);
+              if (row.isRemote) {
+                const badgeLabel = row.host || row.machine_id || "remote";
+                const badge = createTextEl("span", "muted mono", badgeLabel);
+                badge.title = `Remote worker on ${badgeLabel} (local conversation:// disabled)`;
+                rowBtns.appendChild(badge);
+              } else {
+                if (row.transcriptUri) {
+                  const openBtn = createTextEl("button", "mini-btn", "Open Log");
+                  openBtn.type = "button";
+                  openBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    state.selectedWorkerAgent = row.agent;
+                    openFileInAuxPane(row.transcriptUri, "", `${row.agent} transcript`);
+                  });
+                  rowBtns.appendChild(openBtn);
+                }
+                if (state.hostCapabilities && state.hostCapabilities.message && (row.conversationUri || row.agent)) {
+                  const chatBtn = createTextEl("button", "mini-btn", "Chat");
+                  chatBtn.type = "button";
+                  chatBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    chatWithWorker(row);
+                  });
+                  rowBtns.appendChild(chatBtn);
+                }
+                if (row.conversationUri || row.conversationId) {
+                  const copyBtn = createTextEl("button", "mini-btn", "Copy ID");
+                  copyBtn.type = "button";
+                  copyBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    copyText(row.conversationUri || row.conversationId, copyBtn);
+                  });
+                  rowBtns.appendChild(copyBtn);
+                }
               }
               if (!rowBtns.firstChild) {
                 td.appendChild(createTextEl("span", "muted", "-"));
@@ -1565,6 +1574,10 @@
               break;
             case "project":
               td.textContent = row.project || "-";
+              break;
+            case "host":
+              td.className = "muted mono";
+              td.textContent = row.host || row.machine_id || "-";
               break;
             case "state":
               td.appendChild(createTextEl("span", statusClassForStrand(row.lifecycle_state), row.lifecycle_state || "UNKNOWN"));
@@ -1939,7 +1952,7 @@
         const tbody = document.createElement("tbody");
         for (const row of sorted) {
           const tr = document.createElement("tr");
-          if (tab === "workers" && row.agentType === "antigravity" && row.transcriptUri) {
+          if (tab === "workers" && !row.isRemote && row.agentType === "antigravity" && row.transcriptUri) {
             tr.classList.add("clickable-row");
             if (state.selectedWorkerAgent === row.agent) {
               tr.classList.add("selected");
@@ -1968,6 +1981,15 @@
         }
         if (typeof snapshot.eventSeq === "number") {
           state.eventSeq = Math.max(state.eventSeq, snapshot.eventSeq);
+        }
+        const workerHosts = new Set(
+          (Array.isArray(snapshot.workers) ? snapshot.workers : [])
+            .map((w) => String(w?.host || "").trim())
+            .filter(Boolean)
+        );
+        if (workerHosts.size > 1 && !state.autoShownWorkerHost) {
+          state.tabs.workers.visibleCols.add("host");
+          state.autoShownWorkerHost = true;
         }
         renderConnectionAndHeader(snapshot);
         renderWarnings(snapshot.warnings);

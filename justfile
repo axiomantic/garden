@@ -20,6 +20,14 @@ test-fast:
     nimble testFast
     @find tests -maxdepth 1 -type f -perm -u+x ! -name "*.*" -delete 2>/dev/null || true
 
+# Multi-host Phase 1 E2E (Tier 1: zero-Docker local subprocesses)
+test-cluster-local:
+    node --test tests/cluster_local_e2e.test.mjs
+
+# Multi-host Phase 1 E2E (Tier 2: 3-container Linux Docker Compose with TLS + ACL)
+test-cluster-e2e:
+    bash tests/e2e_cluster/run_e2e.sh
+
 # 3. Linter Execution
 lint:
     @just lint-nim

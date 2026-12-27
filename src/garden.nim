@@ -661,11 +661,8 @@ proc buildDefaultRoleWorkerSpec(
 
 proc loadSwarmConfig*(projectDir: string = "", swarmFilePath: string = "", optOrchestratorAgent: string = "", optProject: string = ""): SwarmConfig =
   let root = if projectDir.len > 0: projectDir else: findProjectRoot()
-  let envProj = getEnv("RHIZO_PROJECT", getEnv("GARDEN_PROJECT", "")).strip()
   let projName = if optProject.len > 0: optProject.toLowerAscii().replace(" ", "-")
-                 elif envProj.len > 0: envProj.toLowerAscii().replace(" ", "-")
-                 elif root.len > 0 and root != "/": root.lastPathPart.toLowerAscii().replace(" ", "-")
-                 else: "default"
+                 else: resolveCanonicalProjectName(root)
   let discoveredOrch = discoverOrchestrator(projName, optOrchestratorAgent)
   let effectiveOrch = if discoveredOrch.len > 0: discoveredOrch else: "orchestrator"
 
@@ -714,7 +711,8 @@ proc loadSwarmConfig*(projectDir: string = "", swarmFilePath: string = "", optOr
   if not sJson.isNil:
     try:
       result.project = if optProject.len > 0: projName
-                       elif sJson.hasKey("project") and sJson["project"].getStr().strip().len > 0: sJson["project"].getStr().strip()
+                       elif sJson.hasKey("project") and sJson["project"].getStr().strip().len > 0:
+                         sJson["project"].getStr().strip().toLowerAscii().replace(" ", "-")
                        else: projName
       result.targetRepo = if sJson.hasKey("target_repo"): sJson["target_repo"].getStr(root) else: root
       if sJson.hasKey("execution_mode"):
@@ -1338,11 +1336,8 @@ proc hookBuildTmuxCommand(targetRepo, workerName, promptFilePath, harness: strin
 
 proc hookLoadProjectDefaults(projectDir, optOrchAgent, optProject: string): tuple[project, targetRepo, orchestrator, executionMode: string] =
   let root = if projectDir.len > 0: projectDir else: findProjectRoot()
-  let envProj = getEnv("RHIZO_PROJECT", getEnv("GARDEN_PROJECT", "")).strip()
   var projName = if optProject.len > 0: optProject.toLowerAscii().replace(" ", "-")
-                 elif envProj.len > 0: envProj.toLowerAscii().replace(" ", "-")
-                 elif root.len > 0 and root != "/": root.lastPathPart.toLowerAscii().replace(" ", "-")
-                 else: "default"
+                 else: resolveCanonicalProjectName(root)
   var targetRepo = root
   var execMode = "auto"
   var orch = ""
@@ -1351,7 +1346,7 @@ proc hookLoadProjectDefaults(projectDir, optOrchAgent, optProject: string): tupl
     try:
       let sJson = parseTomlSwarmConfig(readFile(root / DefaultConfigFileName))
       if optProject.len == 0 and sJson.hasKey("project") and sJson["project"].getStr().strip().len > 0:
-        projName = sJson["project"].getStr().strip()
+        projName = sJson["project"].getStr().strip().toLowerAscii().replace(" ", "-")
       if sJson.hasKey("target_repo") and sJson["target_repo"].getStr().strip().len > 0:
         targetRepo = sJson["target_repo"].getStr().strip()
       if sJson.hasKey("execution_mode") and sJson["execution_mode"].getStr().strip().len > 0:
@@ -1395,6 +1390,8 @@ type
     status*: string
     listener*: string
     state*: string
+    host*: string
+    machineId*: string
     tags*: seq[string]
 
   ClusterCategorization* = object
@@ -1425,6 +1422,8 @@ proc queryClusterAgents*(currentProject: string = "", targetWorkers: seq[WorkerS
             let st = item.getOrDefault("status").getStr("")
             let lis = item.getOrDefault("listener").getStr("")
             let state = item.getOrDefault("state").getStr("")
+            let host = item.getOrDefault("host").getStr("")
+            let mid = item.getOrDefault("machine_id").getStr("")
             var tags: seq[string] = @[]
             if item.hasKey("tags"):
               if item["tags"].kind == JArray:
@@ -1435,7 +1434,7 @@ proc queryClusterAgents*(currentProject: string = "", targetWorkers: seq[WorkerS
                   let clean = t.strip()
                   if clean.len > 0: tags.add(clean)
             if ag.len > 0:
-              allList.add(ClusterWorkerInfo(agent: ag, project: proj, status: st, listener: lis, state: state, tags: tags))
+              allList.add(ClusterWorkerInfo(agent: ag, project: proj, status: st, listener: lis, state: state, host: host, machineId: mid, tags: tags))
     except CatchableError: discard
 
   result.allAgents = allList
@@ -2378,7 +2377,7 @@ proc resolveCanonicalRoot(root: string): string =
 
 proc buildHandoffTelemetry(root, projBase: string): JsonNode =
   let canonicalRoot = resolveCanonicalRoot(root)
-  let effProj = canonicalRoot.lastPathPart.toLowerAscii().replace(" ", "-")
+  let effProj = resolveCanonicalProjectName(canonicalRoot)
   var leaderObj = newJNull()
   if findExe("rhizo").len > 0:
     try:
@@ -2803,12 +2802,16 @@ proc doTeardown*(
   optAgents: seq[string] = @[],
   optTmuxSession: string = "",
   killTmux: bool = false,
+  allHosts: bool = false,
   jsonOutput: bool = false
 ): int =
   let root = if projectDir.len > 0: canonicalizePath(projectDir) else: findProjectRoot()
   let cfg = loadSwarmConfig(root, swarmFileParam, optProject = optProject)
   let proj = cfg.project
+  let localMid = getLocalMachineId()
+  let localHost = getLocalHostName()
   var closed: seq[string] = @[]
+  var skippedRemote: seq[string] = @[]
 
   if optAgents.len > 0:
     for agentName in optAgents:
@@ -2829,8 +2832,21 @@ proc doTeardown*(
 
     # 2. Redis-native dynamic discovery of active project workers
     let cluster = queryClusterAgents(proj, cfg.workers)
+    var remoteNames: seq[string] = @[]
+    if not allHosts:
+      for ca in cluster.allAgents:
+        if not isLocalHostRecord(ca.machineId, ca.host, localMid = localMid, localHost = localHost):
+          remoteNames.add(ca.agent.toLowerAscii())
+
     if cluster.projectActive.len > 0:
       for ca in cluster.projectActive:
+        if not allHosts and ca.agent.toLowerAscii() in remoteNames:
+          if ca.agent notin skippedRemote:
+            skippedRemote.add(ca.agent)
+          if not jsonOutput:
+            let hostLabel = if ca.host.len > 0: ca.host elif ca.machineId.len > 0: ca.machineId else: "remote"
+            echo "[garden] Skipping remote-host agent @" & ca.agent & " (host: " & hostLabel & "; pass --all-hosts or --agent to override)."
+          continue
         if not jsonOutput:
           echo "[garden] Closing active project agent @" & ca.agent & " in Redis..."
         discard execShellCmdEx("rhizo close " & quoteShell(ca.agent))
@@ -2839,6 +2855,10 @@ proc doTeardown*(
     # Close configured swarm workers and default triad fallbacks if not already closed
     for w in cfg.workers:
       if w.name.len > 0 and w.name notin closed:
+        if not allHosts and w.name.toLowerAscii() in remoteNames:
+          if w.name notin skippedRemote:
+            skippedRemote.add(w.name)
+          continue
         if not jsonOutput:
           echo "[garden] Closing agent @" & w.name & " in Redis..."
         try:
@@ -2850,6 +2870,10 @@ proc doTeardown*(
     for role in ["architect", "auditor", "implementer"]:
       let wname = proj & "-" & role
       if wname notin closed:
+        if not allHosts and wname.toLowerAscii() in remoteNames:
+          if wname notin skippedRemote:
+            skippedRemote.add(wname)
+          continue
         if not jsonOutput:
           echo "[garden] Closing agent @" & wname & " in Redis..."
         try:
@@ -2877,6 +2901,8 @@ proc doTeardown*(
     jObj["ok"] = %true
     jObj["project"] = %proj
     jObj["closed"] = %closed
+    jObj["skipped_remote"] = %skippedRemote
+    jObj["all_hosts"] = %allHosts
     jObj["tmux_session"] = %targetTmuxSession
     jObj["tmux_killed"] = %tmuxKilled
     jObj["tmux_pane_pids_terminated"] = %terminatedPanePids
@@ -3155,7 +3181,7 @@ proc printSubcommandHelp*(subcmd: string, args: seq[string] = @[]): bool =
     echo "Usage: garden update [--check] [--apply] [--skip <pkg@ver>] [--disable] [--enable] [--json]"
     return true
   of "teardown":
-    echo "Usage: garden teardown [--project <name>]"
+    echo "Usage: garden teardown [--project <name>] [--agent <name>] [--tmux-session <name>] [--kill-tmux] [--all-hosts] [--json]"
     return true
   of "review":
     echo "Usage: garden review [target] [--diff|--audit|--full] [--base <ref>] [--head <ref>] [--uncommitted] [--paths <csv>] [--strategy <auto|multi-lens|sharded>] [-n <count>] [--mode <mode>] [--subagent] [--tmux] [--force-prompts] [--write [file]] [--graph] [--inline] [--sow <title>] [--season <name>] [--sunlight <level>] [--project <proj>] [--project-dir <dir>] [--harness <h>] [--orchestrator <name>] [--json]"
@@ -3874,9 +3900,10 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
     var optAgents: seq[string] = @[]
     var optTmuxSession = ""
     var killTmux = false
+    var allHosts = false
     var jsonOutput = false
-    const tdValidOpts = "--swarm-file, -f, --project-dir, -p, --project, --agent, --agents, --tmux-session, --kill-tmux, --json, -j"
-    const tdUsage = "garden teardown [--swarm-file <file>] [--project-dir <dir>] [--project <name>] [--agent <name>] [--tmux-session <name>] [--kill-tmux] [--json]"
+    const tdValidOpts = "--swarm-file, -f, --project-dir, -p, --project, --agent, --agents, --tmux-session, --kill-tmux, --all-hosts, --json, -j"
+    const tdUsage = "garden teardown [--swarm-file <file>] [--project-dir <dir>] [--project <name>] [--agent <name>] [--tmux-session <name>] [--kill-tmux] [--all-hosts] [--json]"
     var i = 1
     while i < params.len:
       let a = params[i]
@@ -3915,6 +3942,8 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         optTmuxSession = a[15..^1]
       elif a == "--kill-tmux":
         killTmux = true
+      elif a == "--all-hosts":
+        allHosts = true
       elif a in ["--json", "-j"]:
         jsonOutput = true
       elif a in ["--agent", "--agents", "--tmux-session", "--project", "--project-dir", "--swarm-file"] and i + 1 >= params.len:
@@ -3923,7 +3952,7 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
       elif a.startsWith("-"):
         unknownOptionError("teardown", a, tdValidOpts, tdUsage)
       inc i
-    quit(doTeardown(swarmFile, projectDir, optProject, optAgents = optAgents, optTmuxSession = optTmuxSession, killTmux = killTmux, jsonOutput = jsonOutput))
+    quit(doTeardown(swarmFile, projectDir, optProject, optAgents = optAgents, optTmuxSession = optTmuxSession, killTmux = killTmux, allHosts = allHosts, jsonOutput = jsonOutput))
   of "roster-guard", "validate-sender", "ingest-guard":
     var sender = ""
     var jsonOutput = false

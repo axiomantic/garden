@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { execFile as execFileCb } from "node:child_process";
+import { execFile as execFileCb, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -959,8 +959,83 @@ function brainTranscriptPath(homeDir, conversationId) {
   );
 }
 
+let cachedDefaultMachineId;
+
+function readDefaultMachineId() {
+  if (cachedDefaultMachineId !== undefined) {
+    return cachedDefaultMachineId;
+  }
+  for (const p of ["/etc/machine-id", "/var/lib/dbus/machine-id"]) {
+    try {
+      const id = fs.readFileSync(p, "utf8").trim();
+      if (id) {
+        cachedDefaultMachineId = id;
+        return cachedDefaultMachineId;
+      }
+    } catch {
+      // Ignore absent Linux machine-id file.
+    }
+  }
+  if (process.platform === "darwin") {
+    try {
+      const id = execFileSync("sysctl", ["-n", "kern.uuid"], {
+        encoding: "utf8",
+        timeout: 1000,
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+      if (id) {
+        cachedDefaultMachineId = id;
+        return cachedDefaultMachineId;
+      }
+    } catch {
+      // Fallback to hostname below.
+    }
+  }
+  cachedDefaultMachineId = os.hostname() || "localhost";
+  return cachedDefaultMachineId;
+}
+
+export function resolveLocalIdentity(options = {}) {
+  const env = options.env || process.env;
+  const localMachineId = String(
+    options.localMachineId ??
+      (env.GARDEN_MACHINE_ID || env.VINE_MACHINE_ID || env.RHIZO_MACHINE_ID || "").trim()
+  ).trim() || readDefaultMachineId();
+  const localHost = String(
+    options.localHost ??
+      (env.RHIZO_HOSTNAME || env.HOSTNAME || os.hostname() || "localhost").trim()
+  ).trim();
+  return { localMachineId, localHost };
+}
+
+function isLocalRecord(record, localIdentity) {
+  const recMid = String(record?.machine_id ?? record?.machineId ?? "").trim();
+  const recHost = String(record?.host ?? "").trim();
+  const localMid = String(localIdentity?.localMachineId ?? "").trim();
+  const localHost = String(localIdentity?.localHost ?? "").trim();
+
+  if (recMid) {
+    if (localMid) {
+      return recMid.toLowerCase() === localMid.toLowerCase();
+    }
+    if (recHost && localHost) {
+      return recHost.toLowerCase() === localHost.toLowerCase();
+    }
+    return false;
+  }
+  if (recHost) {
+    if (localHost) {
+      return recHost.toLowerCase() === localHost.toLowerCase();
+    }
+    return false;
+  }
+  return true;
+}
+
 export function enrichWorker(raw, options = {}) {
   const homeDir = options.homeDir || os.homedir();
+  const localIdentity = resolveLocalIdentity(options);
+  const isRemote = !isLocalRecord(raw, localIdentity);
   const rawHarness = String(raw?.harness || "").trim().toLowerCase();
   const rawConv = String(raw?.agy_conversation_id || "").trim();
   const rawSession = String(raw?.session_id || "").trim();
@@ -981,13 +1056,13 @@ export function enrichWorker(raw, options = {}) {
   conversationId = conversationId.replace(/^agy:/i, "").trim();
 
   const conversationUri =
-    agentType === "antigravity" && conversationId
+    !isRemote && agentType === "antigravity" && conversationId
       ? `conversation://${conversationId}`
       : "";
 
   let transcriptPath = "";
   let transcriptUri = "";
-  if (isSafeConversationId(conversationId)) {
+  if (!isRemote && isSafeConversationId(conversationId)) {
     const candidate = brainTranscriptPath(homeDir, conversationId);
     if (fs.existsSync(candidate)) {
       transcriptPath = candidate;
@@ -1008,6 +1083,8 @@ export function enrichWorker(raw, options = {}) {
     session_id: rawSession,
     agy_conversation_id: rawConv,
     host: String(raw?.host || ""),
+    machine_id: String(raw?.machine_id || raw?.machineId || ""),
+    isRemote,
     cwd: String(raw?.cwd || ""),
     last_seen: Number(raw?.last_seen) || 0,
     updated_at: Number(raw?.updated_at) || 0,
@@ -1046,9 +1123,33 @@ const PRUNABLE_STRAND_STATES = new Set([
 
 export function evaluateStrandPrunable(strand, options = {}) {
   const existsSyncFn = options.existsSync || fs.existsSync;
+  const localIdentity = resolveLocalIdentity(options);
+  const isRemote = !isLocalRecord(strand, localIdentity);
   const stateUpper = strandStateValue(strand);
   const statusUpper = String(strand?.status || "").toUpperCase();
   const strandPath = String(strand?.strand_path ?? strand?.strandPath ?? "");
+
+  if (isRemote) {
+    if (PROTECTED_STRAND_STATES.has(stateUpper) || PROTECTED_STRAND_STATES.has(statusUpper)) {
+      const label = PROTECTED_STRAND_STATES.has(stateUpper) ? stateUpper : statusUpper;
+      return {
+        prunable: false,
+        strandDirExists: false,
+        isRemote: true,
+        reason: `Refusing to prune strand in protected state ${label}.`,
+      };
+    }
+    if (PRUNABLE_STRAND_STATES.has(stateUpper) || PRUNABLE_STRAND_STATES.has(statusUpper)) {
+      return { prunable: true, strandDirExists: false, isRemote: true, reason: "" };
+    }
+    return {
+      prunable: false,
+      strandDirExists: false,
+      isRemote: true,
+      reason: "remote_active",
+    };
+  }
+
   let strandDirExists = false;
   if (strandPath) {
     try {
@@ -1063,18 +1164,20 @@ export function evaluateStrandPrunable(strand, options = {}) {
     return {
       prunable: false,
       strandDirExists,
+      isRemote: false,
       reason: `Refusing to prune strand in protected state ${label}.`,
     };
   }
   if (PRUNABLE_STRAND_STATES.has(stateUpper) || PRUNABLE_STRAND_STATES.has(statusUpper)) {
-    return { prunable: true, strandDirExists, reason: "" };
+    return { prunable: true, strandDirExists, isRemote: false, reason: "" };
   }
   if (!strandDirExists) {
-    return { prunable: true, strandDirExists, reason: "" };
+    return { prunable: true, strandDirExists, isRemote: false, reason: "" };
   }
   return {
     prunable: false,
     strandDirExists,
+    isRemote: false,
     reason: `Refusing to prune active live strand in state ${stateUpper} while workspace exists on disk (${strandPath}).`,
   };
 }
@@ -1365,7 +1468,12 @@ async function handlePruneStrand(args, deps) {
       return toolError(`Strand not found: ${taskId}`);
     }
 
-    const prunability = evaluateStrandPrunable(strand, { existsSync: existsSyncFn });
+    const prunability = evaluateStrandPrunable(strand, {
+      existsSync: existsSyncFn,
+      localMachineId: deps.localMachineId,
+      localHost: deps.localHost,
+      env: deps.env,
+    });
     if (!prunability.prunable) {
       return toolError(prunability.reason);
     }
@@ -1374,7 +1482,7 @@ async function handlePruneStrand(args, deps) {
     const canonicalRepo = String(strand.canonical_repo || strand.canonicalRepo || "");
     let removedDir = false;
 
-    if (strandPath && existsSyncFn(strandPath)) {
+    if (!prunability.isRemote && strandPath && existsSyncFn(strandPath)) {
       const resolvedStrand = path.resolve(strandPath);
       const resolvedCanon = canonicalRepo ? path.resolve(canonicalRepo) : "";
       const resolvedProj = path.resolve(effectiveDir);
@@ -1595,7 +1703,8 @@ export async function collectDashboardSnapshot(options = {}) {
     }
   }
 
-  const workers = rawRedisData.agents.map((a) => enrichWorker(a, { homeDir }));
+  const localIdentity = resolveLocalIdentity(options);
+  const workers = rawRedisData.agents.map((a) => enrichWorker(a, { homeDir, ...localIdentity }));
   const agentsByName = new Map();
   for (const w of workers) {
     if (w.agent) {
@@ -1643,7 +1752,7 @@ export async function collectDashboardSnapshot(options = {}) {
       const strandPath = String(st?.strand_path ?? st?.strandPath ?? "");
       const prunability = evaluateStrandPrunable(
         { ...st, state: stateUpper, lifecycle_state: stateUpper, strand_path: strandPath },
-        { existsSync: options.existsSync }
+        { existsSync: options.existsSync, ...localIdentity }
       );
 
       return {
@@ -1656,6 +1765,7 @@ export async function collectDashboardSnapshot(options = {}) {
         lifecycle_state: stateUpper,
         strandDirExists: prunability.strandDirExists,
         prunable: prunability.prunable,
+        isRemote: prunability.isRemote,
         authorTranscriptUri: authorWorker?.transcriptUri || "",
         auditorTranscriptUri: auditorWorker?.transcriptUri || "",
         reports: linkedReports,
@@ -1773,6 +1883,8 @@ export async function collectDashboardSnapshot(options = {}) {
     redisConnected,
     projectDir: effectiveDir,
     project: path.basename(effectiveDir),
+    localHost: localIdentity.localHost,
+    localMachineId: localIdentity.localMachineId,
     summary,
     journalCount: journal.length,
     queueItemCount,

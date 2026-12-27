@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Multi-Host Safe Foundation & Two-Tier Cluster E2E Harness (`plugin/mcp/*`, `src/*`, `tests/cluster_local_e2e.test.mjs`, `tests/e2e_cluster/*`, `justfile`)**:
+  - Added `rediss://`, `valkeys://`, `valkey://`, and ACL `AUTH <username> <password>` support to `plugin/mcp/redis-client.mjs` via `node:tls` (`RHIZO_REDIS_TLS_CA` / `GARDEN_REDIS_TLS_CA`, `RHIZO_REDIS_TLS_INSECURE`).
+  - Emitted `host`, `machine_id`, and `repo_id` on strands (and `machine_id` on agents) in `plugin/mcp/monitor.lua`.
+  - Updated `plugin/mcp/server.mjs` and `plugin/mcp/dashboard.html` for host-safe pruning (`evaluateStrandPrunable` returns `{ prunable: false, reason: "remote_active" }` without local `fs.existsSync` / `fs.rmSync`), remote worker `isRemote` detection disabling local `conversation://` clicks and transcript checks, `Host` column on Strands, and auto-shown `Host` column on Workers when multiple hosts exist.
+  - Centralized `resolveCanonicalProjectName`, `normalizeOriginSlug`, `getLocalHostName`, `getLocalMachineId`, and `isLocalHostRecord` in `src/seed.nim` and wired `src/garden.nim` (`loadSwarmConfig`, `hookLoadProjectDefaults`, `buildHandoffTelemetry`), `src/germinate.nim`, and `src/roadmap.nim`.
+  - Updated `src/doctor.nim` to classify cross-machine strands as `remote` (not `orphaned`) and include handle `host` metadata, and updated `garden teardown` with `--all-hosts` and remote-host agent skip protection.
+  - Added Tier 1 local subprocess E2E (`tests/cluster_local_e2e.test.mjs`, `just test-cluster-local`) and Tier 2 3-container TLS+ACL Docker Compose E2E (`tests/e2e_cluster/`, `just test-cluster-e2e`).
+
 ## [0.2.49] - 2026-12-23
 
 ### Changed

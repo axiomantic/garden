@@ -23,6 +23,8 @@ import {
   TOOL_DEFINITIONS,
   collectDashboardSnapshot,
   createDashboardRuntime,
+  enrichWorker,
+  evaluateStrandPrunable,
   handleJsonRpcMessage,
   isAllowedReportPath,
   isTempWorkspacePath,
@@ -132,7 +134,33 @@ test("parseRedisUrl and resolveRedisConfig enforce Rhizo URL and TOML precedence
     username: "",
     password: "secret",
     db: 2,
+    tls: false,
   });
+  assert.deepEqual(parseRedisUrl("rediss://clusteruser:clusterpass@hub.internal:6380/1"), {
+    host: "hub.internal",
+    port: 6380,
+    username: "clusteruser",
+    password: "clusterpass",
+    db: 1,
+    tls: true,
+  });
+  assert.deepEqual(parseRedisUrl("valkeys://alice:p%40ss@valkey.internal/3"), {
+    host: "valkey.internal",
+    port: 6379,
+    username: "alice",
+    password: "p@ss",
+    db: 3,
+    tls: true,
+  });
+  assert.deepEqual(parseRedisUrl("valkey://127.0.0.1:6379"), {
+    host: "127.0.0.1",
+    port: 6379,
+    username: "",
+    password: "",
+    db: 0,
+    tls: false,
+  });
+  assert.throws(() => parseRedisUrl("http://127.0.0.1:6379"), /Unsupported Redis protocol/);
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "rhizo-cfg-"));
   const homeDir = path.join(tmpRoot, "home");
@@ -257,7 +285,7 @@ test("live Redis EVALSHA monitor.lua, NOSCRIPT fallback, Pub/Sub PSUBSCRIBE wake
       "agy_conversation_id",
       convId,
       "host",
-      "mac-local",
+      os.hostname(),
       "cwd",
       projDir,
       "last_seen",
@@ -2028,4 +2056,177 @@ test("workerReaper reaps idle/exited sessions, respects busy/grace/TTL=0/who-fai
     mcpDeps
   );
   assert.equal(wiredReaper.getTrackedSessions().length, 0);
+});
+
+test("multi-host safety: evaluateStrandPrunable, enrichWorker, ACL AUTH, and dashboard Host UI", async () => {
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "garden-multihost-home-"));
+  const convId = "99999999-8888-7777-6666-555555555555";
+  const txDir = path.join(tmpHome, ".gemini", "antigravity", "brain", convId, ".system_generated", "logs");
+  fs.mkdirSync(txDir, { recursive: true });
+  const txFile = path.join(txDir, "transcript.jsonl");
+  fs.writeFileSync(txFile, '{"ok":true}\n', "utf8");
+
+  try {
+    // 1. evaluateStrandPrunable must NEVER call existsSync for remote strands
+    let existsCalls = 0;
+    const spyExists = () => {
+      existsCalls += 1;
+      return false;
+    };
+
+    const remoteActive = evaluateStrandPrunable(
+      { task_id: "t-rem-act", state: "WORKING", machine_id: "node-b", host: "node-b", strand_path: "/opt/bob/ws/t-rem-act" },
+      { localMachineId: "node-a", localHost: "node-a", existsSync: spyExists }
+    );
+    assert.equal(remoteActive.prunable, false);
+    assert.equal(remoteActive.isRemote, true);
+    assert.equal(remoteActive.reason, "remote_active");
+    assert.equal(existsCalls, 0);
+
+    const remoteProtected = evaluateStrandPrunable(
+      { task_id: "t-rem-sub", state: "SUBMITTED", machine_id: "node-b", strand_path: "/opt/bob/ws/t-rem-sub" },
+      { localMachineId: "node-a", localHost: "node-a", existsSync: spyExists }
+    );
+    assert.equal(remoteProtected.prunable, false);
+    assert.equal(remoteProtected.isRemote, true);
+    assert.equal(existsCalls, 0);
+
+    const remoteWoven = evaluateStrandPrunable(
+      { task_id: "t-rem-wov", state: "WOVEN", machine_id: "node-b", strand_path: "/opt/bob/ws/t-rem-wov" },
+      { localMachineId: "node-a", localHost: "node-a", existsSync: spyExists }
+    );
+    assert.equal(remoteWoven.prunable, true);
+    assert.equal(remoteWoven.isRemote, true);
+    assert.equal(existsCalls, 0);
+
+    const localMissing = evaluateStrandPrunable(
+      { task_id: "t-loc-miss", state: "PROVISIONED", machine_id: "node-a", strand_path: "/nonexistent/local" },
+      { localMachineId: "node-a", localHost: "node-a", existsSync: spyExists }
+    );
+    assert.equal(localMissing.prunable, true);
+    assert.equal(localMissing.isRemote, false);
+    assert.equal(existsCalls, 1);
+
+    // 2. handlePruneStrand refuses active remote strand and never removes a local path matching a remote strand's path
+    let remoteExistsChecks = 0;
+    const mockRedis = {
+      evalScript: async (lua) => {
+        if (lua.includes("prune_for_prefix")) {
+          return JSON.stringify({ ok: true, status: "OK", id: "t-rem-woven-decoy", action: "pruned" });
+        }
+        return JSON.stringify({ now: 1700000000, agents: [], strands: [] });
+      },
+      command: async (cmd, key) => {
+        if (cmd === "HGETALL" && String(key).endsWith("strand:t-rem-woven-decoy")) {
+          return [
+            "id", "t-rem-woven-decoy",
+            "task_id", "t-rem-woven-decoy",
+            "state", "WOVEN",
+            "machine_id", "node-b",
+            "host", "node-b",
+            "strand_path", os.homedir(),
+            "canonical_repo", REPO_ROOT,
+          ];
+        }
+        return [];
+      },
+    };
+    const pruneRes = await handleJsonRpcMessage(
+      {
+        jsonrpc: "2.0",
+        id: 501,
+        method: "tools/call",
+        params: { name: "garden_prune_strand", arguments: { taskId: "t-rem-woven-decoy" } },
+      },
+      {
+        projectDir: REPO_ROOT,
+        redisClient: mockRedis,
+        localMachineId: "node-a",
+        localHost: "node-a",
+        existsSync: () => {
+          remoteExistsChecks += 1;
+          return true;
+        },
+      }
+    );
+    assert.equal(pruneRes.result.isError, undefined);
+    assert.equal(pruneRes.result.structuredContent.removedDir, false);
+    assert.equal(remoteExistsChecks, 0);
+
+    // 3. enrichWorker disables conversationUri & local transcript for remote workers
+    const localW = enrichWorker(
+      { agent: "w-local", harness: "antigravity", agy_conversation_id: convId, host: "node-a", machine_id: "node-a" },
+      { homeDir: tmpHome, localMachineId: "node-a", localHost: "node-a" }
+    );
+    assert.equal(localW.isRemote, false);
+    assert.equal(localW.conversationUri, `conversation://${convId}`);
+    assert.equal(localW.transcriptUri, pathToFileURL(txFile).href);
+
+    const remoteW = enrichWorker(
+      { agent: "w-remote", harness: "antigravity", agy_conversation_id: convId, host: "node-b", machine_id: "node-b" },
+      { homeDir: tmpHome, localMachineId: "node-a", localHost: "node-a" }
+    );
+    assert.equal(remoteW.isRemote, true);
+    assert.equal(remoteW.conversationUri, "");
+    assert.equal(remoteW.transcriptUri, "");
+
+    // 4. ACL AUTH username password sent by both RedisClient and RedisSubscriber
+    const { createServer } = await import("node:net");
+    const seenCmds = [];
+    const srv = createServer((sock) => {
+      const parser = new Resp2Parser();
+      sock.on("data", (chunk) => {
+        for (const frame of parser.push(chunk)) {
+          seenCmds.push(frame);
+          if (Array.isArray(frame) && frame[0] === "AUTH") {
+            sock.write("+OK\r\n");
+          } else if (Array.isArray(frame) && frame[0] === "PING") {
+            sock.write("+PONG\r\n");
+          } else if (Array.isArray(frame) && frame[0] === "PSUBSCRIBE") {
+            sock.write(`*3\r\n$10\r\npsubscribe\r\n$${frame[1].length}\r\n${frame[1]}\r\n:1\r\n`);
+          }
+        }
+      });
+    });
+    await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+    const port = srv.address().port;
+    const aclUrl = `redis://clusteruser:clusterpass@127.0.0.1:${port}/0`;
+    const cli = new RedisClient({ redisUrl: aclUrl });
+    const sub = new RedisSubscriber({ redisUrl: aclUrl, patterns: ["rhizo:events:*"] });
+    try {
+      assert.equal(await cli.ping(), "PONG");
+      await new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error("subscriber connect timeout")), 2000);
+        sub.once("connected", () => {
+          clearTimeout(t);
+          resolve();
+        });
+        sub.once("error", (err) => {
+          clearTimeout(t);
+          reject(err);
+        });
+        sub.start();
+      });
+      const authCalls = seenCmds.filter((c) => Array.isArray(c) && c[0] === "AUTH");
+      assert.equal(authCalls.length, 2);
+      assert.deepEqual(authCalls[0], ["AUTH", "clusteruser", "clusterpass"]);
+      assert.deepEqual(authCalls[1], ["AUTH", "clusteruser", "clusterpass"]);
+    } finally {
+      sub.close();
+      cli.close();
+      await new Promise((resolve) => srv.close(resolve));
+    }
+
+    // 5. monitor.lua & dashboard.html multi-host invariants
+    assert.ok(MONITOR_LUA.includes("machine_id = h[\"machine_id\"] or \"\""));
+    assert.ok(MONITOR_LUA.includes("repo_id = h[\"repo_id\"] or \"\""));
+    assert.ok(MONITOR_LUA.includes("host = h[\"host\"] or \"\""));
+    const dashHtml = fs.readFileSync(path.join(HERE, "dashboard.html"), "utf8");
+    assert.ok(dashHtml.includes("workerHosts.size > 1"));
+    assert.ok(dashHtml.includes("autoShownWorkerHost"));
+    assert.ok(dashHtml.includes("!row.isRemote"));
+    assert.ok(dashHtml.includes('label: "Host", defaultVisible: true'));
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
 });

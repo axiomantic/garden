@@ -1,7 +1,7 @@
 # tests/test_garden.nim
 # Comprehensive unit & integration tests for Garden CLI and Guide management engine.
 
-import std/[os, osproc, strutils, json, times, unittest]
+import std/[os, osproc, strutils, sequtils, json, times, unittest]
 import ../src/guide
 import ../src/seed
 import ../src/germinate
@@ -2478,6 +2478,103 @@ suite "Garden Doctor, Release, Decoupled Roadmap & Handoff Suite":
     putEnv("PI_SESSION_ID", "pi-1")
     putEnv("EEK_SESSION_ID", "eek-sess-42")
     check detectJournalContext().harness == "Pi"
+
+  test "resolveCanonicalProjectName, doctor remote strands, and teardown host guard":
+    let pidStr = $getCurrentProcessId()
+    let tmpBase = getTempDir() / ("garden_cluster_p1_" & pidStr)
+    let bareRepo = tmpBase / "demo-cluster.git"
+    let checkoutA = tmpBase / "alice-app"
+    let checkoutB = tmpBase / "bob-worker"
+    let mockBin = tmpBase / "mock_bin"
+    let closeLog = mockBin / "closed.log"
+    removeDir(tmpBase)
+    createDir(bareRepo)
+    createDir(mockBin)
+    defer: removeDir(tmpBase)
+
+    # Save & restore env vars used by canonical project resolution / machine identity
+    let savedVars = [
+      ("GARDEN_PROJECT", existsEnv("GARDEN_PROJECT"), getEnv("GARDEN_PROJECT", "")),
+      ("RHIZO_PROJECT", existsEnv("RHIZO_PROJECT"), getEnv("RHIZO_PROJECT", "")),
+      ("GARDEN_MACHINE_ID", existsEnv("GARDEN_MACHINE_ID"), getEnv("GARDEN_MACHINE_ID", "")),
+      ("VINE_MACHINE_ID", existsEnv("VINE_MACHINE_ID"), getEnv("VINE_MACHINE_ID", "")),
+      ("RHIZO_MACHINE_ID", existsEnv("RHIZO_MACHINE_ID"), getEnv("RHIZO_MACHINE_ID", ""))
+    ]
+    for (k, _, _) in savedVars: delEnv(k)
+    defer:
+      for (k, had, val) in savedVars:
+        if had: putEnv(k, val) else: delEnv(k)
+
+    # 1. Unified canonical project name priority: garden.toml -> env -> git origin -> lastPathPart
+    check normalizeOriginSlug("git@github.com:axiomantic/Demo-Repo.git") == "demo-repo"
+    check normalizeOriginSlug("https://github.com/axiomantic/my-app.git/") == "my-app"
+    check normalizeOriginSlug("/srv/git/demo-cluster.git") == "demo-cluster"
+
+    check execCmdEx("git init --bare -q " & quoteShell(bareRepo))[1] == 0
+    check execCmdEx("git clone -q " & quoteShell(bareRepo) & " " & quoteShell(checkoutA))[1] == 0
+    check execCmdEx("git clone -q " & quoteShell(bareRepo) & " " & quoteShell(checkoutB))[1] == 0
+    check resolveCanonicalProjectName(checkoutA) == "demo-cluster"
+    check resolveCanonicalProjectName(checkoutB) == "demo-cluster"
+
+    putEnv("RHIZO_PROJECT", "env-proj")
+    check resolveCanonicalProjectName(checkoutA) == "env-proj"
+    putEnv("GARDEN_PROJECT", "garden-env-proj")
+    check resolveCanonicalProjectName(checkoutA) == "garden-env-proj"
+
+    writeFile(checkoutA / "garden.toml", "[project]\nname = \"Toml-Proj\"\n")
+    check resolveCanonicalProjectName(checkoutA) == "toml-proj"
+    delEnv("GARDEN_PROJECT")
+    delEnv("RHIZO_PROJECT")
+
+    # 2. doctor classifies remote-host strands as remote (not orphaned) and includes host info on handles
+    putEnv("RHIZO_MACHINE_ID", "node-a")
+    writeFile(mockBin / "rhizo",
+      "#!/bin/sh\n" &
+      "if [ \"$1\" = \"--version\" ]; then echo \"rhizo 0.2.43\"; exit 0; fi\n" &
+      "if [ \"$1\" = \"ping\" ]; then echo \"PONG\"; exit 0; fi\n" &
+      "if [ \"$1\" = \"who\" ]; then echo '[{\"agent\":\"local-w\",\"project\":\"toml-proj\",\"status\":\"ACTIVE\",\"listener\":\"LISTENING\",\"host\":\"host-a\",\"machine_id\":\"node-a\"},{\"agent\":\"remote-w\",\"project\":\"toml-proj\",\"status\":\"ACTIVE\",\"listener\":\"LISTENING\",\"host\":\"host-b\",\"machine_id\":\"node-b\"}]'; exit 0; fi\n" &
+      "if [ \"$1\" = \"close\" ]; then echo \"$2\" >> " & quoteShell(closeLog) & "; exit 0; fi\n" &
+      "exit 0\n"
+    )
+    writeFile(mockBin / "vine",
+      "#!/bin/sh\n" &
+      "if [ \"$1\" = \"--version\" ]; then echo \"vine 0.2.37\"; exit 0; fi\n" &
+      "if [ \"$1\" = \"list\" ]; then echo '{\"strands\":[{\"task_id\":\"t-remote\",\"lifecycle_state\":\"WORKING\",\"machine_id\":\"node-b\",\"host\":\"host-b\",\"strand_path\":\"/opt/bob/ws/t-remote\"},{\"task_id\":\"t-orphan\",\"lifecycle_state\":\"WORKING\",\"machine_id\":\"node-a\",\"host\":\"host-a\",\"strand_path\":\"/nonexistent/local/t-orphan\"}]}'; exit 0; fi\n" &
+      "exit 0\n"
+    )
+    writeFile(mockBin / "rift", "#!/bin/sh\nexit 0\n")
+    writeFile(mockBin / "garden", "#!/bin/sh\necho \"garden v0.2.49\"; exit 0\n")
+    for b in ["rhizo", "vine", "rift", "garden"]:
+      setFilePermissions(mockBin / b, {fpUserRead, fpUserWrite, fpUserExec})
+
+    let origPath = getEnv("PATH")
+    putEnv("PATH", mockBin & PathSep & origPath)
+    defer: putEnv("PATH", origPath)
+
+    let (dOut, _) = runGardenInProcess(@["doctor", "--dir", checkoutA, "--json"])
+    let dj = parseJson(dOut.strip())
+    check dj["checks"]["strands"]["remote"].getInt() == 1
+    check dj["checks"]["strands"]["remote_tasks"][0].getStr() == "t-remote"
+    check dj["checks"]["strands"]["orphaned"].getInt() == 1
+    check dj["checks"]["strands"]["orphaned_tasks"][0].getStr() == "t-orphan"
+    check dj["checks"]["rhizo_handles"]["handles"].len == 2
+    check dj["checks"]["rhizo_handles"]["handles"][1]["host"].getStr() == "host-b"
+
+    # 3. doTeardown skips remote-host agents by default, closes them with --all-hosts
+    let (tdOut1, tdCode1) = runGardenInProcess(@["teardown", "--project-dir", checkoutA, "--json"])
+    check tdCode1 == 0
+    let tj1 = parseJson(tdOut1.strip())
+    check tj1["project"].getStr() == "toml-proj"
+    check "local-w" in tj1["closed"].getElems().mapIt(it.getStr())
+    check "remote-w" notin tj1["closed"].getElems().mapIt(it.getStr())
+    check "remote-w" in tj1["skipped_remote"].getElems().mapIt(it.getStr())
+
+    let (tdOut2, tdCode2) = runGardenInProcess(@["teardown", "--project-dir", checkoutA, "--all-hosts", "--json"])
+    check tdCode2 == 0
+    let tj2 = parseJson(tdOut2.strip())
+    check "remote-w" in tj2["closed"].getElems().mapIt(it.getStr())
+    check tj2["all_hosts"].getBool() == true
+
 
 
 

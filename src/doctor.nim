@@ -38,7 +38,9 @@ type
     strandsStatus*: string
     strandsTotal*: int
     strandsActive*: int
+    strandsRemote*: int
     strandsOrphaned*: int
+    remoteTasks*: seq[string]
     orphanedTasks*: seq[string]
     strandsDetail*: string
     handlesStatus*: string
@@ -46,6 +48,7 @@ type
     handlesActive*: int
     handlesStale*: int
     staleAgents*: seq[string]
+    handlesInfo*: seq[tuple[agent: string, host: string, machineId: string, status: string]]
     handlesDetail*: string
     fixes*: seq[string]
     okCount*: int
@@ -278,19 +281,19 @@ proc checkAgentsGuides(root: string): tuple[
   result = (overall, agentsPath, exists, blocks, siblings)
 
 proc checkStrands(root: string): tuple[
-  status: string, total: int, active: int, orphaned: int,
-  orphanedTasks: seq[string], detail: string
+  status: string, total: int, active: int, remote: int, orphaned: int,
+  remoteTasks: seq[string], orphanedTasks: seq[string], detail: string
 ] =
   if findExe("vine").len == 0:
-    return ("warn", 0, 0, 0, @[], "vine binary not found on PATH")
+    return ("warn", 0, 0, 0, 0, @[], @[], "vine binary not found on PATH")
   try:
     let (vOut, vCode) = execShellCmdEx("vine list --repo " & quoteShell(root) & " --json")
     if vCode != 0:
       let msg = firstLineTrimmed(vOut)
-      return ("warn", 0, 0, 0, @[], if msg.len > 0: msg else: "vine list exited with code " & $vCode)
+      return ("warn", 0, 0, 0, 0, @[], @[], if msg.len > 0: msg else: "vine list exited with code " & $vCode)
     let j = parseJsonOutput(vOut)
     if j.isNil:
-      return ("warn", 0, 0, 0, @[], "Unable to parse vine list JSON output")
+      return ("warn", 0, 0, 0, 0, @[], @[], "Unable to parse vine list JSON output")
 
     var strandsArr: JsonNode = nil
     if j.kind == JObject and j.hasKey("strands") and j["strands"].kind == JArray:
@@ -299,46 +302,60 @@ proc checkStrands(root: string): tuple[
       strandsArr = j
 
     if strandsArr.isNil:
-      return ("ok", 0, 0, 0, @[], "0 strands")
+      return ("ok", 0, 0, 0, 0, @[], @[], "0 strands")
 
+    let localMid = getLocalMachineId()
+    let localHost = getLocalHostName()
     var total = strandsArr.len
     var active = 0
+    var remote = 0
     var orphaned = 0
+    var remoteTasks: seq[string] = @[]
     var orphanedTasks: seq[string] = @[]
     for s in strandsArr:
       let tid = if s.hasKey("task_id"): s["task_id"].getStr()
                 elif s.hasKey("id"): s["id"].getStr()
                 else: "unknown"
       let spath = if s.hasKey("strand_path"): s["strand_path"].getStr() else: ""
+      let smid = if s.hasKey("machine_id"): s["machine_id"].getStr() else: ""
+      let shost = if s.hasKey("host"): s["host"].getStr() else: ""
       let st = if s.hasKey("lifecycle_state"): s["lifecycle_state"].getStr().toUpperAscii()
                elif s.hasKey("status"): s["status"].getStr().toUpperAscii()
                else: ""
-      if spath.len > 0 and not dirExists(spath) and st notin ["WOVEN", "PRUNED", "ARCHIVED"]:
+      if not isLocalHostRecord(smid, shost, localMid = localMid, localHost = localHost):
+        inc remote
+        remoteTasks.add(tid)
+      elif spath.len > 0 and not dirExists(spath) and st notin ["WOVEN", "PRUNED", "ARCHIVED"]:
         inc orphaned
         orphanedTasks.add(tid)
       else:
         inc active
 
     let status = if orphaned > 0: "warn" else: "ok"
-    let detail = $active & " active, " & $orphaned & " orphaned"
-    return (status, total, active, orphaned, orphanedTasks, detail)
+    let detail = if remote > 0:
+                   $active & " active, " & $remote & " remote, " & $orphaned & " orphaned"
+                 else:
+                   $active & " active, " & $orphaned & " orphaned"
+    return (status, total, active, remote, orphaned, remoteTasks, orphanedTasks, detail)
   except CatchableError as e:
-    return ("warn", 0, 0, 0, @[], e.msg)
+    return ("warn", 0, 0, 0, 0, @[], @[], e.msg)
 
 proc checkRhizoHandles(): tuple[
   status: string, total: int, active: int, stale: int,
-  staleAgents: seq[string], detail: string
+  staleAgents: seq[string],
+  handlesInfo: seq[tuple[agent: string, host: string, machineId: string, status: string]],
+  detail: string
 ] =
   if findExe("rhizo").len == 0:
-    return ("warn", 0, 0, 0, @[], "rhizo binary not found on PATH")
+    return ("warn", 0, 0, 0, @[], @[], "rhizo binary not found on PATH")
   try:
     let (wOut, wCode) = execShellCmdEx("rhizo who --all --json")
     if wCode != 0:
       let msg = firstLineTrimmed(wOut)
-      return ("warn", 0, 0, 0, @[], if msg.len > 0: msg else: "rhizo who exited with code " & $wCode)
+      return ("warn", 0, 0, 0, @[], @[], if msg.len > 0: msg else: "rhizo who exited with code " & $wCode)
     let j = parseJsonOutput(wOut)
     if j.isNil:
-      return ("warn", 0, 0, 0, @[], "Unable to parse rhizo who JSON output")
+      return ("warn", 0, 0, 0, @[], @[], "Unable to parse rhizo who JSON output")
 
     var agentsArr: JsonNode = nil
     if j.kind == JArray:
@@ -347,18 +364,23 @@ proc checkRhizoHandles(): tuple[
       agentsArr = j["agents"]
 
     if agentsArr.isNil:
-      return ("ok", 0, 0, 0, @[], "0 handles")
+      return ("ok", 0, 0, 0, @[], @[], "0 handles")
 
     var active = 0
     var stale = 0
     var staleAgents: seq[string] = @[]
+    var handlesInfo: seq[tuple[agent: string, host: string, machineId: string, status: string]] = @[]
     for a in agentsArr:
       let name = if a.hasKey("agent"): a["agent"].getStr()
                  elif a.hasKey("name"): a["name"].getStr()
                  else: "unknown"
+      let host = if a.hasKey("host"): a["host"].getStr() else: ""
+      let mid = if a.hasKey("machine_id"): a["machine_id"].getStr() else: ""
       let st = if a.hasKey("status"): a["status"].getStr().toUpperAscii() else: "ACTIVE"
       let listener = if a.hasKey("listener"): a["listener"].getStr().toUpperAscii() else: ""
-      if st == "STALE" or listener == "NO_LISTENER":
+      let isStale = (st == "STALE" or listener == "NO_LISTENER")
+      handlesInfo.add((name, host, mid, if isStale: "STALE" else: "ACTIVE"))
+      if isStale:
         inc stale
         staleAgents.add(name)
       else:
@@ -366,9 +388,9 @@ proc checkRhizoHandles(): tuple[
 
     let status = if stale > 0: "warn" else: "ok"
     let detail = $active & " active, " & $stale & " stale"
-    return (status, agentsArr.len, active, stale, staleAgents, detail)
+    return (status, agentsArr.len, active, stale, staleAgents, handlesInfo, detail)
   except CatchableError as e:
-    return ("warn", 0, 0, 0, @[], e.msg)
+    return ("warn", 0, 0, 0, @[], @[], e.msg)
 
 proc runDoctor*(projectDir: string = "", fix: bool = false, gardenVersion: string = "0.2.49"): DoctorReport =
   ## Run read-only health diagnostics across Redis, binaries, AGENTS.md guides,
@@ -428,7 +450,9 @@ proc runDoctor*(projectDir: string = "", fix: bool = false, gardenVersion: strin
   result.strandsStatus = sCheck.status
   result.strandsTotal = sCheck.total
   result.strandsActive = sCheck.active
+  result.strandsRemote = sCheck.remote
   result.strandsOrphaned = sCheck.orphaned
+  result.remoteTasks = sCheck.remoteTasks
   result.orphanedTasks = sCheck.orphanedTasks
   result.strandsDetail = sCheck.detail
 
@@ -437,6 +461,7 @@ proc runDoctor*(projectDir: string = "", fix: bool = false, gardenVersion: strin
   result.handlesActive = hCheck.active
   result.handlesStale = hCheck.stale
   result.staleAgents = hCheck.staleAgents
+  result.handlesInfo = hCheck.handlesInfo
   result.handlesDetail = hCheck.detail
 
   for st in [result.redisStatus, result.binariesStatus, result.guidesStatus, result.strandsStatus, result.handlesStatus]:
@@ -480,6 +505,15 @@ proc toJson*(rep: DoctorReport): JsonNode =
       "detail": s.detail
     })
 
+  var handlesArr = newJArray()
+  for h in rep.handlesInfo:
+    handlesArr.add(%*{
+      "agent": h.agent,
+      "host": h.host,
+      "machine_id": h.machineId,
+      "status": h.status
+    })
+
   result = %*{
     "ok": rep.ok,
     "status": rep.overallStatus,
@@ -510,7 +544,9 @@ proc toJson*(rep: DoctorReport): JsonNode =
         "status": rep.strandsStatus,
         "total": rep.strandsTotal,
         "active": rep.strandsActive,
+        "remote": rep.strandsRemote,
         "orphaned": rep.strandsOrphaned,
+        "remote_tasks": rep.remoteTasks,
         "orphaned_tasks": rep.orphanedTasks,
         "detail": rep.strandsDetail
       },
@@ -520,6 +556,7 @@ proc toJson*(rep: DoctorReport): JsonNode =
         "active": rep.handlesActive,
         "stale": rep.handlesStale,
         "stale_agents": rep.staleAgents,
+        "handles": handlesArr,
         "detail": rep.handlesDetail
       }
     },
@@ -558,10 +595,18 @@ proc doDoctor*(projectDir: string = "", fix: bool = false, jsonOutput: bool = fa
       echo "         Sibling " & s.repo.alignLeft(7) & ": " & statusTag(s.status) & " " & s.detail
 
     echo statusTag(rep.strandsStatus) & " Vine Strands   : " & rep.strandsDetail
+    if rep.remoteTasks.len > 0:
+      echo "         Remote         : " & rep.remoteTasks.join(", ")
     if rep.orphanedTasks.len > 0:
       echo "         Orphaned       : " & rep.orphanedTasks.join(", ")
 
     echo statusTag(rep.handlesStatus) & " Rhizo Handles  : " & rep.handlesDetail
+    if rep.handlesInfo.len > 0:
+      var hostParts: seq[string] = @[]
+      for h in rep.handlesInfo:
+        let hLabel = if h.host.len > 0: h.host else: (if h.machineId.len > 0: h.machineId else: "unknown")
+        hostParts.add(h.agent & " (" & hLabel & ")")
+      echo "         Hosts          : " & hostParts.join(", ")
     if rep.staleAgents.len > 0:
       echo "         Stale          : " & rep.staleAgents.join(", ")
 

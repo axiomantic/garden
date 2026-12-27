@@ -49,7 +49,7 @@ proc getRoadmapMarkdownPath*(projectRoot: string = ""): string =
 
 proc buildRoadmap*(projectRoot: string = "", filterSeason: string = ""): Roadmap =
   let root = if projectRoot.len > 0: projectRoot else: findProjectRoot()
-  let proj = root.lastPathPart.toLowerAscii().replace(" ", "-")
+  let proj = resolveCanonicalProjectName(root)
 
   result.project = proj
   result.generatedAt = now().utc().format("yyyy-MM-dd'T'HH:mm:ss'Z'")

@@ -1,7 +1,10 @@
 # /Users/eek/Development/garden/src/seed.nim
 # Botanical Task & Roadmap Seed Sowing Module.
 
-import std/[os, osproc, strutils, json, times, algorithm]
+import std/[os, osproc, strutils, json, times, algorithm, nativesockets]
+
+when defined(macosx) or defined(macos) or defined(bsd):
+  proc sysctlbyname(name: cstring, oldp: pointer, oldlenp: ptr csize_t, newp: pointer, newlen: csize_t): cint {.importc: "sysctlbyname", header: "<sys/sysctl.h>".}
 
 type
   SunlightLevel* = enum
@@ -82,6 +85,156 @@ proc findProjectRoot*(startDir: string = ""): string =
       break
     dir = parent
   return canonicalizePath(if startDir.len > 0: startDir else: getCurrentDir())
+
+proc getLocalHostName*(): string =
+  let rh = getEnv("RHIZO_HOSTNAME", "").strip()
+  if rh.len > 0: return rh
+  let eh = getEnv("HOSTNAME", "").strip()
+  if eh.len > 0: return eh
+  try:
+    let h = getHostname().strip()
+    if h.len > 0: return h
+  except CatchableError:
+    discard
+  return "localhost"
+
+proc getLocalMachineId*(): string =
+  for envKey in ["GARDEN_MACHINE_ID", "VINE_MACHINE_ID", "RHIZO_MACHINE_ID"]:
+    let v = getEnv(envKey, "").strip()
+    if v.len > 0: return v
+  when defined(macosx) or defined(macos) or defined(bsd):
+    var buf = newString(64)
+    var size: csize_t = 64
+    if sysctlbyname("kern.uuid", addr buf[0], addr size, nil, 0) == 0:
+      if size > 1:
+        let uid = buf[0 ..< int(size - 1)].strip()
+        if uid.len > 0: return uid
+  for p in ["/etc/machine-id", "/var/lib/dbus/machine-id"]:
+    if fileExists(p):
+      try:
+        let id = readFile(p).strip()
+        if id.len > 0: return id
+      except CatchableError:
+        discard
+  return getLocalHostName()
+
+proc isLocalHostRecord*(machineId, host: string; localMid: string = ""; localHost: string = ""): bool =
+  let recMid = machineId.strip()
+  let recHost = host.strip()
+  let effMid = if localMid.len > 0: localMid.strip() else: getLocalMachineId()
+  let effHost = if localHost.len > 0: localHost.strip() else: getLocalHostName()
+  if recMid.len > 0:
+    if effMid.len > 0:
+      return recMid.toLowerAscii() == effMid.toLowerAscii()
+    if recHost.len > 0 and effHost.len > 0:
+      return recHost.toLowerAscii() == effHost.toLowerAscii()
+    return false
+  if recHost.len > 0:
+    if effHost.len > 0:
+      return recHost.toLowerAscii() == effHost.toLowerAscii()
+    return false
+  return true
+
+proc stripInlineTomlComment(line: string): string =
+  var quoteChar = '\0'
+  var escaped = false
+  for c in line:
+    if escaped:
+      escaped = false
+    elif c == '\\' and quoteChar == '"':
+      escaped = true
+    elif quoteChar == '\0' and (c == '"' or c == '\''):
+      quoteChar = c
+    elif c == quoteChar:
+      quoteChar = '\0'
+    elif c == '#' and quoteChar == '\0':
+      break
+    result.add(c)
+
+proc unquoteSimpleToml(s: string): string =
+  let t = s.strip()
+  if t.len >= 2 and ((t.startsWith("\"") and t.endsWith("\"")) or (t.startsWith("'") and t.endsWith("'"))):
+    return t[1 .. ^2].strip()
+  return t
+
+proc readGardenTomlProjectName(root: string): string =
+  let cfgPath = root / "garden.toml"
+  if not fileExists(cfgPath):
+    return ""
+  let content = try: readFile(cfgPath) except CatchableError: return ""
+  var section = ""
+  var topProject = ""
+  for rawLine in content.splitLines():
+    let line = stripInlineTomlComment(rawLine).strip()
+    if line.len == 0: continue
+    if line.startsWith("[["):
+      section = "array"
+      continue
+    if line.startsWith("[") and line.endsWith("]"):
+      section = line[1 .. ^2].strip().toLowerAscii()
+      continue
+    let eqIdx = line.find('=')
+    if eqIdx <= 0: continue
+    let key = line[0 ..< eqIdx].strip().toLowerAscii()
+    let val = unquoteSimpleToml(line[eqIdx + 1 .. ^1])
+    if val.len == 0: continue
+    if section == "project" and key in ["name", "project"]:
+      return val
+    elif section == "" and key == "project" and topProject.len == 0:
+      topProject = val
+  return topProject
+
+proc normalizeOriginSlug*(rawUrl: string): string =
+  var s = rawUrl.strip()
+  if s.len == 0:
+    return ""
+  while s.len > 1 and (s.endsWith("/") or s.endsWith("\\")):
+    s = s[0 .. ^2]
+  if s.toLowerAscii().endsWith(".git"):
+    s = s[0 .. ^5]
+  while s.len > 1 and (s.endsWith("/") or s.endsWith("\\")):
+    s = s[0 .. ^2]
+  var tail = s
+  let lastSlash = max(tail.rfind('/'), tail.rfind('\\'))
+  if lastSlash >= 0:
+    tail = tail[lastSlash + 1 .. ^1]
+  if not rawUrl.contains("://"):
+    let lastColon = tail.rfind(':')
+    if lastColon >= 0:
+      tail = tail[lastColon + 1 .. ^1]
+  tail = tail.strip().toLowerAscii().replace(" ", "-")
+  return tail
+
+proc resolveCanonicalProjectName*(root: string = ""): string =
+  ## Unified project identity across mismatched host checkout folder names:
+  ## 1. Committed garden.toml ([project].name or top-level project)
+  ## 2. Env var (GARDEN_PROJECT, then RHIZO_PROJECT)
+  ## 3. Normalized git origin remote repo slug
+  ## 4. lastPathPart fallback
+  let effRoot = if root.len > 0: root else: findProjectRoot()
+  let fromToml = readGardenTomlProjectName(effRoot)
+  if fromToml.len > 0:
+    return fromToml.toLowerAscii().replace(" ", "-")
+
+  let envProj = getEnv("GARDEN_PROJECT", getEnv("RHIZO_PROJECT", "")).strip()
+  if envProj.len > 0:
+    return envProj.toLowerAscii().replace(" ", "-")
+
+  if effRoot.len > 0 and dirExists(effRoot):
+    try:
+      let (outp, code) = execCmdEx("git -C " & quoteShell(effRoot) & " config --get remote.origin.url")
+      if code == 0:
+        let slug = normalizeOriginSlug(outp)
+        if slug.len > 0:
+          return slug
+    except CatchableError:
+      discard
+
+  if effRoot.len > 0 and effRoot != "/":
+    let tail = effRoot.lastPathPart.toLowerAscii().replace(" ", "-")
+    if tail.len > 0:
+      return tail
+  return "default"
 
 proc getSeedsDir*(projectRoot: string = ""): string =
   let root = if projectRoot.len > 0: projectRoot else: findProjectRoot()

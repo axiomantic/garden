@@ -4,6 +4,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import tls from "node:tls";
 
 const DEFAULT_REDIS_URL = "redis://127.0.0.1:6379";
 const DEFAULT_PREFIX = "rhizo:";
@@ -154,9 +155,15 @@ export function resolveRedisConfig(options = {}) {
 export function parseRedisUrl(rawUrl = DEFAULT_REDIS_URL) {
   const input = String(rawUrl || DEFAULT_REDIS_URL).trim();
   const parsed = new URL(input.includes("://") ? input : `redis://${input}`);
-  if (parsed.protocol !== "redis:") {
+  if (
+    parsed.protocol !== "redis:" &&
+    parsed.protocol !== "rediss:" &&
+    parsed.protocol !== "valkey:" &&
+    parsed.protocol !== "valkeys:"
+  ) {
     throw new Error(`Unsupported Redis protocol: ${parsed.protocol}`);
   }
+  const useTls = parsed.protocol === "rediss:" || parsed.protocol === "valkeys:";
   const host = parsed.hostname || "127.0.0.1";
   const port = parsed.port ? Number(parsed.port) : 6379;
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
@@ -169,7 +176,31 @@ export function parseRedisUrl(rawUrl = DEFAULT_REDIS_URL) {
   if (!Number.isInteger(db) || db < 0) {
     throw new Error(`Invalid Redis database index in URL: ${rawUrl}`);
   }
-  return { host, port, username, password, db };
+  return { host, port, username, password, db, tls: useTls };
+}
+
+function buildTlsOptions(endpoint, env = process.env) {
+  const caPath = String(env?.RHIZO_REDIS_TLS_CA || env?.GARDEN_REDIS_TLS_CA || "").trim();
+  const opts = {
+    host: endpoint.host,
+    port: endpoint.port,
+    servername: endpoint.host,
+    rejectUnauthorized: env?.RHIZO_REDIS_TLS_INSECURE !== "1",
+  };
+  if (caPath) {
+    opts.ca = fs.readFileSync(caPath);
+  }
+  return opts;
+}
+
+function createRedisSocket(endpoint, env = process.env) {
+  if (endpoint.tls) {
+    return tls.connect(buildTlsOptions(endpoint, env));
+  }
+  return net.createConnection({
+    host: endpoint.host,
+    port: endpoint.port,
+  });
 }
 
 export function encodeCommand(args) {
@@ -283,6 +314,7 @@ export class Resp2Parser {
 
 export class RedisClient {
   constructor(options = {}) {
+    this.env = options.env || process.env;
     const resolved = resolveRedisConfig(options);
     this.redisUrl = resolved.redisUrl;
     this.prefix = resolved.prefix;
@@ -315,11 +347,9 @@ export class RedisClient {
 
   async #openConnection() {
     this.parser = new Resp2Parser();
-    const sock = net.createConnection({
-      host: this.endpoint.host,
-      port: this.endpoint.port,
-    });
+    const sock = createRedisSocket(this.endpoint, this.env);
     sock.setNoDelay(true);
+    const readyEvent = this.endpoint.tls ? "secureConnect" : "connect";
 
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -329,7 +359,7 @@ export class RedisClient {
 
       const onError = (err) => {
         clearTimeout(timer);
-        sock.removeListener("connect", onConnect);
+        sock.removeListener(readyEvent, onConnect);
         reject(err);
       };
       const onConnect = () => {
@@ -338,7 +368,7 @@ export class RedisClient {
         resolve();
       };
       sock.once("error", onError);
-      sock.once("connect", onConnect);
+      sock.once(readyEvent, onConnect);
     });
 
     this.socket = sock;
@@ -466,6 +496,7 @@ export function defaultMonitorPatterns(prefix = DEFAULT_PREFIX) {
 export class RedisSubscriber extends EventEmitter {
   constructor(options = {}) {
     super();
+    this.env = options.env || process.env;
     const resolved = resolveRedisConfig(options);
     this.redisUrl = resolved.redisUrl;
     this.prefix = resolved.prefix;
@@ -495,14 +526,12 @@ export class RedisSubscriber extends EventEmitter {
     this.pendingReplies = [];
     this.subscribed = false;
 
-    const sock = net.createConnection({
-      host: this.endpoint.host,
-      port: this.endpoint.port,
-    });
+    const sock = createRedisSocket(this.endpoint, this.env);
     sock.setNoDelay(true);
     this.socket = sock;
+    const readyEvent = this.endpoint.tls ? "secureConnect" : "connect";
 
-    sock.on("connect", async () => {
+    sock.on(readyEvent, async () => {
       if (this.closed || this.socket !== sock) return;
       try {
         if (this.endpoint.password) {

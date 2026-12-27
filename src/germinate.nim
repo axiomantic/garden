@@ -113,7 +113,7 @@ proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: s
   except CatchableError as e:
     return (false, "Seed not found: '" & seedId & "' (" & e.msg & ")", nil)
 
-  let proj = root.lastPathPart.toLowerAscii().replace(" ", "-")
+  let proj = resolveCanonicalProjectName(root)
   let queue = if customQueue.len > 0: customQueue else: "queue:" & proj & ":tasks"
   let subject = "seed-" & s.id & ": " & s.title
 
@@ -185,7 +185,7 @@ proc germinatePrompt*(seedId: string, targetWorker: string = "", projectRoot: st
     return (false, "Seed not found: '" & seedId & "' (" & e.msg & ")", nil)
 
   let caps = if effectiveCf: discoverContractCapabilities(root) else: ContractCapabilities()
-  let proj = root.lastPathPart.toLowerAscii().replace(" ", "-")
+  let proj = resolveCanonicalProjectName(root)
   let tempBaseDir = (if dirExists("/tmp"): "/tmp" else: getTempDir()) / ("garden-" & proj)
   createDir(tempBaseDir)
   
