@@ -42,15 +42,16 @@ export function buildCandidatePrefixes(prefixes) {
     for (const p of prefixes) {
       if (typeof p === "string" && p.trim()) ordered.push(p.trim());
     }
-  } else if (typeof prefixes === "string" && prefixes.trim()) {
-    ordered.push(prefixes.trim());
-    ordered.push("vine:");
-    ordered.push("rhizo:");
-  } else {
-    ordered.push("vine:");
-    ordered.push("rhizo:");
+    return Array.from(new Set(ordered));
   }
-  return Array.from(new Set(ordered));
+  if (typeof prefixes === "string" && prefixes.trim()) {
+    const trimmed = prefixes.trim();
+    if (trimmed === "rhizo:" || trimmed === "vine:") {
+      return [trimmed, trimmed === "rhizo:" ? "vine:" : "rhizo:"];
+    }
+    return [trimmed];
+  }
+  return ["vine:", "rhizo:"];
 }
 
 export async function readRedisReport(redisClient, taskId, name, prefixes) {

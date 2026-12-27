@@ -1062,7 +1062,10 @@
             const taskId = parsed.searchParams.get("taskId") || "";
             const name = parsed.searchParams.get("name") || "";
             if (canReadResources()) {
-              reportPayload = await readJsonResource(fileOrUri);
+              if (state.projectDir && !parsed.searchParams.has("projectDir")) {
+                parsed.searchParams.set("projectDir", state.projectDir);
+              }
+              reportPayload = await readJsonResource(parsed.toString());
             } else {
               const result = await sendRequest("tools/call", {
                 name: "garden_read_report",
@@ -1647,13 +1650,10 @@
                   const btn = createTextEl("button", "link-btn mono", rep.name || "report");
                   btn.type = "button";
                   if (rep.source === "redis") {
-                    btn.title = rep.truncated ? "Redis report (truncated)" : "Redis report";
+                    btn.title = "Redis report";
                   }
                   btn.addEventListener("click", () => openFileInAuxPane(rep.reportUri, rep.path, rep.name));
                   rowBtns.appendChild(btn);
-                  if (rep.truncated === true) {
-                    rowBtns.appendChild(createTextEl("span", "muted", "[truncated]"));
-                  }
                 }
                 td.appendChild(rowBtns);
               }
@@ -1908,13 +1908,10 @@
             const btn = createTextEl("button", "link-btn mono", row.name || "report");
             btn.type = "button";
             if (row.source === "redis") {
-              btn.title = row.truncated ? "Redis report (truncated)" : "Redis report";
+              btn.title = "Redis report";
             }
             btn.addEventListener("click", () => openFileInAuxPane(row.reportUri, row.path, row.name));
             rowBtns.appendChild(btn);
-            if (row.truncated === true) {
-              rowBtns.appendChild(createTextEl("span", "muted", "[truncated]"));
-            }
             td.appendChild(rowBtns);
             break;
           }

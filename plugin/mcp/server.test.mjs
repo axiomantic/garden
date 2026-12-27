@@ -39,6 +39,7 @@ import {
   parseIdleTtlMinutes,
 } from "./worker-reaper.mjs";
 import {
+  buildCandidatePrefixes,
   buildRedisReportUri,
   discoverRedisReportsForStrand,
   isValidRedisReportParam,
@@ -2311,6 +2312,28 @@ test("reports.mjs: Redis report reads, truncation metadata, param validation, an
   assert.ok(seenKeys.includes("rhizo:strand_report:task-rem-1:audit-latest.md"));
   assert.ok(seenKeys.includes("vine:strand_report:task-rem-1:audit-latest.md"));
 
+  // 2b. Prefix isolation: custom prefixes must NOT expand to vine: or rhizo:
+  assert.deepEqual(buildCandidatePrefixes("isolated:"), ["isolated:"]);
+  assert.deepEqual(buildCandidatePrefixes("rhizo:"), ["rhizo:", "vine:"]);
+  assert.deepEqual(buildCandidatePrefixes("vine:"), ["vine:", "rhizo:"]);
+  assert.deepEqual(buildCandidatePrefixes(undefined), ["vine:", "rhizo:"]);
+
+  const isolatedReportKeys = [];
+  const isolatedRes = await readRedisReport(
+    {
+      command: async (cmd, key) => {
+        if (cmd === "HGETALL") isolatedReportKeys.push(key);
+        return [];
+      },
+    },
+    "task-iso",
+    "gate-latest.md",
+    "isolated:"
+  );
+  assert.equal(isolatedRes.ok, false);
+  assert.equal(isolatedRes.code, "remote_report_unavailable");
+  assert.deepEqual(isolatedReportKeys, ["isolated:strand_report:task-iso:gate-latest.md"]);
+
   // 3. Invalid params rejected via readRedisReport, tools/call, and resources/read
   const badParamRes = await readRedisReport(mockRedis, "../etc", "gate-latest.md", ["vine:"]);
   assert.equal(badParamRes.ok, false);
@@ -2484,6 +2507,20 @@ test("journal.mjs: merges vine:journal and rhizo:journal with deduplication and 
   assert.equal(fallbackCalls, 1);
   assert.equal(downRes.entries[0].event, "local_only");
   assert.match(downRes.warning || "", /fallback/i);
+
+  // Prefix isolation: custom prefix must NOT query vine:journal or rhizo:journal
+  const isoJournalKeys = [];
+  const isoJournalRes = await readRedisJournal(
+    {
+      command: async (cmd, key) => {
+        if (cmd === "XREVRANGE") isoJournalKeys.push(key);
+        return [];
+      },
+    },
+    { prefixes: "isolated:" }
+  );
+  assert.equal(isoJournalRes.source, "redis");
+  assert.deepEqual(isoJournalKeys, ["isolated:journal"]);
 });
 
 test("monitor.lua projects Phase 2 strand report and git-ref fields", () => {
