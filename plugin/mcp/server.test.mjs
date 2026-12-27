@@ -38,6 +38,14 @@ import {
   createWorkerReaper,
   parseIdleTtlMinutes,
 } from "./worker-reaper.mjs";
+import {
+  buildRedisReportUri,
+  discoverRedisReportsForStrand,
+  isValidRedisReportParam,
+  readRedisReport,
+  resolveUnifiedReportRead,
+} from "./reports.mjs";
+import { readRedisJournal } from "./journal.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_DIR = path.resolve(HERE, "..");
@@ -2247,5 +2255,249 @@ test("multi-host safety: evaluateStrandPrunable, enrichWorker, ACL AUTH, and das
     assert.ok(MONITOR_LUA.includes("host = h[\"host\"] or \"\""));
   } finally {
     fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});
+
+test("reports.mjs: Redis report reads, truncation metadata, param validation, and zero remote /tmp fallback", async () => {
+  // 1. Parameter validation rejects traversal, slashes, whitespace, dot, empty
+  for (const valid of ["task-alpha", "gate-latest.md", "audit-round-2.md", "t_1.2"]) {
+    assert.equal(isValidRedisReportParam(valid), true);
+  }
+  for (const bad of ["", ".", "..", "../etc", "a/b", "a\\b", "has space", "a\tb", "a\0b", null, 123]) {
+    assert.equal(isValidRedisReportParam(bad), false, `expected invalid for ${String(bad)}`);
+  }
+  assert.equal(
+    buildRedisReportUri("task-1", "gate-latest.md"),
+    "ui://garden/report?source=redis&taskId=task-1&name=gate-latest.md"
+  );
+  assert.equal(buildRedisReportUri("../bad", "gate-latest.md"), "");
+
+  // 2. Valid Redis report read with truncation metadata across vine:/rhizo: prefixes
+  const seenKeys = [];
+  const mockRedis = {
+    command: async (cmd, key) => {
+      if (cmd !== "HGETALL") return null;
+      seenKeys.push(key);
+      if (key === "vine:strand_report:task-rem-1:audit-latest.md") {
+        return [
+          "content", "# Audit Report\nTruncated body",
+          "sha256", "abc123",
+          "bytes", "29",
+          "orig_bytes", "4096",
+          "truncated", "true",
+          "head_commit", "deadbeef",
+          "merge_tree_sha", "cafebabe",
+          "audit_round", "2",
+          "machine_id", "node-b",
+          "written_at", "2026-12-27T10:00:00Z",
+        ];
+      }
+      return [];
+    },
+  };
+  const okRep = await readRedisReport(mockRedis, "task-rem-1", "audit-latest.md", ["rhizo:", "vine:"]);
+  assert.equal(okRep.ok, true);
+  assert.equal(okRep.source, "redis");
+  assert.equal(okRep.truncated, true);
+  assert.equal(okRep.bytes, 29);
+  assert.equal(okRep.origBytes, 4096);
+  assert.equal(okRep.sha256, "abc123");
+  assert.equal(okRep.headCommit, "deadbeef");
+  assert.equal(okRep.mergeTreeSha, "cafebabe");
+  assert.equal(okRep.auditRound, "2");
+  assert.equal(okRep.machineId, "node-b");
+  assert.equal(okRep.writtenAt, "2026-12-27T10:00:00Z");
+  assert.equal(okRep.reportUri, "ui://garden/report?source=redis&taskId=task-rem-1&name=audit-latest.md");
+  assert.ok(seenKeys.includes("rhizo:strand_report:task-rem-1:audit-latest.md"));
+  assert.ok(seenKeys.includes("vine:strand_report:task-rem-1:audit-latest.md"));
+
+  // 3. Invalid params rejected via readRedisReport, tools/call, and resources/read
+  const badParamRes = await readRedisReport(mockRedis, "../etc", "gate-latest.md", ["vine:"]);
+  assert.equal(badParamRes.ok, false);
+  assert.equal(badParamRes.code, "invalid_report_param");
+
+  const rpcBad = await handleJsonRpcMessage(
+    {
+      jsonrpc: "2.0",
+      id: 701,
+      method: "resources/read",
+      params: { uri: "ui://garden/report?source=redis&taskId=a%2Fb&name=gate-latest.md" },
+    },
+    { redisClient: mockRedis }
+  );
+  assert.equal(rpcBad.error.code, -32602);
+  assert.equal(rpcBad.error.data.code, "invalid_report_param");
+
+  // 4. Remote strand missing Redis report returns remote_report_unavailable and NEVER reads stale local /tmp/vine-*
+  const staleScope = `/tmp/vine-stale-remote-${process.pid}`;
+  const staleFile = path.join(staleScope, "task-rem-miss", "gate-latest.md");
+  fs.mkdirSync(path.dirname(staleFile), { recursive: true });
+  fs.writeFileSync(staleFile, "# STALE LOCAL REPORT", "utf8");
+  try {
+    const missRes = await resolveUnifiedReportRead(
+      { source: "redis", taskId: "task-rem-miss", name: "gate-latest.md", path: staleFile },
+      REPO_ROOT,
+      { redisClient: mockRedis, readLocalReport: () => { throw new Error("must not touch local disk"); } }
+    );
+    assert.equal(missRes.ok, false);
+    assert.equal(missRes.code, "remote_report_unavailable");
+
+    const refuseLocalRes = await resolveUnifiedReportRead(
+      { source: "local", path: staleFile, isRemote: true },
+      REPO_ROOT,
+      { readLocalReport: () => { throw new Error("must not touch local disk"); } }
+    );
+    assert.equal(refuseLocalRes.ok, false);
+    assert.equal(refuseLocalRes.code, "remote_report_unavailable");
+
+    // Snapshot never links local /tmp/vine-* onto a remote strand
+    const snap = await collectDashboardSnapshot({
+      projectDir: REPO_ROOT,
+      localMachineId: "node-a",
+      localHost: "node-a",
+      tmpDirs: ["/tmp"],
+      redisClient: {
+        evalScript: async () => JSON.stringify({
+          now: 1700000000,
+          agents: [],
+          strands: [{
+            id: "task-rem-miss",
+            task_id: "task-rem-miss",
+            project: "garden",
+            state: "SUBMITTED",
+            host: "node-b",
+            machine_id: "node-b",
+            head_commit: "112233",
+            remote_ref: "refs/remotes/origin/strand/task-rem-miss",
+            audit_round: 1,
+            redis_reports: ["audit-latest.md"],
+          }],
+        }),
+        command: async () => [],
+      },
+    });
+    assert.equal(snap.strands.length, 1);
+    assert.equal(snap.strands[0].reports.length, 1);
+    assert.equal(snap.strands[0].reports[0].source, "redis");
+    assert.equal(snap.strands[0].reports[0].name, "audit-latest.md");
+    assert.equal(snap.reports.some((r) => r.path === staleFile), false);
+
+    // discoverRedisReportsForStrand skips invalid names
+    const descs = discoverRedisReportsForStrand({
+      task_id: "task-rem-1",
+      project: "garden",
+      redis_reports: ["gate-latest.md", "../bad", "audit-round-1.md", "gate-latest.md"],
+      isRemote: true,
+    });
+    assert.deepEqual(descs.map((d) => d.name), ["audit-round-1.md", "gate-latest.md"]);
+  } finally {
+    fs.rmSync(staleScope, { recursive: true, force: true });
+  }
+});
+
+test("journal.mjs: merges vine:journal and rhizo:journal with deduplication and offline-only local fallback", async () => {
+  const shared = JSON.stringify({
+    ts: "2026-12-27T09:00:00Z",
+    epoch: 1700000100,
+    event: "gate_passed",
+    source: "vine",
+    project: "garden",
+    task_id: "t-dup",
+    host: "node-b",
+    summary: "Shared entry",
+  });
+  const vineOnly = JSON.stringify({
+    ts: "2026-12-27T10:00:00Z",
+    epoch: 1700000200,
+    event: "audit_approved",
+    source: "vine",
+    project: "garden",
+    task_id: "t-new",
+    host: "node-b",
+    summary: "Vine only",
+  });
+  const rhizoOnly = JSON.stringify({
+    ts: "2026-12-27T08:00:00Z",
+    epoch: 1700000050,
+    event: "seed_planted",
+    source: "garden",
+    project: "garden",
+    seed_id: "s-1",
+    host: "node-a",
+    summary: "Rhizo only",
+  });
+
+  const mergedClient = {
+    command: async (cmd, key) => {
+      if (cmd !== "XREVRANGE") return [];
+      if (key === "vine:journal") {
+        return [
+          ["1700000200000-0", ["payload", vineOnly]],
+          ["1700000100000-0", ["payload", shared]],
+        ];
+      }
+      if (key === "rhizo:journal") {
+        return [
+          ["1700000100000-1", ["payload", shared]],
+          ["1700000050000-0", ["payload", rhizoOnly]],
+        ];
+      }
+      return [];
+    },
+  };
+
+  let fallbackCalls = 0;
+  const merged = await readRedisJournal(mergedClient, {
+    prefixes: ["vine:", "rhizo:"],
+    localFallbackFn: () => {
+      fallbackCalls += 1;
+      return [{ event: "local_only" }];
+    },
+  });
+  assert.equal(merged.source, "redis");
+  assert.equal(fallbackCalls, 0);
+  assert.deepEqual(merged.entries.map((e) => e.event), ["audit_approved", "gate_passed", "seed_planted"]);
+
+  // Empty Redis streams when Redis IS reachable must NOT fall back to local journal.jsonl
+  const emptyClient = { command: async () => [] };
+  const emptyRes = await readRedisJournal(emptyClient, {
+    prefixes: ["vine:", "rhizo:"],
+    localFallbackFn: () => {
+      fallbackCalls += 1;
+      return [{ event: "local_only" }];
+    },
+  });
+  assert.equal(emptyRes.source, "redis");
+  assert.equal(emptyRes.entries.length, 0);
+  assert.equal(fallbackCalls, 0);
+
+  // Offline / failing Redis DOES fall back with warning
+  const downClient = { command: async () => { throw new Error("ECONNREFUSED"); } };
+  const downRes = await readRedisJournal(downClient, {
+    prefixes: ["vine:", "rhizo:"],
+    localFallbackFn: () => {
+      fallbackCalls += 1;
+      return [{ event: "local_only" }];
+    },
+  });
+  assert.equal(downRes.source, "local_fallback");
+  assert.equal(fallbackCalls, 1);
+  assert.equal(downRes.entries[0].event, "local_only");
+  assert.match(downRes.warning || "", /fallback/i);
+});
+
+test("monitor.lua projects Phase 2 strand report and git-ref fields", () => {
+  for (const field of [
+    "head_commit",
+    "merge_tree_sha",
+    "remote_name",
+    "remote_ref",
+    "remote_round_ref",
+    "submit_round",
+    "audit_round",
+    "redis_reports",
+    "strand_reports:",
+  ]) {
+    assert.ok(MONITOR_LUA.includes(field), `monitor.lua missing ${field}`);
   }
 });

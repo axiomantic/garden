@@ -684,6 +684,7 @@
           { key: "project", label: "Project", defaultVisible: true, sortValue: (j) => j.project || "" },
           { key: "task_id", label: "Task", defaultVisible: true, sortValue: (j) => j.task_id || j.seed_id || "" },
           { key: "agent", label: "Agent", defaultVisible: true, sortValue: (j) => j.agent || "" },
+          { key: "host", label: "Host", defaultVisible: true, sortValue: (j) => j.host || j.machine_id || "" },
           { key: "auditor", label: "Auditor", defaultVisible: true, sortValue: (j) => j.auditor || "" },
           { key: "summary", label: "Summary", defaultVisible: true, sortValue: (j) => j.summary || "" },
           { key: "links", label: "Links", defaultVisible: true, sortValue: (j) => j.transcriptUri || j.reportUri || j.seedFileUri || j.traceUrl || "" },
@@ -949,6 +950,10 @@
       }
 
       async function openFileInAuxPane(uri, fallbackPath, fallbackTitle) {
+        if (uri && uri.startsWith("ui://garden/report?")) {
+          await openInlinePreview(uri, fallbackTitle || "Redis Report");
+          return true;
+        }
         if (uri) {
           try {
             const res = await sendRequest("com.google.antigravity/toggle-aux-pane", {
@@ -1042,25 +1047,52 @@
         flushFence();
       }
 
-      async function openInlinePreview(filePath, title) {
-        if (!filePath) return;
+      async function openInlinePreview(fileOrUri, title) {
+        if (!fileOrUri) return;
+        const isRedisUri = fileOrUri.startsWith("ui://garden/report?");
         el.reportDrawer.classList.remove("hidden");
         el.drawerTitle.textContent = title || "File Preview";
-        el.drawerPath.textContent = filePath;
+        el.drawerPath.textContent = fileOrUri;
         clearNode(el.drawerBody);
         el.drawerBody.appendChild(createTextEl("div", "muted", "Loading..."));
         try {
-          let content = "";
-          if (canReadResources()) {
-            const qs = new URLSearchParams({ path: filePath });
+          let reportPayload = null;
+          if (isRedisUri) {
+            const parsed = new URL(fileOrUri);
+            const taskId = parsed.searchParams.get("taskId") || "";
+            const name = parsed.searchParams.get("name") || "";
+            if (canReadResources()) {
+              reportPayload = await readJsonResource(fileOrUri);
+            } else {
+              const result = await sendRequest("tools/call", {
+                name: "garden_read_report",
+                arguments: {
+                  source: "redis",
+                  taskId,
+                  name,
+                  projectDir: state.projectDir || undefined,
+                },
+              });
+              if (result && result.isError) {
+                clearNode(el.drawerBody);
+                el.drawerBody.appendChild(
+                  createTextEl("div", "status-text status-err", result.content?.[0]?.text || "Failed to read report")
+                );
+                return;
+              }
+              reportPayload = result?.structuredContent || {
+                content: result?.content?.[0]?.text ?? "",
+              };
+            }
+          } else if (canReadResources()) {
+            const qs = new URLSearchParams({ path: fileOrUri });
             if (state.projectDir) qs.set("projectDir", state.projectDir);
-            const report = await readJsonResource(`ui://garden/report?${qs.toString()}`);
-            content = report?.content ?? "";
+            reportPayload = await readJsonResource(`ui://garden/report?${qs.toString()}`);
           } else {
             const result = await sendRequest("tools/call", {
               name: "garden_read_report",
               arguments: {
-                path: filePath,
+                path: fileOrUri,
                 projectDir: state.projectDir || undefined,
               },
             });
@@ -1071,9 +1103,18 @@
               );
               return;
             }
-            content = result?.structuredContent?.content ?? result?.content?.[0]?.text ?? "";
+            reportPayload = result?.structuredContent || {
+              content: result?.content?.[0]?.text ?? "",
+            };
           }
-          renderMarkdownSafe(el.drawerBody, content);
+          if (reportPayload && reportPayload.truncated === true) {
+            const bytesLabel =
+              reportPayload.origBytes
+                ? `truncated (${reportPayload.bytes}/${reportPayload.origBytes} bytes)`
+                : "truncated";
+            el.drawerPath.textContent = `${fileOrUri} · ${bytesLabel}`;
+          }
+          renderMarkdownSafe(el.drawerBody, reportPayload?.content ?? "");
         } catch (err) {
           clearNode(el.drawerBody);
           el.drawerBody.appendChild(
@@ -1434,7 +1475,7 @@
           }
           if (tab === "journal") {
             return matchesQuery(
-              [row.event, row.source, row.project, row.task_id, row.seed_id, row.agent, row.auditor, row.harness, row.summary],
+              [row.event, row.source, row.project, row.task_id, row.seed_id, row.agent, row.host, row.machine_id, row.auditor, row.harness, row.summary],
               ts.search
             );
           }
@@ -1605,8 +1646,14 @@
                 for (const rep of reps) {
                   const btn = createTextEl("button", "link-btn mono", rep.name || "report");
                   btn.type = "button";
+                  if (rep.source === "redis") {
+                    btn.title = rep.truncated ? "Redis report (truncated)" : "Redis report";
+                  }
                   btn.addEventListener("click", () => openFileInAuxPane(rep.reportUri, rep.path, rep.name));
                   rowBtns.appendChild(btn);
+                  if (rep.truncated === true) {
+                    rowBtns.appendChild(createTextEl("span", "muted", "[truncated]"));
+                  }
                 }
                 td.appendChild(rowBtns);
               }
@@ -1799,6 +1846,10 @@
             case "agent":
               td.textContent = row.agent || "-";
               break;
+            case "host":
+              td.className = "muted mono";
+              td.textContent = row.host || row.machine_id || "-";
+              break;
             case "auditor":
               td.textContent = row.auditor || "-";
               break;
@@ -1853,10 +1904,18 @@
         // reports
         switch (colKey) {
           case "name": {
+            const rowBtns = createTextEl("div", "btn-row");
             const btn = createTextEl("button", "link-btn mono", row.name || "report");
             btn.type = "button";
+            if (row.source === "redis") {
+              btn.title = row.truncated ? "Redis report (truncated)" : "Redis report";
+            }
             btn.addEventListener("click", () => openFileInAuxPane(row.reportUri, row.path, row.name));
-            td.appendChild(btn);
+            rowBtns.appendChild(btn);
+            if (row.truncated === true) {
+              rowBtns.appendChild(createTextEl("span", "muted", "[truncated]"));
+            }
+            td.appendChild(rowBtns);
             break;
           }
           case "kind":

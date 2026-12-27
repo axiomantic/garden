@@ -1,9 +1,20 @@
 # src/journal.nim
 # Global JSONL event journal for Garden, Rhizo, and Vine telemetry.
 
-import std/[os, strutils, json, times, algorithm]
+import std/[os, strutils, json, times, algorithm, net, uri]
+import seed
 
 type
+  RedisConfig* = object
+    url*: string
+    host*: string
+    port*: int
+    username*: string
+    password*: string
+    db*: int
+    prefix*: string
+    tls*: bool
+
   JournalContext* = object
     agent*: string
     harness*: string
@@ -65,6 +76,126 @@ proc detectJournalContext*(): JournalContext =
     if fileExists(candidate):
       result.transcriptPath = candidate
 
+proc resolveRedisConfig*(): RedisConfig =
+  ## Resolve Redis URL and prefix from standard Rhizo/Valkey/Redis env vars.
+  var rawUrl = ""
+  for k in ["RHIZO_REDIS_URL", "RHIZO_VALKEY_URL", "VALKEY_URL", "REDIS_URL"]:
+    let v = getEnv(k, "").strip()
+    if v.len > 0:
+      rawUrl = v
+      break
+  if rawUrl.len == 0:
+    rawUrl = "redis://127.0.0.1:6379"
+
+  var prefix = ""
+  for k in ["RHIZO_REDIS_PREFIX", "RHIZO_PREFIX", "A2A_REDIS_PREFIX"]:
+    let v = getEnv(k, "").strip()
+    if v.len > 0:
+      prefix = v
+      break
+  if prefix.len == 0:
+    prefix = "rhizo:"
+
+  result = RedisConfig(
+    url: rawUrl,
+    host: "127.0.0.1",
+    port: 6379,
+    username: "",
+    password: "",
+    db: 0,
+    prefix: prefix,
+    tls: false
+  )
+
+  let normalized = if rawUrl.contains("://"): rawUrl else: "redis://" & rawUrl
+  try:
+    let u = parseUri(normalized)
+    let scheme = u.scheme.toLowerAscii()
+    result.tls = (scheme == "rediss" or scheme == "valkeys")
+    if u.hostname.len > 0:
+      result.host = u.hostname
+    if u.port.len > 0:
+      result.port = parseInt(u.port)
+    if u.username.len > 0:
+      result.username = decodeUrl(u.username)
+    if u.password.len > 0:
+      result.password = decodeUrl(u.password)
+    let dbStr = u.path.strip(chars = {'/'})
+    if dbStr.len > 0 and isAllDigits(dbStr):
+      result.db = parseInt(dbStr)
+  except CatchableError:
+    discard
+
+proc encodeRespCommand*(args: openArray[string]): string =
+  result = "*" & $args.len & "\r\n"
+  for arg in args:
+    result.add("$" & $arg.len & "\r\n" & arg & "\r\n")
+
+proc readRespReply(sock: Socket, timeoutMs: int): tuple[ok: bool, kind: char, value: string] =
+  let header = sock.recvLine(timeout = timeoutMs)
+  if header.len == 0:
+    return (false, '\0', "empty reply or timeout")
+  let kind = header[0]
+  let rest = if header.len > 1: header[1 .. ^1] else: ""
+  case kind
+  of '+', ':':
+    return (true, kind, rest)
+  of '-':
+    return (false, kind, rest)
+  of '$':
+    let n = try: parseInt(rest.strip()) except CatchableError: -1
+    if n < 0:
+      return (true, '$', "")
+    var buf = ""
+    if n > 0:
+      buf = sock.recv(n, timeout = timeoutMs)
+    discard sock.recv(2, timeout = timeoutMs) # trailing CRLF
+    return (true, '$', buf)
+  else:
+    return (true, kind, rest)
+
+proc redisExecRaw*(
+  args: openArray[string];
+  cfg: RedisConfig = resolveRedisConfig();
+  timeoutMs: int = 500
+): tuple[ok: bool, kind: char, value: string, err: string] =
+  ## Minimal zero-dependency RESP2 client for best-effort Redis stream & doctor calls.
+  if cfg.tls:
+    when not defined(ssl):
+      return (false, '\0', "", "TLS Redis URL requires -d:ssl build")
+
+  var sock: Socket = nil
+  try:
+    sock = newSocket()
+    sock.connect(cfg.host, Port(cfg.port), timeout = timeoutMs)
+    if cfg.tls:
+      when defined(ssl):
+        let ctx = newContext(verifyMode = CVerifyPeer)
+        wrapConnectedSocket(ctx, sock, handshakeAsClient, cfg.host)
+    if cfg.password.len > 0:
+      let authArgs =
+        if cfg.username.len > 0: @["AUTH", cfg.username, cfg.password]
+        else: @["AUTH", cfg.password]
+      sock.send(encodeRespCommand(authArgs))
+      let aRes = readRespReply(sock, timeoutMs)
+      if not aRes.ok:
+        return (false, aRes.kind, "", "AUTH failed: " & aRes.value)
+    if cfg.db > 0:
+      sock.send(encodeRespCommand(["SELECT", $cfg.db]))
+      let sRes = readRespReply(sock, timeoutMs)
+      if not sRes.ok:
+        return (false, sRes.kind, "", "SELECT failed: " & sRes.value)
+    sock.send(encodeRespCommand(args))
+    let rep = readRespReply(sock, timeoutMs)
+    if not rep.ok:
+      return (false, rep.kind, "", rep.value)
+    return (true, rep.kind, rep.value, "")
+  except CatchableError as e:
+    return (false, '\0', "", e.msg)
+  finally:
+    if not sock.isNil:
+      try: sock.close() except CatchableError: discard
+
 proc appendJournalEntry*(
   event, source, project: string;
   taskId = "",
@@ -77,7 +208,8 @@ proc appendJournalEntry*(
   summary = "",
   details: JsonNode = newJNull()
 ) =
-  ## Append a compact 1-line JSONL event record to the global Garden journal.
+  ## Append a compact 1-line JSONL event record to the local Garden journal and
+  ## best-effort dual-write to the Redis `{pfx}journal` stream when reachable.
   when defined(inProcessTest):
     if getEnv("GARDEN_JOURNAL_PATH", "").strip().len == 0 and
        getEnv("GARDEN_JOURNAL_ENABLE", "").strip().toLowerAscii() notin ["1", "true", "yes"]:
@@ -104,11 +236,14 @@ proc appendJournalEntry*(
     "agent": agent,
     "auditor": auditor,
     "harness": harness,
+    "host": getLocalHostName(),
+    "machine_id": getLocalMachineId(),
     "conversation_id": conversationId,
     "transcript_path": transcriptPath,
     "summary": summary,
     "details": detailsNode
   }
+  let jsonLine = $entry
 
   try:
     let pDir = jPath.parentDir()
@@ -116,11 +251,36 @@ proc appendJournalEntry*(
       createDir(pDir)
     let f = open(jPath, fmAppend)
     try:
-      f.writeLine($entry)
+      f.writeLine(jsonLine)
     finally:
       f.close()
   except CatchableError:
     discard
+
+  let shouldWriteRedis =
+    when defined(inProcessTest):
+      getEnv("GARDEN_JOURNAL_REDIS_ENABLE", "").strip().toLowerAscii() in ["1", "true", "yes"]
+    else:
+      getEnv("GARDEN_JOURNAL_REDIS", "").strip().toLowerAscii() notin ["0", "false", "no"]
+
+  if shouldWriteRedis:
+    try:
+      let cfg = resolveRedisConfig()
+      let pfx = cfg.prefix
+      let xRes = redisExecRaw(
+        ["XADD", pfx & "journal", "MAXLEN", "~", "5000", "*", "payload", jsonLine],
+        cfg = cfg,
+        timeoutMs = 500
+      )
+      if xRes.ok:
+        let monJson = $(%*{
+          "domain": "journal",
+          "event": event,
+          "project": project
+        })
+        discard redisExecRaw(["PUBLISH", pfx & "events:monitor", monJson], cfg = cfg, timeoutMs = 500)
+    except CatchableError:
+      discard
 
 proc stripFractionalSeconds(iso: string): string =
   let dotIdx = iso.find('.')

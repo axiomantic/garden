@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Cluster Phase 2: Redis Reports, Shared Journal Stream & Multi-Host Doctor (`plugin/mcp/reports.mjs`, `plugin/mcp/journal.mjs`, `plugin/mcp/monitor.lua`, `plugin/mcp/server.mjs`, `plugin/mcp/dashboard.html`, `src/journal.nim`, `src/doctor.nim`)**:
+  - Added cohesive `plugin/mcp/reports.mjs` supporting Redis-backed report reads (`{pfx}strand_report:<task_id>:<name>` across configured, `vine:`, and `rhizo:` prefixes), strict `taskId`/`name` validation, `ui://garden/report?source=redis&...` URIs, truncation metadata passthrough, and zero silent fallback to stale local `/tmp/vine-*` reports for remote strands (`remote_report_unavailable`).
+  - Added cohesive `plugin/mcp/journal.mjs` reading and deduplicating `{pfx}journal` streams via `XREVRANGE` across `vine:`/`rhizo:`/configured prefixes, falling back to local `journal.jsonl` only when Redis is unavailable (`source: "local_fallback"` with warning).
+  - Updated `plugin/mcp/monitor.lua` to project `head_commit`, `merge_tree_sha`, `remote_name`, `remote_ref`, `remote_round_ref`, `submit_round`, `audit_round`, and `redis_reports` (`SMEMBERS {pfx}strand_reports:<sid>`).
+  - Wired `server.mjs` and `dashboard.html` to render Redis-backed and local reports (with truncation indicators and `ui://garden/report` / `garden_read_report` routing) and host attribution on journal entries while removing replaced local-only remote report/journal fallback paths.
+  - Added zero-dependency RESP2 best-effort dual-write to `{pfx}journal` (`XADD MAXLEN ~ 5000 * payload <jsonLine>`) and `host`/`machine_id` attribution in `src/journal.nim`.
+  - Added non-destructive `git_remote` (with credential sanitization), `journal` stream health, and degraded Phase 1 remote strand checks (`missing remote_ref` / `missing redis_reports`) to `src/doctor.nim`.
+
 ## [0.2.50] - 2026-12-27
 
 ### Added

@@ -1,10 +1,11 @@
 # src/doctor.nim
 # Read-only health diagnostics (and safe mechanical --fix) for the Garden/Rhizo/Vine triad.
 
-import std/[os, osproc, strutils, json]
+import std/[os, osproc, strutils, json, uri]
 import seed
 import guide
 import update
+import journal
 
 type
   DoctorToolCheck* = object
@@ -39,10 +40,25 @@ type
     strandsTotal*: int
     strandsActive*: int
     strandsRemote*: int
+    strandsDegradedRemote*: int
     strandsOrphaned*: int
     remoteTasks*: seq[string]
+    degradedRemoteTasks*: seq[string]
+    remoteIssues*: seq[tuple[taskId: string, missingRemoteRef: bool, missingRedisReports: bool, detail: string]]
     orphanedTasks*: seq[string]
     strandsDetail*: string
+    gitRemoteStatus*: string
+    gitRemoteConfigured*: bool
+    gitRemoteName*: string
+    gitRemoteUrl*: string
+    gitRemoteDetail*: string
+    journalStatus*: string
+    journalPrefix*: string
+    journalStream*: string
+    journalReachable*: bool
+    journalExists*: bool
+    journalLength*: int64
+    journalDetail*: string
     handlesStatus*: string
     handlesTotal*: int
     handlesActive*: int
@@ -280,20 +296,92 @@ proc checkAgentsGuides(root: string): tuple[
 
   result = (overall, agentsPath, exists, blocks, siblings)
 
+proc sanitizeRemoteUrl(rawUrl: string): string =
+  let trimmed = rawUrl.strip()
+  if trimmed.len == 0 or not trimmed.contains("://"):
+    return trimmed
+  try:
+    var u = parseUri(trimmed)
+    if u.username.len > 0 or u.password.len > 0:
+      u.username = ""
+      u.password = ""
+      return $u
+  except CatchableError:
+    discard
+  return trimmed
+
+proc checkGitRemote(root: string, remoteStrandCount: int): tuple[
+  status: string, configured: bool, remoteName: string, url: string, detail: string
+] =
+  let gitMarker = root / ".git"
+  if not dirExists(gitMarker) and not fileExists(gitMarker):
+    return ("ok", false, "", "", "not a git repository")
+  try:
+    let (rOut, rCode) = execShellCmdEx("git -C " & quoteShell(root) & " remote")
+    if rCode != 0:
+      return ("ok", false, "", "", "unable to inspect git remotes")
+    var remotes: seq[string] = @[]
+    for line in rOut.splitLines():
+      let r = line.strip()
+      if r.len > 0:
+        remotes.add(r)
+    if remotes.len == 0:
+      if remoteStrandCount > 0:
+        return ("warn", false, "", "", "no git remote configured (required for multi-host strands)")
+      return ("ok", false, "", "", "no git remote configured (single-host mode)")
+    let chosen = if "origin" in remotes: "origin" else: remotes[0]
+    let (uOut, uCode) = execShellCmdEx("git -C " & quoteShell(root) & " config --get " & quoteShell("remote." & chosen & ".url"))
+    let cleanUrl = if uCode == 0: sanitizeRemoteUrl(uOut) else: ""
+    if cleanUrl.len > 0 and not cleanUrl.contains("://") and not cleanUrl.contains("@"):
+      let reachable = dirExists(cleanUrl) or fileExists(cleanUrl)
+      if not reachable and remoteStrandCount > 0:
+        return ("warn", true, chosen, cleanUrl, chosen & "=" & cleanUrl & " (local remote path missing)")
+    return ("ok", true, chosen, cleanUrl, if cleanUrl.len > 0: chosen & "=" & cleanUrl else: chosen & " configured")
+  except CatchableError as e:
+    return ("warn", false, "", "", e.msg)
+
+proc checkRedisJournal(redisOk: bool, remoteStrandCount: int): tuple[
+  status: string, prefix: string, stream: string, reachable: bool,
+  exists: bool, length: int64, detail: string
+] =
+  let cfg = resolveRedisConfig()
+  let streamKey = cfg.prefix & "journal"
+  let tRes = redisExecRaw(["TYPE", streamKey], cfg = cfg, timeoutMs = 500)
+  if not tRes.ok:
+    if not redisOk:
+      return ("warn", cfg.prefix, streamKey, false, false, 0, "Redis unreachable for " & streamKey)
+    if remoteStrandCount > 0:
+      return ("warn", cfg.prefix, streamKey, false, false, 0, "cannot reach " & streamKey & " (" & tRes.err & ")")
+    return ("ok", cfg.prefix, streamKey, false, false, 0, "stream check skipped (direct Redis socket unavailable)")
+
+  let keyType = tRes.value.strip().toLowerAscii()
+  if keyType == "none":
+    if remoteStrandCount > 0:
+      return ("warn", cfg.prefix, streamKey, true, false, 0, streamKey & " missing while remote strands exist")
+    return ("ok", cfg.prefix, streamKey, true, false, 0, streamKey & " not initialized yet")
+  if keyType != "stream":
+    return ("warn", cfg.prefix, streamKey, true, true, 0, streamKey & " has unexpected Redis type: " & keyType)
+
+  let lenRes = redisExecRaw(["XLEN", streamKey], cfg = cfg, timeoutMs = 500)
+  let streamLen = if lenRes.ok: (try: parseBiggestInt(lenRes.value.strip()).int64 except CatchableError: 0'i64) else: 0'i64
+  return ("ok", cfg.prefix, streamKey, true, true, streamLen, streamKey & " (" & $streamLen & " entries)")
+
 proc checkStrands(root: string): tuple[
-  status: string, total: int, active: int, remote: int, orphaned: int,
-  remoteTasks: seq[string], orphanedTasks: seq[string], detail: string
+  status: string, total: int, active: int, remote: int, degradedRemote: int, orphaned: int,
+  remoteTasks: seq[string], degradedRemoteTasks: seq[string],
+  remoteIssues: seq[tuple[taskId: string, missingRemoteRef: bool, missingRedisReports: bool, detail: string]],
+  orphanedTasks: seq[string], detail: string
 ] =
   if findExe("vine").len == 0:
-    return ("warn", 0, 0, 0, 0, @[], @[], "vine binary not found on PATH")
+    return ("warn", 0, 0, 0, 0, 0, @[], @[], @[], @[], "vine binary not found on PATH")
   try:
     let (vOut, vCode) = execShellCmdEx("vine list --repo " & quoteShell(root) & " --json")
     if vCode != 0:
       let msg = firstLineTrimmed(vOut)
-      return ("warn", 0, 0, 0, 0, @[], @[], if msg.len > 0: msg else: "vine list exited with code " & $vCode)
+      return ("warn", 0, 0, 0, 0, 0, @[], @[], @[], @[], if msg.len > 0: msg else: "vine list exited with code " & $vCode)
     let j = parseJsonOutput(vOut)
     if j.isNil:
-      return ("warn", 0, 0, 0, 0, @[], @[], "Unable to parse vine list JSON output")
+      return ("warn", 0, 0, 0, 0, 0, @[], @[], @[], @[], "Unable to parse vine list JSON output")
 
     var strandsArr: JsonNode = nil
     if j.kind == JObject and j.hasKey("strands") and j["strands"].kind == JArray:
@@ -302,16 +390,20 @@ proc checkStrands(root: string): tuple[
       strandsArr = j
 
     if strandsArr.isNil:
-      return ("ok", 0, 0, 0, 0, @[], @[], "0 strands")
+      return ("ok", 0, 0, 0, 0, 0, @[], @[], @[], @[], "0 strands")
 
     let localMid = getLocalMachineId()
     let localHost = getLocalHostName()
     var total = strandsArr.len
     var active = 0
     var remote = 0
+    var degradedRemote = 0
     var orphaned = 0
     var remoteTasks: seq[string] = @[]
+    var degradedRemoteTasks: seq[string] = @[]
+    var remoteIssues: seq[tuple[taskId: string, missingRemoteRef: bool, missingRedisReports: bool, detail: string]] = @[]
     var orphanedTasks: seq[string] = @[]
+    let reportExpectedStates = ["SUBMITTED", "READY_FOR_AUDIT", "AUDIT_RATIFIED", "RATIFIED", "AUDIT_REJECTED", "REJECTED"]
     for s in strandsArr:
       let tid = if s.hasKey("task_id"): s["task_id"].getStr()
                 elif s.hasKey("id"): s["id"].getStr()
@@ -325,20 +417,34 @@ proc checkStrands(root: string): tuple[
       if not isLocalHostRecord(smid, shost, localMid = localMid, localHost = localHost):
         inc remote
         remoteTasks.add(tid)
+        if st notin ["WOVEN", "PRUNED", "ARCHIVED", "CLOSED"]:
+          let remoteRef = if s.hasKey("remote_ref") and s["remote_ref"].kind == JString: s["remote_ref"].getStr().strip() else: ""
+          let hasRedisReports = s.hasKey("redis_reports") and s["redis_reports"].kind == JArray and s["redis_reports"].len > 0
+          let missingRef = remoteRef.len == 0
+          let missingReps = (st in reportExpectedStates) and not hasRedisReports
+          if missingRef or missingReps:
+            var parts: seq[string] = @[]
+            if missingRef: parts.add("missing remote_ref")
+            if missingReps: parts.add("missing redis_reports")
+            inc degradedRemote
+            degradedRemoteTasks.add(tid)
+            remoteIssues.add((tid, missingRef, missingReps, parts.join(", ") & " (Phase 1 / degraded remote state)"))
       elif spath.len > 0 and not dirExists(spath) and st notin ["WOVEN", "PRUNED", "ARCHIVED"]:
         inc orphaned
         orphanedTasks.add(tid)
       else:
         inc active
 
-    let status = if orphaned > 0: "warn" else: "ok"
+    let status = if orphaned > 0 or degradedRemote > 0: "warn" else: "ok"
     let detail = if remote > 0:
-                   $active & " active, " & $remote & " remote, " & $orphaned & " orphaned"
+                   $active & " active, " & $remote & " remote" &
+                   (if degradedRemote > 0: " (" & $degradedRemote & " degraded)" else: "") &
+                   ", " & $orphaned & " orphaned"
                  else:
                    $active & " active, " & $orphaned & " orphaned"
-    return (status, total, active, remote, orphaned, remoteTasks, orphanedTasks, detail)
+    return (status, total, active, remote, degradedRemote, orphaned, remoteTasks, degradedRemoteTasks, remoteIssues, orphanedTasks, detail)
   except CatchableError as e:
-    return ("warn", 0, 0, 0, 0, @[], @[], e.msg)
+    return ("warn", 0, 0, 0, 0, 0, @[], @[], @[], @[], e.msg)
 
 proc checkRhizoHandles(): tuple[
   status: string, total: int, active: int, stale: int,
@@ -451,10 +557,29 @@ proc runDoctor*(projectDir: string = "", fix: bool = false, gardenVersion: strin
   result.strandsTotal = sCheck.total
   result.strandsActive = sCheck.active
   result.strandsRemote = sCheck.remote
+  result.strandsDegradedRemote = sCheck.degradedRemote
   result.strandsOrphaned = sCheck.orphaned
   result.remoteTasks = sCheck.remoteTasks
+  result.degradedRemoteTasks = sCheck.degradedRemoteTasks
+  result.remoteIssues = sCheck.remoteIssues
   result.orphanedTasks = sCheck.orphanedTasks
   result.strandsDetail = sCheck.detail
+
+  let grCheck = checkGitRemote(root, sCheck.remote)
+  result.gitRemoteStatus = grCheck.status
+  result.gitRemoteConfigured = grCheck.configured
+  result.gitRemoteName = grCheck.remoteName
+  result.gitRemoteUrl = grCheck.url
+  result.gitRemoteDetail = grCheck.detail
+
+  let jCheck = checkRedisJournal(result.redisStatus == "ok", sCheck.remote)
+  result.journalStatus = jCheck.status
+  result.journalPrefix = jCheck.prefix
+  result.journalStream = jCheck.stream
+  result.journalReachable = jCheck.reachable
+  result.journalExists = jCheck.exists
+  result.journalLength = jCheck.length
+  result.journalDetail = jCheck.detail
 
   result.handlesStatus = hCheck.status
   result.handlesTotal = hCheck.total
@@ -464,7 +589,7 @@ proc runDoctor*(projectDir: string = "", fix: bool = false, gardenVersion: strin
   result.handlesInfo = hCheck.handlesInfo
   result.handlesDetail = hCheck.detail
 
-  for st in [result.redisStatus, result.binariesStatus, result.guidesStatus, result.strandsStatus, result.handlesStatus]:
+  for st in [result.redisStatus, result.binariesStatus, result.guidesStatus, result.strandsStatus, result.gitRemoteStatus, result.journalStatus, result.handlesStatus]:
     case st
     of "ok": inc result.okCount
     of "warn": inc result.warnCount
@@ -514,6 +639,15 @@ proc toJson*(rep: DoctorReport): JsonNode =
       "status": h.status
     })
 
+  var remoteIssuesArr = newJArray()
+  for ri in rep.remoteIssues:
+    remoteIssuesArr.add(%*{
+      "task_id": ri.taskId,
+      "missing_remote_ref": ri.missingRemoteRef,
+      "missing_redis_reports": ri.missingRedisReports,
+      "detail": ri.detail
+    })
+
   result = %*{
     "ok": rep.ok,
     "status": rep.overallStatus,
@@ -545,10 +679,29 @@ proc toJson*(rep: DoctorReport): JsonNode =
         "total": rep.strandsTotal,
         "active": rep.strandsActive,
         "remote": rep.strandsRemote,
+        "degraded_remote": rep.strandsDegradedRemote,
         "orphaned": rep.strandsOrphaned,
         "remote_tasks": rep.remoteTasks,
+        "degraded_remote_tasks": rep.degradedRemoteTasks,
+        "remote_issues": remoteIssuesArr,
         "orphaned_tasks": rep.orphanedTasks,
         "detail": rep.strandsDetail
+      },
+      "git_remote": {
+        "status": rep.gitRemoteStatus,
+        "configured": rep.gitRemoteConfigured,
+        "remote": rep.gitRemoteName,
+        "url": rep.gitRemoteUrl,
+        "detail": rep.gitRemoteDetail
+      },
+      "journal": {
+        "status": rep.journalStatus,
+        "prefix": rep.journalPrefix,
+        "stream": rep.journalStream,
+        "reachable": rep.journalReachable,
+        "exists": rep.journalExists,
+        "length": rep.journalLength,
+        "detail": rep.journalDetail
       },
       "rhizo_handles": {
         "status": rep.handlesStatus,
@@ -597,8 +750,13 @@ proc doDoctor*(projectDir: string = "", fix: bool = false, jsonOutput: bool = fa
     echo statusTag(rep.strandsStatus) & " Vine Strands   : " & rep.strandsDetail
     if rep.remoteTasks.len > 0:
       echo "         Remote         : " & rep.remoteTasks.join(", ")
+    for ri in rep.remoteIssues:
+      echo "         Degraded       : " & ri.taskId & " — " & ri.detail
     if rep.orphanedTasks.len > 0:
       echo "         Orphaned       : " & rep.orphanedTasks.join(", ")
+
+    echo statusTag(rep.gitRemoteStatus) & "   Git Remote     : " & rep.gitRemoteDetail
+    echo statusTag(rep.journalStatus) & "   Redis Journal  : " & rep.journalDetail
 
     echo statusTag(rep.handlesStatus) & " Rhizo Handles  : " & rep.handlesDetail
     if rep.handlesInfo.len > 0:

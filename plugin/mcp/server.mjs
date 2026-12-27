@@ -15,6 +15,11 @@ import {
 } from "./agent-tools.mjs";
 import { parseCliOptions, startHttpServer } from "./http-transport.mjs";
 import { createWorkerReaper } from "./worker-reaper.mjs";
+import {
+  discoverRedisReportsForStrand,
+  resolveUnifiedReportRead,
+} from "./reports.mjs";
+import { readRedisJournal } from "./journal.mjs";
 
 const execFileAsync = promisify(execFileCb);
 
@@ -139,21 +144,37 @@ export const TOOL_DEFINITIONS = [
     name: "garden_read_report",
     title: "Read Gate, Audit, Seed, or Project Doc",
     description:
-      "App-only path-jailed reader for Gate/Audit reports under /tmp/vine-* or /tmp/garden-*, .garden/seeds/*.toml, or project docs.",
+      "App-only reader for Redis-backed remote reports ({ source: 'redis', taskId, name }) or path-jailed local reports/docs ({ path }).",
     inputSchema: {
       type: "object",
       properties: {
+        source: {
+          type: "string",
+          enum: ["local", "redis"],
+          description: "Report source: 'redis' for cross-host Redis reports or 'local' (default).",
+        },
+        taskId: {
+          type: "string",
+          description: "Strand task ID (required when source is 'redis').",
+        },
+        name: {
+          type: "string",
+          description: "Report filename such as gate-latest.md or audit-latest.md (required when source is 'redis').",
+        },
         path: {
           type: "string",
           description:
-            "Absolute path to an allowed report, seed TOML, or project doc file.",
+            "Absolute path to an allowed local report, seed TOML, or project doc file.",
         },
         projectDir: {
           type: "string",
           description: "Optional project directory anchoring .garden/seeds and project docs.",
         },
+        isRemote: {
+          type: "boolean",
+          description: "When true, forbids falling back to local filesystem paths.",
+        },
       },
-      required: ["path"],
       additionalProperties: false,
     },
     _meta: {
@@ -791,9 +812,74 @@ function resolveExistingFile(candidatePath) {
   }
 }
 
+function enrichJournalEntry(obj, epoch, { homeDir, projectDir, localIdentity } = {}) {
+  const convId = String(obj.conversation_id || "").trim();
+  const host = String(obj.host || "").trim();
+  const machineId = String(obj.machine_id || obj.machineId || "").trim();
+  const isRemote = localIdentity ? !isLocalRecord({ host, machine_id: machineId }, localIdentity) : false;
+
+  let transcriptFile = null;
+  if (!isRemote) {
+    transcriptFile = resolveExistingFile(obj.transcript_path);
+    if (!transcriptFile && isSafeConversationId(convId)) {
+      transcriptFile = resolveExistingFile(brainTranscriptPath(homeDir, convId));
+    }
+  }
+
+  const details = obj.details && typeof obj.details === "object" && !Array.isArray(obj.details)
+    ? obj.details
+    : null;
+
+  let reportFile = null;
+  if (!isRemote && details) {
+    for (const k of ["report_path", "gate_report_path", "audit_report_path"]) {
+      reportFile = resolveExistingFile(details[k]);
+      if (reportFile) break;
+    }
+  }
+
+  const seedId = String(obj.seed_id || "").trim();
+  let seedFile = null;
+  if (projectDir && isSafeConversationId(seedId)) {
+    seedFile = resolveExistingFile(path.join(projectDir, ".garden", "seeds", `${seedId}.toml`));
+  }
+
+  const traceUrl = details && typeof details.trace_url === "string"
+    ? validateLocalhostTraceUrl(details.trace_url)
+    : "";
+
+  return {
+    ts: String(obj.ts || ""),
+    epoch,
+    event: String(obj.event || ""),
+    source: String(obj.source || ""),
+    project: String(obj.project || ""),
+    task_id: String(obj.task_id || ""),
+    seed_id: seedId,
+    agent: String(obj.agent || ""),
+    auditor: String(obj.auditor || ""),
+    harness: String(obj.harness || ""),
+    host,
+    machine_id: machineId,
+    isRemote,
+    conversation_id: convId,
+    transcript_path: String(obj.transcript_path || ""),
+    summary: String(obj.summary || ""),
+    details,
+    transcriptPath: transcriptFile?.path || "",
+    transcriptUri: transcriptFile?.uri || "",
+    reportPath: reportFile?.path || "",
+    reportUri: reportFile?.uri || "",
+    seedFilePath: seedFile?.path || "",
+    seedFileUri: seedFile?.uri || "",
+    traceUrl,
+  };
+}
+
 export function readJournalEntries(options = {}) {
   const homeDir = options.homeDir || os.homedir();
   const projectDir = options.projectDir ? path.resolve(options.projectDir) : "";
+  const localIdentity = resolveLocalIdentity(options);
   const maxEntries = Math.max(1, Math.min(500, Number(options.limit) || 500));
   const jPath = resolveJournalPath({ journalPath: options.journalPath, homeDir });
 
@@ -836,59 +922,9 @@ export function readJournalEntries(options = {}) {
     return b.lineIdx - a.lineIdx;
   });
 
-  return parsedRows.slice(0, maxEntries).map(({ obj, epoch }) => {
-    const convId = String(obj.conversation_id || "").trim();
-    let transcriptFile = resolveExistingFile(obj.transcript_path);
-    if (!transcriptFile && isSafeConversationId(convId)) {
-      transcriptFile = resolveExistingFile(brainTranscriptPath(homeDir, convId));
-    }
-
-    const details = obj.details && typeof obj.details === "object" && !Array.isArray(obj.details)
-      ? obj.details
-      : null;
-
-    let reportFile = null;
-    if (details) {
-      for (const k of ["report_path", "gate_report_path", "audit_report_path"]) {
-        reportFile = resolveExistingFile(details[k]);
-        if (reportFile) break;
-      }
-    }
-
-    const seedId = String(obj.seed_id || "").trim();
-    let seedFile = null;
-    if (projectDir && isSafeConversationId(seedId)) {
-      seedFile = resolveExistingFile(path.join(projectDir, ".garden", "seeds", `${seedId}.toml`));
-    }
-
-    const traceUrl = details && typeof details.trace_url === "string"
-      ? validateLocalhostTraceUrl(details.trace_url)
-      : "";
-
-    return {
-      ts: String(obj.ts || ""),
-      epoch,
-      event: String(obj.event || ""),
-      source: String(obj.source || ""),
-      project: String(obj.project || ""),
-      task_id: String(obj.task_id || ""),
-      seed_id: seedId,
-      agent: String(obj.agent || ""),
-      auditor: String(obj.auditor || ""),
-      harness: String(obj.harness || ""),
-      conversation_id: convId,
-      transcript_path: String(obj.transcript_path || ""),
-      summary: String(obj.summary || ""),
-      details,
-      transcriptPath: transcriptFile?.path || "",
-      transcriptUri: transcriptFile?.uri || "",
-      reportPath: reportFile?.path || "",
-      reportUri: reportFile?.uri || "",
-      seedFilePath: seedFile?.path || "",
-      seedFileUri: seedFile?.uri || "",
-      traceUrl,
-    };
-  });
+  return parsedRows
+    .slice(0, maxEntries)
+    .map(({ obj, epoch }) => enrichJournalEntry(obj, epoch, { homeDir, projectDir, localIdentity }));
 }
 
 function discoverProjectDocs(projectDir) {
@@ -1678,32 +1714,73 @@ export async function collectDashboardSnapshot(options = {}) {
     return ownedClient;
   })();
 
+  let journal = [];
+  let journalSource = "redis";
+  const localIdentity = resolveLocalIdentity(options);
+
   try {
-    const rawJson = await redisClient.evalScript(MONITOR_LUA, [], [prefix]);
-    const parsed = typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson;
-    if (parsed && typeof parsed === "object") {
-      rawRedisData = {
-        now: Number(parsed.now) || Math.floor(Date.now() / 1000),
-        agents: Array.isArray(parsed.agents) ? parsed.agents : [],
-        strands: Array.isArray(parsed.strands) ? parsed.strands : [],
-        queues: Array.isArray(parsed.queues) ? parsed.queues : [],
-      };
-      redisConnected = true;
+    try {
+      const rawJson = await redisClient.evalScript(MONITOR_LUA, [], [prefix]);
+      const parsed = typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson;
+      if (parsed && typeof parsed === "object") {
+        rawRedisData = {
+          now: Number(parsed.now) || Math.floor(Date.now() / 1000),
+          agents: Array.isArray(parsed.agents) ? parsed.agents : [],
+          strands: Array.isArray(parsed.strands) ? parsed.strands : [],
+          queues: Array.isArray(parsed.queues) ? parsed.queues : [],
+        };
+        redisConnected = true;
+      }
+    } catch (err) {
+      redisConnected = false;
+      warnings.push(
+        `Redis unavailable (${redisClient.redisUrl || "redis://127.0.0.1:6379"}): ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
     }
-  } catch (err) {
-    redisConnected = false;
-    warnings.push(
-      `Redis unavailable (${redisClient.redisUrl || "redis://127.0.0.1:6379"}): ${
-        err instanceof Error ? err.message : String(err)
-      }`
-    );
+
+    if (options.readJournal) {
+      journal = options.readJournal(effectiveDir);
+      journalSource = "custom";
+    } else if (!redisConnected) {
+      journal = readJournalEntries({
+        journalPath: options.journalPath,
+        projectDir: effectiveDir,
+        homeDir,
+        tmpDir: options.tmpDir,
+        limit: 500,
+        ...localIdentity,
+      });
+      journalSource = "local_fallback";
+    } else {
+      const jRes = await readRedisJournal(redisClient, {
+        limit: 500,
+        prefixes: prefix,
+        localFallbackFn: () =>
+          readJournalEntries({
+            journalPath: options.journalPath,
+            projectDir: effectiveDir,
+            homeDir,
+            tmpDir: options.tmpDir,
+            limit: 500,
+            ...localIdentity,
+          }),
+        enrichEntry: (obj, epoch) =>
+          enrichJournalEntry(obj, epoch, { homeDir, projectDir: effectiveDir, localIdentity }),
+      });
+      journal = jRes.entries;
+      journalSource = jRes.source;
+      if (jRes.warning) {
+        warnings.push(jRes.warning);
+      }
+    }
   } finally {
     if (ownedClient) {
       ownedClient.close();
     }
   }
 
-  const localIdentity = resolveLocalIdentity(options);
   const workers = rawRedisData.agents.map((a) => enrichWorker(a, { homeDir, ...localIdentity }));
   const agentsByName = new Map();
   for (const w of workers) {
@@ -1730,9 +1807,13 @@ export async function collectDashboardSnapshot(options = {}) {
       reportUri: report.reportUri,
       name: report.name,
       kind: report.kind,
+      source: "local",
       modifiedAt: report.modifiedAt,
     });
   }
+
+  const remoteTaskIds = new Set();
+  const discoveredRedisReports = [];
 
   const strands = rawRedisData.strands
     .filter((st) => {
@@ -1746,7 +1827,6 @@ export async function collectDashboardSnapshot(options = {}) {
       const auditor = String(st?.auditor || "");
       const authorWorker = author ? agentsByName.get(author.toLowerCase()) : null;
       const auditorWorker = auditor ? agentsByName.get(auditor.toLowerCase()) : null;
-      const linkedReports = taskId ? reportsByTask.get(taskId.toLowerCase()) || [] : [];
       const stateUpper = strandStateValue(st);
       const canonicalRepo = String(st?.canonical_repo ?? st?.canonicalRepo ?? "");
       const strandPath = String(st?.strand_path ?? st?.strandPath ?? "");
@@ -1754,6 +1834,47 @@ export async function collectDashboardSnapshot(options = {}) {
         { ...st, state: stateUpper, lifecycle_state: stateUpper, strand_path: strandPath },
         { existsSync: options.existsSync, ...localIdentity }
       );
+      const redisReps = discoverRedisReportsForStrand({
+        ...st,
+        id: String(st?.id || taskId),
+        task_id: taskId,
+        isRemote: prunability.isRemote,
+      });
+      for (const rr of redisReps) {
+        discoveredRedisReports.push(rr);
+      }
+      if (prunability.isRemote && taskId) {
+        remoteTaskIds.add(taskId.toLowerCase());
+      }
+      let linkedReports;
+      if (prunability.isRemote) {
+        // Remote strands strictly show Redis-backed reports (zero local /tmp fallback).
+        linkedReports = redisReps.map((r) => ({
+          path: "",
+          reportUri: r.reportUri,
+          name: r.name,
+          kind: r.kind,
+          source: "redis",
+          modifiedAt: r.modifiedAt,
+        }));
+      } else {
+        const localReps = taskId ? reportsByTask.get(taskId.toLowerCase()) || [] : [];
+        const seenNames = new Set(localReps.map((r) => r.name));
+        linkedReports = [...localReps];
+        for (const rr of redisReps) {
+          if (!seenNames.has(rr.name)) {
+            seenNames.add(rr.name);
+            linkedReports.push({
+              path: "",
+              reportUri: rr.reportUri,
+              name: rr.name,
+              kind: rr.kind,
+              source: "redis",
+              modifiedAt: rr.modifiedAt,
+            });
+          }
+        }
+      }
 
       return {
         ...st,
@@ -1805,7 +1926,22 @@ export async function collectDashboardSnapshot(options = {}) {
     };
   });
 
-  const reports = rawReports.map((rep) => {
+  const localReportsFiltered = rawReports
+    .filter((rep) => !rep.taskId || !remoteTaskIds.has(rep.taskId.toLowerCase()))
+    .map((rep) => ({ ...rep, source: "local" }));
+  const seenReportKeys = new Set(
+    localReportsFiltered.map((r) => `${String(r.taskId || "").toLowerCase()}::${r.name}`)
+  );
+  const combinedReports = [...localReportsFiltered];
+  for (const rr of discoveredRedisReports) {
+    const key = `${String(rr.taskId || "").toLowerCase()}::${rr.name}`;
+    if (!seenReportKeys.has(key)) {
+      seenReportKeys.add(key);
+      combinedReports.push(rr);
+    }
+  }
+
+  const reports = combinedReports.map((rep) => {
     const linkedStrand = rep.taskId ? strandsByTask.get(rep.taskId.toLowerCase()) : null;
     const author = linkedStrand?.author || "";
     const auditor = linkedStrand?.auditor || "";
@@ -1827,15 +1963,6 @@ export async function collectDashboardSnapshot(options = {}) {
   });
 
   const docs = discoverProjectDocs(effectiveDir);
-  const journal = options.readJournal
-    ? options.readJournal(effectiveDir)
-    : readJournalEntries({
-        journalPath: options.journalPath,
-        projectDir: effectiveDir,
-        homeDir,
-        tmpDir: options.tmpDir,
-        limit: 500,
-      });
 
   const queues = (Array.isArray(rawRedisData.queues) ? rawRedisData.queues : []).map((q) => ({
     queue: String(q?.queue || ""),
@@ -1887,6 +2014,7 @@ export async function collectDashboardSnapshot(options = {}) {
     localMachineId: localIdentity.localMachineId,
     summary,
     journalCount: journal.length,
+    journalSource,
     queueItemCount,
     workers,
     strands,
@@ -2127,20 +2255,45 @@ function resolveWaitEvent({ sinceSeq, projectDir, timeoutMs }, deps) {
   return Promise.resolve({ changed: false, eventSeq: normalizedSince });
 }
 
-function resolveReportRead(filePath, projectDir, deps) {
+function resolveReportRead(queryOrArgs, projectDir, deps) {
   const effectiveProjectDir = projectDir
     ? resolveProjectDir(projectDir)
     : deps.projectDir || resolveProjectDir("");
-  return readAllowedReport(filePath, {
-    tmpDir: deps.tmpDir,
-    projectDir: effectiveProjectDir,
-    homeDir: deps.homeDir,
-    journalPath: deps.journalPath,
+  const args =
+    typeof queryOrArgs === "string"
+      ? { source: "local", path: queryOrArgs }
+      : queryOrArgs && typeof queryOrArgs === "object"
+      ? queryOrArgs
+      : {};
+  return resolveUnifiedReportRead(args, effectiveProjectDir, {
+    ...deps,
+    readLocalReport: readAllowedReport,
   });
 }
 
 function formatReportPayload(report) {
+  if (report.source === "redis") {
+    return {
+      source: "redis",
+      reportUri: report.reportUri,
+      taskId: report.taskId,
+      name: report.name,
+      content: report.content,
+      sha256: report.sha256,
+      bytes: report.bytes,
+      origBytes: report.origBytes,
+      truncated: report.truncated,
+      headCommit: report.headCommit,
+      mergeTreeSha: report.mergeTreeSha,
+      auditRound: report.auditRound,
+      machineId: report.machineId,
+      writtenAt: report.writtenAt,
+      sizeBytes: report.sizeBytes,
+      modifiedAt: report.modifiedAt,
+    };
+  }
   return {
+    source: report.source || "local",
     path: report.path,
     requestedPath: report.requestedPath,
     name: report.name,
@@ -2275,13 +2428,54 @@ export async function handleJsonRpcMessage(msg, deps = {}) {
       }
 
       if (parsedUri.pathname === "/report") {
+        const sourceParam = (parsedUri.searchParams.get("source") || "").trim().toLowerCase();
+        if (sourceParam === "redis") {
+          const taskId = parsedUri.searchParams.get("taskId") || "";
+          const name = parsedUri.searchParams.get("name") || "";
+          const report = await resolveReportRead(
+            { source: "redis", taskId, name },
+            projectDir,
+            deps
+          );
+          if (!report.ok) {
+            return rpcError(
+              id,
+              report.code === "invalid_report_param" ? -32602 : -32002,
+              report.error,
+              report.code ? { code: report.code } : undefined
+            );
+          }
+          return rpcResult(id, {
+            contents: [
+              {
+                uri,
+                mimeType: "application/json",
+                text: JSON.stringify(formatReportPayload(report)),
+              },
+            ],
+          });
+        }
+
         const reportPath = parsedUri.searchParams.get("path");
         if (!reportPath || !reportPath.trim()) {
           return rpcError(id, -32602, "Missing required file path.");
         }
-        const report = resolveReportRead(reportPath, projectDir, deps);
+        const report = await resolveReportRead(
+          {
+            source: "local",
+            path: reportPath,
+            isRemote: parsedUri.searchParams.get("isRemote") === "true",
+          },
+          projectDir,
+          deps
+        );
         if (!report.ok) {
-          return rpcError(id, -32002, report.error);
+          return rpcError(
+            id,
+            -32002,
+            report.error,
+            report.code ? { code: report.code } : undefined
+          );
         }
         return rpcResult(id, {
           contents: [
@@ -2332,11 +2526,12 @@ export async function handleJsonRpcMessage(msg, deps = {}) {
       }
 
       if (toolName === "garden_read_report") {
-        const report = resolveReportRead(args.path, args.projectDir, deps);
+        const report = await resolveReportRead(args, args.projectDir, deps);
         if (!report.ok) {
           return rpcResult(id, {
             isError: true,
             content: [{ type: "text", text: report.error }],
+            ...(report.code ? { structuredContent: { ok: false, code: report.code, error: report.error } } : {}),
           });
         }
         return rpcResult(id, {

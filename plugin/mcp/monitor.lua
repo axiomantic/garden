@@ -225,7 +225,7 @@ for _, name in ipairs(agent_names) do
 end
 
 local strand_prefixes = { prefix }
-if prefix == "rhizo:" then
+if prefix == "rhizo:" or prefix == "vine:" then
   strand_prefixes = { "vine:", "rhizo:" }
 end
 
@@ -284,6 +284,30 @@ for _, entry in ipairs(strand_entries) do
       rej_reason = h["rejection_reason"] or ""
     end
 
+    local seen_reps = {}
+    local redis_reports = {}
+    local report_prefixes = strand_prefixes
+    local lower_sid = string.lower(sid)
+    for _, rpfx in ipairs(report_prefixes) do
+      local rmembers = read_set_members(rpfx .. "strand_reports:" .. sid)
+      for _, rname in ipairs(rmembers) do
+        if rname and rname ~= "" and not seen_reps[rname] then
+          seen_reps[rname] = true
+          table.insert(redis_reports, rname)
+        end
+      end
+      if lower_sid ~= sid then
+        local rmembers_low = read_set_members(rpfx .. "strand_reports:" .. lower_sid)
+        for _, rname in ipairs(rmembers_low) do
+          if rname and rname ~= "" and not seen_reps[rname] then
+            seen_reps[rname] = true
+            table.insert(redis_reports, rname)
+          end
+        end
+      end
+    end
+    table.sort(redis_reports)
+
     local obj_json = cjson.encode({
       id = id_val,
       task_id = task_id_val,
@@ -301,9 +325,17 @@ for _, entry in ipairs(strand_entries) do
       host = h["host"] or "",
       machine_id = h["machine_id"] or "",
       repo_id = h["repo_id"] or "",
+      head_commit = h["head_commit"] or "",
+      merge_tree_sha = h["merge_tree_sha"] or "",
+      remote_name = h["remote_name"] or "",
+      remote_ref = h["remote_ref"] or "",
+      remote_round_ref = h["remote_round_ref"] or "",
+      submit_round = tonumber(h["submit_round"]) or 0,
+      audit_round = tonumber(h["audit_round"]) or 0,
       updated_at = updated_at,
       created_at = created_at
     })
+    obj_json = string.sub(obj_json, 1, -2) .. ',"redis_reports":' .. encode_str_array(redis_reports) .. '}'
     table.insert(strand_jsons, obj_json)
 end
 

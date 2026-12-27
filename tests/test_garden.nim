@@ -1991,6 +1991,77 @@ suite "Garden Doctor, Release, Decoupled Roadmap & Handoff Suite":
     check "remote-w" in tj2["closed"].getElems().mapIt(it.getStr())
     check tj2["all_hosts"].getBool() == true
 
+  test "doctor checks git remote, Redis journal stream, and degraded remote strands":
+    let pidStr = $getCurrentProcessId()
+    let tmpBase = getTempDir() / ("garden_doctor_p2_" & pidStr)
+    let repoDir = tmpBase / "repo"
+    let mockBin = tmpBase / "bin"
+    removeDir(tmpBase)
+    createDir(repoDir)
+    createDir(mockBin)
+    defer: removeDir(tmpBase)
+
+    # Set up git repo with a remote whose URL contains embedded credentials to ensure sanitization
+    check execCmdEx("git -C " & quoteShell(repoDir) & " init -q -b main")[1] == 0
+    check execCmdEx("git -C " & quoteShell(repoDir) & " remote add origin https://user:secret@example.com/org/demo.git")[1] == 0
+    writeFile(repoDir / "garden.toml", "[project]\nname = \"doc-p2\"\n")
+
+    let savedVars = [
+      ("RHIZO_MACHINE_ID", existsEnv("RHIZO_MACHINE_ID"), getEnv("RHIZO_MACHINE_ID", "")),
+      ("RHIZO_REDIS_URL", existsEnv("RHIZO_REDIS_URL"), getEnv("RHIZO_REDIS_URL", "")),
+      ("RHIZO_REDIS_PREFIX", existsEnv("RHIZO_REDIS_PREFIX"), getEnv("RHIZO_REDIS_PREFIX", ""))
+    ]
+    defer:
+      for (k, had, val) in savedVars:
+        if had: putEnv(k, val) else: delEnv(k)
+
+    putEnv("RHIZO_MACHINE_ID", "node-a")
+    # Point at an unreachable port so doctor reports degraded journal connectivity when remote strands exist
+    putEnv("RHIZO_REDIS_URL", "redis://127.0.0.1:1")
+    putEnv("RHIZO_REDIS_PREFIX", "rhizo:")
+
+    writeFile(mockBin / "rhizo",
+      "#!/bin/sh\n" &
+      "if [ \"$1\" = \"--version\" ]; then echo \"rhizo 0.2.44\"; exit 0; fi\n" &
+      "if [ \"$1\" = \"ping\" ]; then echo \"PONG\"; exit 0; fi\n" &
+      "if [ \"$1\" = \"who\" ]; then echo '[]'; exit 0; fi\n" &
+      "exit 0\n"
+    )
+    writeFile(mockBin / "vine",
+      "#!/bin/sh\n" &
+      "if [ \"$1\" = \"--version\" ]; then echo \"vine 0.2.38\"; exit 0; fi\n" &
+      "if [ \"$1\" = \"list\" ]; then echo '{\"strands\":[{\"task_id\":\"t-p1\",\"lifecycle_state\":\"SUBMITTED\",\"machine_id\":\"node-b\",\"host\":\"host-b\"},{\"task_id\":\"t-p2\",\"lifecycle_state\":\"SUBMITTED\",\"machine_id\":\"node-b\",\"host\":\"host-b\",\"remote_ref\":\"refs/remotes/origin/strand/t-p2\",\"redis_reports\":[\"gate-latest.md\"]}]}'; exit 0; fi\n" &
+      "exit 0\n"
+    )
+    writeFile(mockBin / "rift", "#!/bin/sh\nexit 0\n")
+    writeFile(mockBin / "garden", "#!/bin/sh\necho \"garden v0.2.50\"; exit 0\n")
+    for b in ["rhizo", "vine", "rift", "garden"]:
+      setFilePermissions(mockBin / b, {fpUserRead, fpUserWrite, fpUserExec})
+
+    let origPath = getEnv("PATH")
+    putEnv("PATH", mockBin & PathSep & origPath)
+    defer: putEnv("PATH", origPath)
+
+    let (dOut, _) = runGardenInProcess(@["doctor", "--dir", repoDir, "--json"])
+    let dj = parseJson(dOut.strip())
+    check dj["checks"]["git_remote"]["status"].getStr() == "ok"
+    check dj["checks"]["git_remote"]["configured"].getBool() == true
+    check dj["checks"]["git_remote"]["remote"].getStr() == "origin"
+    check not dj["checks"]["git_remote"]["url"].getStr().contains("secret")
+    check dj["checks"]["journal"]["status"].getStr() == "warn"
+    check dj["checks"]["journal"]["stream"].getStr() == "rhizo:journal"
+    check dj["checks"]["strands"]["remote"].getInt() == 2
+    check dj["checks"]["strands"]["degraded_remote"].getInt() == 1
+    check dj["checks"]["strands"]["degraded_remote_tasks"][0].getStr() == "t-p1"
+    check dj["checks"]["strands"]["remote_issues"][0]["missing_remote_ref"].getBool() == true
+    check dj["checks"]["strands"]["remote_issues"][0]["missing_redis_reports"].getBool() == true
+    check dj["checks"]["strands"]["remote_issues"][0]["detail"].getStr().contains("Phase 1")
+
+  test "encodeRespCommand builds valid RESP2 XADD frame":
+    let frame = encodeRespCommand(["XADD", "rhizo:journal", "MAXLEN", "~", "5000", "*", "payload", "{\"ok\":true}"])
+    check frame.startsWith("*8\r\n$4\r\nXADD\r\n$13\r\nrhizo:journal\r\n")
+    check frame.contains("$11\r\n{\"ok\":true}\r\n")
+
 
 
 
