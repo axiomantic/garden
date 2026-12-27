@@ -181,12 +181,16 @@ export function parseRedisUrl(rawUrl = DEFAULT_REDIS_URL) {
 
 function buildTlsOptions(endpoint, env = process.env) {
   const caPath = String(env?.RHIZO_REDIS_TLS_CA || env?.GARDEN_REDIS_TLS_CA || "").trim();
+  const insecure =
+    env?.RHIZO_REDIS_TLS_INSECURE === "1" || env?.GARDEN_REDIS_TLS_INSECURE === "1";
   const opts = {
     host: endpoint.host,
     port: endpoint.port,
-    servername: endpoint.host,
-    rejectUnauthorized: env?.RHIZO_REDIS_TLS_INSECURE !== "1",
+    rejectUnauthorized: !insecure,
   };
+  if (net.isIP(endpoint.host) === 0) {
+    opts.servername = endpoint.host;
+  }
   if (caPath) {
     opts.ca = fs.readFileSync(caPath);
   }

@@ -2172,8 +2172,14 @@ test("multi-host safety: evaluateStrandPrunable, enrichWorker, ACL AUTH, and das
 
     // 4. ACL AUTH username password sent by both RedisClient and RedisSubscriber
     const { createServer } = await import("node:net");
+    const tlsMod = await import("node:tls");
+    const { execFileSync } = await import("node:child_process");
     const seenCmds = [];
-    const srv = createServer((sock) => {
+    const activeSockets = new Set();
+    const attachMockRedis = (sock) => {
+      activeSockets.add(sock);
+      sock.on("error", () => {});
+      sock.once("close", () => activeSockets.delete(sock));
       const parser = new Resp2Parser();
       sock.on("data", (chunk) => {
         for (const frame of parser.push(chunk)) {
@@ -2187,7 +2193,8 @@ test("multi-host safety: evaluateStrandPrunable, enrichWorker, ACL AUTH, and das
           }
         }
       });
-    });
+    };
+    const srv = createServer(attachMockRedis);
     await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
     const port = srv.address().port;
     const aclUrl = `redis://clusteruser:clusterpass@127.0.0.1:${port}/0`;
@@ -2214,7 +2221,72 @@ test("multi-host safety: evaluateStrandPrunable, enrichWorker, ACL AUTH, and das
     } finally {
       sub.close();
       cli.close();
+      for (const s of activeSockets) s.destroy();
       await new Promise((resolve) => srv.close(resolve));
+    }
+
+    // 4b. rediss:// TLS handshake: untrusted cert rejected by default, CA & GARDEN_REDIS_TLS_INSECURE=1 succeed
+    const certDir = fs.mkdtempSync(path.join(os.tmpdir(), "garden-tls-test-"));
+    const tlsSockets = new Set();
+    let tlsSrv = null;
+    try {
+      execFileSync("bash", [path.join(REPO_ROOT, "tests", "e2e_cluster", "gen-certs.sh"), certDir]);
+      tlsSrv = tlsMod.createServer(
+        {
+          key: fs.readFileSync(path.join(certDir, "server.key")),
+          cert: fs.readFileSync(path.join(certDir, "server.crt")),
+        },
+        (sock) => {
+          tlsSockets.add(sock);
+          sock.on("error", () => {});
+          sock.once("close", () => tlsSockets.delete(sock));
+          const parser = new Resp2Parser();
+          sock.on("data", (chunk) => {
+            for (const frame of parser.push(chunk)) {
+              if (Array.isArray(frame) && frame[0] === "AUTH") sock.write("+OK\r\n");
+              else if (Array.isArray(frame) && frame[0] === "PING") sock.write("+PONG\r\n");
+            }
+          });
+        }
+      );
+      tlsSrv.on("tlsClientError", () => {});
+      await new Promise((resolve) => tlsSrv.listen(0, "127.0.0.1", resolve));
+      const tlsPort = tlsSrv.address().port;
+      const tlsIpUrl = `rediss://clusteruser:clusterpass@127.0.0.1:${tlsPort}/0`;
+
+      // Default rejectUnauthorized: true MUST reject self-signed cert
+      const untrustedCli = new RedisClient({ redisUrl: tlsIpUrl, env: {} });
+      try {
+        await assert.rejects(() => untrustedCli.ping());
+      } finally {
+        untrustedCli.close();
+      }
+
+      // Trusted CA via GARDEN_REDIS_TLS_CA succeeds (IP literal -> no invalid SNI)
+      const caCli = new RedisClient({
+        redisUrl: tlsIpUrl,
+        env: { GARDEN_REDIS_TLS_CA: path.join(certDir, "ca.crt") },
+      });
+      try {
+        assert.equal(await caCli.ping(), "PONG");
+      } finally {
+        caCli.close();
+      }
+
+      // GARDEN_REDIS_TLS_INSECURE=1 parity succeeds without CA
+      const insecureCli = new RedisClient({
+        redisUrl: tlsIpUrl,
+        env: { GARDEN_REDIS_TLS_INSECURE: "1" },
+      });
+      try {
+        assert.equal(await insecureCli.ping(), "PONG");
+      } finally {
+        insecureCli.close();
+      }
+    } finally {
+      for (const s of tlsSockets) s.destroy();
+      if (tlsSrv) await new Promise((resolve) => tlsSrv.close(resolve));
+      fs.rmSync(certDir, { recursive: true, force: true });
     }
 
     // 5. monitor.lua & dashboard.html multi-host invariants

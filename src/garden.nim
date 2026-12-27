@@ -2068,8 +2068,9 @@ proc doRepurpose*(
   let root = findProjectRoot()
   let hasGardenToml = fileExists(root / DefaultConfigFileName) or fileExists(root / "garden.toml")
   let targetProj = if projectParam.len > 0: projectParam.strip()
-                   elif hasGardenToml and root.lastPathPart.toLowerAscii.replace(" ", "-") != "default":
-                     root.lastPathPart.toLowerAscii.replace(" ", "-")
+                   elif hasGardenToml:
+                     let canonProj = resolveCanonicalProjectName(root)
+                     if canonProj != "default": canonProj else: ""
                    else: ""
 
   if workers.len == 0:
@@ -2267,7 +2268,7 @@ proc doRepurpose*(
 proc doInit*(targetDir: string, force: bool, optOrchAgent: string = "", noTrellis: bool = false): int =
   let root = if targetDir.len > 0: targetDir else: getCurrentDir()
   createDir(root)
-  let projName = root.lastPathPart.toLowerAscii().replace(" ", "-")
+  let projName = resolveCanonicalProjectName(root)
   let configFile = root / DefaultConfigFileName
   let contractFirstStr = if noTrellis: "false" else: "true"
 
@@ -2375,7 +2376,7 @@ proc resolveCanonicalRoot(root: string): string =
   except CatchableError:
     discard
 
-proc buildHandoffTelemetry(root, projBase: string): JsonNode =
+proc buildHandoffTelemetry(root: string): JsonNode =
   let canonicalRoot = resolveCanonicalRoot(root)
   let effProj = resolveCanonicalProjectName(canonicalRoot)
   var leaderObj = newJNull()
@@ -2461,10 +2462,10 @@ proc buildHandoffTelemetry(root, projBase: string): JsonNode =
 proc doStatus*(jsonOutput: bool, handoff: bool = false, projectDir: string = ""): int =
   try:
     let root = if projectDir.len > 0: canonicalizePath(projectDir) else: findProjectRoot()
-    let projBase = root.lastPathPart.toLowerAscii().replace(" ", "-")
+    let projBase = resolveCanonicalProjectName(root)
 
     if handoff:
-      let handoffObj = buildHandoffTelemetry(root, projBase)
+      let handoffObj = buildHandoffTelemetry(root)
       if jsonOutput:
         echo pretty(handoffObj)
       else:
@@ -3519,8 +3520,9 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
     let root = findProjectRoot()
     let hasGardenToml = fileExists(root / DefaultConfigFileName) or fileExists(root / "garden.toml")
     let targetProj = if projectParam.len > 0: projectParam.strip()
-                     elif hasGardenToml and root.lastPathPart.toLowerAscii.replace(" ", "-") != "default":
-                       root.lastPathPart.toLowerAscii.replace(" ", "-")
+                     elif hasGardenToml:
+                       let canonProj = resolveCanonicalProjectName(root)
+                       if canonProj != "default": canonProj else: ""
                      else: ""
 
     if targetProj.len == 0 or targetProj == "default":
