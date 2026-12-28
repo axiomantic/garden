@@ -2281,6 +2281,25 @@ CONVERSATIONAL GUIDANCE: Review message and reply if appropriate:
     check rawArr.len == 1
     check rawArr[0]["subject"].getStr() == "HOST_TEARDOWN"
 
+  test "parseInboundMessages extracts rhizo open PENDING BACKLOG JSON payloads":
+    let openOut = """
+[NOTICE] Re-attaching to existing active agent 'host-node-b-test'
+====================================================
+[RHIZO BUS] Registered Successfully
+- Agent Name : host-node-b-test
+====================================================
+
+[PENDING BACKLOG]:
+[{"id":"msg_123","from":"node-a","to":"host-node-b-test","subject":"HOST_LAUNCH","body":"{\"request_id\":\"req-backlog\",\"repo_id\":\"github.com/org/app\",\"harness\":\"pi\",\"items\":[1,2]}","session_verified":true}]
+Trailing advisory line
+"""
+    let parsedBacklog = parseInboundMessages(openOut)
+    check parsedBacklog.len == 1
+    check parsedBacklog[0]["id"].getStr() == "msg_123"
+    check parsedBacklog[0]["subject"].getStr() == "HOST_LAUNCH"
+    check parsedBacklog[0]["session_verified"].getBool() == true
+    check parseJson(parsedBacklog[0]["body"].getStr())["request_id"].getStr() == "req-backlog"
+
   test "germinateDispatch includes require inside enqueued JSON body":
     let tmpDir = getTempDir() / ("garden_germ_req_" & $getCurrentProcessId())
     removeDir(tmpDir)

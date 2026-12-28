@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added non-destructive `git_remote` (with credential sanitization), `journal` stream health, and degraded Phase 1 remote strand checks (`missing remote_ref` / `missing redis_reports`) to `src/doctor.nim`.
   - Extended `tests/cluster_local_e2e.test.mjs` with isolated `TMPDIR`/`GARDEN_JOURNAL_PATH` cross-machine Phase 2 lifecycle E2E (`submit` -> `audit inspect`/`reject` -> `sync --rebase` -> resubmit -> `inspect --since-last-reject`/`approve` -> `weave --push` -> Redis reports/journal MCP reads) and `remote_ref_mismatch` / `remote_report_unavailable` negative controls.
 
+### Fixed
+- **`garden host-agent` pending backlog handling (`src/remote_cluster.nim`)**: Captured `rhizo open` stdout and parsed `[PENDING BACKLOG]:` JSON payloads in `parseInboundMessages` so re-attached host-agents process popped inbox messages (including under `--once`) instead of discarding them.
+
 ## [0.2.50] - 2026-12-27
 
 ### Added

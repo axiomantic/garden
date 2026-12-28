@@ -837,9 +837,47 @@ proc parseInboundMessages*(raw: string): seq[JsonNode] =
 
   if trimmed.startsWith("[") or trimmed.startsWith("{"):
     parseOneJsonText(trimmed, result)
-  else:
-    for blk in extractFencedJsonBlocks(trimmed):
-      parseOneJsonText(blk, result)
+    if result.len > 0:
+      return
+
+  const backlogMarker = "[PENDING BACKLOG]:"
+  let markerIdx = trimmed.find(backlogMarker)
+  if markerIdx >= 0:
+    var startIdx = markerIdx + backlogMarker.len
+    while startIdx < trimmed.len and trimmed[startIdx] in {' ', '\t', '\r', '\n'}:
+      inc startIdx
+    if startIdx < trimmed.len and trimmed[startIdx] in {'[', '{'}:
+      let openCh = trimmed[startIdx]
+      let closeCh = if openCh == '[': ']' else: '}'
+      var depth = 0
+      var inStr = false
+      var escaped = false
+      var endIdx = -1
+      for i in startIdx ..< trimmed.len:
+        let ch = trimmed[i]
+        if inStr:
+          if escaped:
+            escaped = false
+          elif ch == '\\':
+            escaped = true
+          elif ch == '"':
+            inStr = false
+        else:
+          if ch == '"':
+            inStr = true
+          elif ch == openCh:
+            inc depth
+          elif ch == closeCh:
+            dec depth
+            if depth == 0:
+              endIdx = i
+              break
+      if endIdx >= startIdx:
+        parseOneJsonText(trimmed[startIdx .. endIdx], result)
+        return
+
+  for blk in extractFencedJsonBlocks(trimmed):
+    parseOneJsonText(blk, result)
 
 proc doHostAgent*(
   configPath: string = "",
@@ -858,7 +896,7 @@ proc doHostAgent*(
   let redisCfg = resolveRedisConfig()
   var cache = initTable[string, JsonNode]()
 
-  discard execCmdEx("rhizo open " & quoteShell(agentName) & " garden,host-agent")
+  let (openOut, openCode) = execCmdEx("rhizo open " & quoteShell(agentName) & " garden,host-agent")
   let hbOk = publishHostHeartbeat(cfg, agentName = agentName, redisCfg = redisCfg, ttlSec = DefaultHostHeartbeatTtlSec)
 
   if not jsonOutput:
@@ -887,19 +925,25 @@ proc doHostAgent*(
   var processedCount = 0
   var lastReply: JsonNode = newJNull()
 
-  while true:
-    discard publishHostHeartbeat(cfg, agentName = agentName, redisCfg = redisCfg, ttlSec = DefaultHostHeartbeatTtlSec)
-    let drainCmd = if once:
-                     "rhizo drain 1 " & quoteShell(agentName) & " --format json"
-                   else:
-                     "rhizo listen " & quoteShell(agentName) & " --timeout 30"
-    let (rawOut, rawCode) = execCmdEx(drainCmd)
-    if rawCode == 0 and rawOut.strip().len > 0:
-      for msg in parseInboundMessages(rawOut):
-        lastReply = handleOneMessage(msg)
-        inc processedCount
-    if once:
-      break
+  if openCode == 0 and openOut.contains("[PENDING BACKLOG]:"):
+    for msg in parseInboundMessages(openOut):
+      lastReply = handleOneMessage(msg)
+      inc processedCount
+
+  if not (once and processedCount > 0):
+    while true:
+      discard publishHostHeartbeat(cfg, agentName = agentName, redisCfg = redisCfg, ttlSec = DefaultHostHeartbeatTtlSec)
+      let drainCmd = if once:
+                       "rhizo drain 1 " & quoteShell(agentName) & " --format json"
+                     else:
+                       "rhizo listen " & quoteShell(agentName) & " --timeout 30"
+      let (rawOut, rawCode) = execCmdEx(drainCmd)
+      if rawCode == 0 and rawOut.strip().len > 0:
+        for msg in parseInboundMessages(rawOut):
+          lastReply = handleOneMessage(msg)
+          inc processedCount
+      if once:
+        break
 
   if jsonOutput:
     echo pretty(%*{
