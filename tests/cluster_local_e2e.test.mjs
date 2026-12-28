@@ -912,7 +912,7 @@ test("Tier 1 local multi-machine Phase 3 capabilities, affinity queues, portable
   }
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "garden-cluster-p3-"));
-  const { homeA, homeB, bareRepo, checkoutA, checkoutB, envA: rawEnvA, envB: rawEnvB } = createClusterEnv(
+  const { bareRepo, checkoutA, checkoutB, envA: rawEnvA, envB: rawEnvB } = createClusterEnv(
     redisUrl,
     prefix,
     tmpRoot
@@ -1353,7 +1353,7 @@ test("Tier 1 local multi-machine Phase 3 capabilities, affinity queues, portable
     hostDaemon = spawn(
       gardenBin,
       ["host-agent", "--config", hostConfigB, "--machine-id", "node-b-test"],
-      { cwd: checkoutB, env: envB, stdio: "pipe" }
+      { cwd: checkoutB, env: envB, stdio: "pipe", detached: true }
     );
     let hostDaemonLog = "";
     hostDaemon.stdout.on("data", (chunk) => { hostDaemonLog += String(chunk); });
@@ -1464,22 +1464,43 @@ test("Tier 1 local multi-machine Phase 3 capabilities, affinity queues, portable
       `Expected ${agentTdTarget} to be closed by garden teardown --host node-b-test`
     );
   } finally {
-    if (hostDaemon && hostDaemon.exitCode === null) {
-      hostDaemon.kill("SIGTERM");
-      await new Promise((resolve) => {
-        const timer = setTimeout(() => {
-          try {
-            hostDaemon.kill("SIGKILL");
-          } catch {
-            // ignore
-          }
-          resolve();
-        }, 2000);
-        hostDaemon.once("exit", () => {
-          clearTimeout(timer);
-          resolve();
-        });
-      });
+    if (hostDaemon?.pid) {
+      const pgid = -hostDaemon.pid;
+      const isGroupAlive = () => {
+        try {
+          process.kill(pgid, 0);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      try {
+        process.kill(pgid, "SIGTERM");
+      } catch {
+        // process group already exited
+      }
+      const exitPromise = hostDaemon.exitCode === null
+        ? new Promise((resolve) => hostDaemon.once("exit", resolve))
+        : Promise.resolve();
+      await Promise.race([
+        exitPromise,
+        new Promise((resolve) => setTimeout(resolve, 2000)),
+      ]);
+      const termDeadline = Date.now() + 1000;
+      while (isGroupAlive() && Date.now() < termDeadline) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      if (isGroupAlive()) {
+        try {
+          process.kill(pgid, "SIGKILL");
+        } catch {
+          // process group already exited
+        }
+        const killDeadline = Date.now() + 1000;
+        while (isGroupAlive() && Date.now() < killDeadline) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+      }
     }
     try {
       await cleanupRedisPrefix(redis, prefix);
