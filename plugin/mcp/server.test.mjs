@@ -31,7 +31,8 @@ import {
   readJournalEntries,
   validateLocalhostTraceUrl,
 } from "./server.mjs";
-import { AGENT_TOOL_DEFINITIONS, resolveCliCommand } from "./agent-tools.mjs";
+import { AGENT_TOOL_DEFINITIONS, handleAgentToolCall, resolveCliCommand } from "./agent-tools.mjs";
+import { validateTargetHost } from "./remote-host.mjs";
 import { parseCliOptions, startHttpServer, verifyBearerToken } from "./http-transport.mjs";
 import {
   DEFAULT_WORKER_IDLE_TTL_MINUTES,
@@ -2537,4 +2538,208 @@ test("monitor.lua projects Phase 2 strand report and git-ref fields", () => {
   ]) {
     assert.ok(MONITOR_LUA.includes(field), `monitor.lua missing ${field}`);
   }
+});
+
+test("monitor.lua projects worker platform/capabilities, queue affinity/unmatched, host_agents, and isolates custom prefixes", async (t) => {
+  const probe = new RedisClient({ redisUrl: "redis://127.0.0.1:6379", connectTimeoutMs: 500 });
+  try {
+    await probe.ping();
+  } catch {
+    probe.close();
+    t.skip("Local Redis unavailable");
+    return;
+  }
+
+  const pfx = `test_g_p3_${process.pid}_${Date.now()}:`;
+  const leakPfx = `test_g_p3_leak_${process.pid}_${Date.now()}:`;
+  const nowSec = Math.floor(Date.now() / 1000);
+  try {
+    await probe.command("SADD", `${pfx}active_agents`, "worker-a");
+    await probe.command(
+      "HSET",
+      `${pfx}agent:worker-a`,
+      "project",
+      "garden",
+      "state",
+      "idle",
+      "host",
+      "mac-studio",
+      "machine_id",
+      "mid-mac",
+      "os",
+      "darwin",
+      "arch",
+      "arm64",
+      "repo_id",
+      "github.com/org/garden",
+      "capabilities",
+      "nim,node,metal",
+      "tags",
+      "garden,implementer",
+      "last_seen",
+      String(nowSec),
+      "updated_at",
+      String(nowSec)
+    );
+    await probe.command("SET", `${pfx}heartbeat:worker-a`, "1", "EX", "60");
+
+    // Matching affinity item + unmatchable affinity item
+    await probe.command(
+      "RPUSH",
+      `${pfx}queue:{garden:tasks}:affinity`,
+      JSON.stringify({ id: "t-match", require: { os: "darwin", capabilities: ["metal"] } }),
+      JSON.stringify({ id: "t-unmatch", require: { os: "linux", capabilities: ["cuda"] } })
+    );
+
+    // Host agent under isolated prefix
+    await probe.command(
+      "HSET",
+      `${pfx}host_agent:mid-mac`,
+      "host",
+      "mac-studio",
+      "machine_id",
+      "mid-mac",
+      "os",
+      "darwin",
+      "arch",
+      "arm64",
+      "capabilities",
+      "nim,metal",
+      "repos",
+      JSON.stringify(["github.com/org/garden"]),
+      "allow_remote_launch",
+      "true",
+      "agent_name",
+      "host-mid-mac",
+      "updated_at",
+      String(nowSec)
+    );
+
+    // Canary host_agent under different prefix MUST NOT leak
+    await probe.command(
+      "HSET",
+      `${leakPfx}host_agent:mid-leak`,
+      "host",
+      "leak-box",
+      "machine_id",
+      "mid-leak",
+      "allow_remote_launch",
+      "true",
+      "agent_name",
+      "host-mid-leak",
+      "updated_at",
+      String(nowSec)
+    );
+
+    const parsed = JSON.parse(await probe.evalScript(MONITOR_LUA, [], [pfx]));
+    assert.equal(parsed.agents.length, 1);
+    assert.equal(parsed.agents[0].os, "darwin");
+    assert.equal(parsed.agents[0].arch, "arm64");
+    assert.equal(parsed.agents[0].repo_id, "github.com/org/garden");
+    assert.deepEqual(parsed.agents[0].capabilities, ["nim", "node", "metal"]);
+
+    assert.equal(parsed.queues.length, 1);
+    assert.equal(parsed.queues[0].queue, "garden:tasks");
+    assert.equal(parsed.queues[0].affinity_pending, 2);
+    assert.equal(parsed.queues[0].unmatched_affinity, 1);
+
+    assert.equal(parsed.host_agents.length, 1);
+    assert.equal(parsed.host_agents[0].machine_id, "mid-mac");
+    assert.equal(parsed.host_agents[0].allow_remote_launch, true);
+    assert.deepEqual(parsed.host_agents[0].repos, ["github.com/org/garden"]);
+    assert.deepEqual(parsed.host_agents[0].capabilities, ["nim", "metal"]);
+
+    const snap = await collectDashboardSnapshot({
+      redisClient: probe,
+      redisConfig: { prefix: pfx },
+      readSeeds: () => [],
+      readJournal: () => [],
+    });
+    assert.equal(snap.summary.hostAgentCount, 1);
+    assert.equal(snap.summary.unmatchedAffinityCount, 1);
+    assert.deepEqual(snap.workers[0].capabilities, ["nim", "node", "metal"]);
+    assert.equal(snap.workers[0].os, "darwin");
+    assert.equal(snap.workers[0].arch, "arm64");
+  } finally {
+    const keys = await probe.command("KEYS", `${pfx}*`);
+    const leakKeys = await probe.command("KEYS", `${leakPfx}*`);
+    const all = [...(Array.isArray(keys) ? keys : []), ...(Array.isArray(leakKeys) ? leakKeys : [])];
+    if (all.length > 0) {
+      await probe.command("DEL", ...all);
+    }
+    probe.close();
+  }
+});
+
+test("remote-host.mjs: targetHost forwards --host and bypasses local worker-reaper tracking", async () => {
+  assert.equal(validateTargetHost("node-b").ok, true);
+  assert.equal(validateTargetHost("-bad").ok, false);
+  assert.equal(validateTargetHost("bad host!").ok, false);
+
+  const calls = [];
+  const reaper = createWorkerReaper({
+    runCli: async () => ({ stdout: "[]", stderr: "" }),
+  });
+
+  const deps = {
+    workerReaper: reaper,
+    execCli: async (cli, args) => {
+      calls.push({ cli, args });
+      return {
+        stdout: JSON.stringify({
+          ok: true,
+          status: "LAUNCHED",
+          tmux_session: "garden-remote",
+          workers: [{ name: "remote-w1" }],
+        }),
+        stderr: "",
+      };
+    },
+  };
+
+  const launchRes = await handleAgentToolCall(
+    "garden_launch",
+    { harness: "pi", workers: 1, targetHost: "node-b" },
+    deps
+  );
+  assert.equal(launchRes.isError, undefined);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].cli, "garden");
+  assert.ok(calls[0].args.includes("--host"));
+  assert.equal(calls[0].args[calls[0].args.indexOf("--host") + 1], "node-b");
+  assert.equal(launchRes.structuredContent.tracked_locally, false);
+  assert.equal(reaper.getTrackedSessions().length, 0);
+
+  // Local session stays tracked when remote teardown targets node-b
+  reaper.registerLaunch({ tmuxSession: "garden-local", projectDir: "/tmp/local", workers: ["local-w1"] });
+  const tdRes = await handleAgentToolCall(
+    "garden_teardown",
+    { agents: ["remote-w1"], targetHost: "node-b" },
+    deps
+  );
+  assert.equal(tdRes.isError, undefined);
+  assert.ok(calls[1].args.includes("--host"));
+  assert.equal(calls[1].args[calls[1].args.indexOf("--host") + 1], "node-b");
+  assert.equal(tdRes.structuredContent.tracked_locally, false);
+  assert.equal(reaper.getTrackedSessions().length, 1);
+
+  // Invalid targetHost fails closed without spawning CLI
+  const badRes = await handleAgentToolCall(
+    "garden_launch",
+    { harness: "pi", targetHost: "--inject" },
+    deps
+  );
+  assert.equal(badRes.isError, true);
+  assert.equal(calls.length, 2);
+});
+
+test("dashboard.html exposes Platform, Capabilities, Affinity/UNMATCHABLE without innerHTML, localStorage, or Approve/Weave", () => {
+  const html = fs.readFileSync(path.join(HERE, "dashboard.html"), "utf8");
+  assert.ok(html.includes('label: "Platform"'));
+  assert.ok(html.includes('label: "Capabilities"'));
+  assert.ok(html.includes('label: "Affinity"'));
+  assert.ok(html.includes("UNMATCHABLE"));
+  assert.equal(html.includes("innerHTML"), false);
+  assert.equal(html.includes("localStorage"), false);
+  assert.equal(/>(\s*)(Approve|Weave)(\s*)</.test(html), false);
 });

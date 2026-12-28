@@ -104,7 +104,7 @@ proc buildTrellisGerminateMeta(seedId: string, caps: ContractCapabilities): Json
     }
   ]
 
-proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: string = "", contractFirst: bool = true): (bool, string, JsonNode) =
+proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: string = "", contractFirst: bool = true, requireSpec: string = ""): (bool, string, JsonNode) =
   let root = if projectRoot.len > 0: projectRoot else: findProjectRoot()
   let effectiveCf = contractFirst and resolveGardenContractFirst(root)
   var s: Seed
@@ -142,7 +142,11 @@ proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: s
   let body = $taskPayload
 
   # Enqueue to Rhizo
-  let cmd = "rhizo enqueue " & quoteShell(queue) & " --subject " & quoteShell(subject) & " --body " & quoteShell(body)
+  var cmd = "rhizo enqueue " & quoteShell(queue) & " --subject " & quoteShell(subject) & " --body " & quoteShell(body)
+  let cleanRequire = requireSpec.strip()
+  if cleanRequire.len > 0:
+    taskPayload["require"] = %cleanRequire
+    cmd &= " --require " & quoteShell(cleanRequire)
   var enqueued = false
   var msgId = ""
   try:
@@ -168,6 +172,8 @@ proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: s
   resJson["enqueued"] = %enqueued
   resJson["message"] = %msgId
   resJson["contract_first"] = %effectiveCf
+  if cleanRequire.len > 0:
+    resJson["require"] = %cleanRequire
   if effectiveCf and not trellisMeta.isNil:
     resJson["trellis"] = trellisMeta
   resJson["seed"] = s.toJson()
@@ -380,7 +386,8 @@ proc doGerminate*(
   jsonOutput: bool = false,
   inlineOutput: bool = false,
   customQueue: string = "",
-  contractFirst: bool = true
+  contractFirst: bool = true,
+  requireSpec: string = ""
 ): int =
   let normAction = action.toLowerAscii().strip()
   let effectiveCf = contractFirst and resolveGardenContractFirst(projectDir)
@@ -390,7 +397,7 @@ proc doGerminate*(
 
   case normAction
   of "dispatch":
-    (ok, msg, jNode) = germinateDispatch(seedId, projectDir, customQueue, effectiveCf)
+    (ok, msg, jNode) = germinateDispatch(seedId, projectDir, customQueue, effectiveCf, requireSpec = requireSpec)
   of "prompt":
     (ok, msg, jNode) = germinatePrompt(seedId, targetWorker, projectDir, inlineOutput, effectiveCf)
   of "inline":

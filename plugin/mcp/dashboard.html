@@ -638,6 +638,8 @@
           { key: "status", label: "Status", defaultVisible: false, sortValue: (w) => w.status || "" },
           { key: "activity", label: "Activity", defaultVisible: true, sortValue: (w) => w.activity || "" },
           { key: "tags", label: "Tags", defaultVisible: false, sortValue: (w) => (w.tags || []).join(",") },
+          { key: "platform", label: "Platform", defaultVisible: true, sortValue: (w) => [w.os, w.arch].filter(Boolean).join("/") },
+          { key: "capabilities", label: "Capabilities", defaultVisible: true, sortValue: (w) => (w.capabilities || []).join(",") },
           { key: "host", label: "Host", defaultVisible: false, sortValue: (w) => w.host || "" },
           { key: "updated_at", label: "Updated", defaultVisible: true, sortValue: (w) => Number(w.updated_at || w.last_seen || 0) },
           { key: "session", label: "Session", defaultVisible: true, sortValue: (w) => w.conversationId || "" },
@@ -692,6 +694,7 @@
         queues: [
           { key: "queue", label: "Queue", defaultVisible: true, sortValue: (q) => q.queue || "" },
           { key: "pending", label: "Pending", defaultVisible: true, sortValue: (q) => Number(q.pending || 0) },
+          { key: "affinity", label: "Affinity", defaultVisible: true, sortValue: (q) => Number(q.unmatched_affinity || 0) * 10000 + Number(q.affinity_pending || 0) },
           { key: "inflight", label: "Inflight", defaultVisible: true, sortValue: (q) => Number(q.inflight || 0) },
           { key: "dlq", label: "DLQ", defaultVisible: true, sortValue: (q) => Number(q.dlq || 0) },
           { key: "dlq_items", label: "DLQ Items", defaultVisible: true, sortValue: (q) => (q.dlq_items || []).length },
@@ -1391,7 +1394,7 @@
           el.statusSelect.setAttribute("aria-label", "Filter by event");
           el.agentTypeSelect.classList.add("hidden");
         } else if (tab === "queues") {
-          populateSelect(el.statusSelect, "All Queues", ["Has Pending", "Has Inflight", "Has DLQ"], tabState.status);
+          populateSelect(el.statusSelect, "All Queues", ["Has Pending", "Has Inflight", "Has DLQ", "Unmatchable"], tabState.status);
           el.statusSelect.setAttribute("aria-label", "Filter by queue state");
           el.agentTypeSelect.classList.add("hidden");
         } else {
@@ -1443,9 +1446,10 @@
             if (tab === "reports" && row.kind !== ts.status) return false;
             if (tab === "journal" && row.event !== ts.status) return false;
             if (tab === "queues") {
-              if (ts.status === "Has Pending" && !(row.pending > 0)) return false;
+              if (ts.status === "Has Pending" && !(row.pending > 0 || row.affinity_pending > 0)) return false;
               if (ts.status === "Has Inflight" && !(row.inflight > 0)) return false;
               if (ts.status === "Has DLQ" && !(row.dlq > 0)) return false;
+              if (ts.status === "Unmatchable" && !(row.unmatched_affinity > 0)) return false;
             }
             if (tab === "seeds") {
               if (ts.status === "OPEN") {
@@ -1460,7 +1464,7 @@
           }
           if (tab === "workers") {
             return matchesQuery(
-              [row.agent, row.agentType, row.project, row.role, row.state, row.status, row.activity, ...(row.tags || []), row.host],
+              [row.agent, row.agentType, row.project, row.role, row.state, row.status, row.activity, row.os, row.arch, row.repo_id, ...(row.capabilities || []), ...(row.tags || []), row.host],
               ts.search
             );
           }
@@ -1537,6 +1541,16 @@
             case "tags":
               td.className = "muted";
               td.textContent = Array.isArray(row.tags) && row.tags.length > 0 ? row.tags.join(", ") : "-";
+              break;
+            case "platform": {
+              const plat = [row.os, row.arch].filter(Boolean).join("/");
+              td.className = "muted mono";
+              td.textContent = plat || "-";
+              break;
+            }
+            case "capabilities":
+              td.className = "muted";
+              td.textContent = Array.isArray(row.capabilities) && row.capabilities.length > 0 ? row.capabilities.join(", ") : "-";
               break;
             case "host":
               td.className = "muted mono";
@@ -1713,6 +1727,23 @@
               td.className = "mono";
               td.textContent = String(row.pending ?? 0);
               break;
+            case "affinity": {
+              const affPending = Number(row.affinity_pending || 0);
+              const unmatch = Number(row.unmatched_affinity || 0);
+              if (unmatch > 0) {
+                const wrap = createTextEl("div", "btn-row");
+                wrap.appendChild(createTextEl("span", "status-text status-err", `UNMATCHABLE (${unmatch})`));
+                if (affPending > unmatch) {
+                  wrap.appendChild(createTextEl("span", "muted mono", `${affPending} total`));
+                }
+                td.appendChild(wrap);
+              } else if (affPending > 0) {
+                td.appendChild(createTextEl("span", "status-text status-info mono", `${affPending} pending`));
+              } else {
+                td.appendChild(createTextEl("span", "muted", "-"));
+              }
+              break;
+            }
             case "inflight":
               td.className = "mono";
               td.textContent = String(row.inflight ?? 0);

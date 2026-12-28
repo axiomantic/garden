@@ -1,7 +1,7 @@
 # tests/test_garden.nim
 # Comprehensive unit & integration tests for Garden CLI and Guide management engine.
 
-import std/[os, osproc, strutils, sequtils, json, times, unittest]
+import std/[os, osproc, strutils, sequtils, json, times, tables, unittest]
 import ../src/guide
 import ../src/seed
 import ../src/germinate
@@ -9,6 +9,7 @@ import ../src/garden
 import ../src/review
 import ../src/update
 import ../src/journal
+import ../src/remote_cluster
 import ./test_helpers
 
 proc setupMockRhizo(name, whoJsonStr: string): string =
@@ -2061,6 +2062,159 @@ suite "Garden Doctor, Release, Decoupled Roadmap & Handoff Suite":
     let frame = encodeRespCommand(["XADD", "rhizo:journal", "MAXLEN", "~", "5000", "*", "payload", "{\"ok\":true}"])
     check frame.startsWith("*8\r\n$4\r\nXADD\r\n$13\r\nrhizo:journal\r\n")
     check frame.contains("$11\r\n{\"ok\":true}\r\n")
+
+suite "Portable Prompts & Remote Host-Agent Suite":
+
+  test "Portable prompt cards and subagent briefs omit orchestrator absolute path; local spawn retains cd":
+    let orchPath = "/Users/orchestrator-only/secret-checkout/myproj"
+    let cfg = SwarmConfig(
+      project: "myproj",
+      targetRepo: orchPath,
+      orchestrator: "orch-lead",
+      orchestratorAgent: "orch-lead",
+      executionMode: "prompts",
+      contractFirst: false
+    )
+    let w = WorkerSpec(
+      name: "myproj-kestrel",
+      roleSlug: "implementer",
+      persona: "Kestrel",
+      role: "Implementation Lead",
+      harness: "Claude Code CLI",
+      tags: @["myproj", "implementer"]
+    )
+    let portablePrompt = generateWorkerPrompt(cfg, w, isLocalSpawn = false)
+    check not portablePrompt.contains(orchPath)
+    check not portablePrompt.contains("TARGET_REPO:")
+    check portablePrompt.contains("REPO_ID:")
+    check portablePrompt.contains("GARDEN_REPO_DIR")
+
+    let brief = generateSubagentBrief(cfg, w, taskId = "task-123")
+    check not brief.contains(orchPath)
+    check not brief.contains("Target Repo")
+    check brief.contains("Repo ID")
+    check brief.contains("GARDEN_REPO_DIR")
+
+    let localPrompt = generateWorkerPrompt(cfg, w, isLocalSpawn = true)
+    check localPrompt.contains("cd \"" & orchPath & "\"")
+    check localPrompt.contains("TARGET_REPO: " & orchPath)
+
+  test "normalizeRepoUrl produces canonical repo_id across SSH and HTTPS URLs":
+    check normalizeRepoUrl("git@github.com:Org/Repo.git") == "github.com/org/repo"
+    check normalizeRepoUrl("https://github.com/Org/Repo.git/") == "github.com/org/repo"
+    check normalizeRepoUrl("ssh://git@github.com:22/Org/Repo.git") == "github.com/org/repo"
+    check normalizeRepoUrl("https://git.internal:8443/Team/App.git") == "git.internal:8443/team/app"
+    check normalizeRepoUrl("file:///tmp/local-repo") == ""
+
+  test "evaluateHostControlRequest enforces auth fail-closed and request_id idempotency":
+    let disabledCfg = parseHostConfig("""
+[repos]
+"github.com/org/app" = "/srv/app"
+""")
+    check disabledCfg.allowRemoteLaunch == false
+
+    var cache = initTable[string, JsonNode]()
+    let validMsg = %*{
+      "subject": "HOST_LAUNCH",
+      "session_verified": true,
+      "body": {
+        "request_id": "req-1",
+        "repo_id": "github.com/org/app",
+        "harness": "pi",
+        "reply_to": "orch-a"
+      }
+    }
+
+    # allow_remote_launch = false rejected
+    let dDisabled = evaluateHostControlRequest(disabledCfg, validMsg, cache)
+    check dDisabled.ok == false
+    check dDisabled.status == "REJECTED"
+    check dDisabled.error.contains("remote_launch_disabled")
+
+    let enabledCfg = parseHostConfig("""
+allow_remote_launch = true
+allowed_harnesses = ["pi", "claude"]
+
+[repos]
+"github.com/org/app" = "/srv/app"
+""")
+
+    # session_verified false or missing rejected
+    var unverifiedMsg = validMsg.copy()
+    unverifiedMsg["session_verified"] = %false
+    let dUnver = evaluateHostControlRequest(enabledCfg, unverifiedMsg, cache)
+    check dUnver.ok == false
+    check dUnver.error.contains("unverified_session")
+
+    var missingVerMsg = %*{
+      "subject": "HOST_LAUNCH",
+      "body": {"request_id": "req-missing", "repo_id": "github.com/org/app", "harness": "pi"}
+    }
+    let dMissVer = evaluateHostControlRequest(enabledCfg, missingVerMsg, cache)
+    check dMissVer.ok == false
+    check dMissVer.error.contains("unverified_session")
+
+    # unmapped repo_id rejected
+    let badRepoMsg = %*{
+      "subject": "HOST_LAUNCH",
+      "session_verified": true,
+      "body": {"request_id": "req-2", "repo_id": "github.com/org/other", "harness": "pi"}
+    }
+    let dRepo = evaluateHostControlRequest(enabledCfg, badRepoMsg, cache)
+    check dRepo.ok == false
+    check dRepo.error.contains("repo_not_allowed")
+
+    # disallowed harness rejected
+    let badHarnessMsg = %*{
+      "subject": "HOST_LAUNCH",
+      "session_verified": true,
+      "body": {"request_id": "req-3", "repo_id": "github.com/org/app", "harness": "codex"}
+    }
+    let dHarness = evaluateHostControlRequest(enabledCfg, badHarnessMsg, cache)
+    check dHarness.ok == false
+    check dHarness.error.contains("harness_not_allowed")
+
+    # valid request allowed
+    let dOk = evaluateHostControlRequest(enabledCfg, validMsg, cache)
+    check dOk.ok == true
+    check dOk.status == "ALLOWED"
+    check dOk.localRepoPath == "/srv/app"
+    check dOk.harness == "pi"
+
+    # duplicate request_id returns cached reply without re-executing
+    let cachedReply = buildControlReply("req-1", true, "LAUNCHED", session = "garden-app", worker = "app-kestrel")
+    cache["req-1"] = cachedReply
+    let dDup = evaluateHostControlRequest(enabledCfg, validMsg, cache)
+    check dDup.ok == true
+    check dDup.status == "CACHED"
+    check dDup.cachedReply == cachedReply
+
+    # HOST_TEARDOWN skips harness check and succeeds for mapped repo
+    let tdMsg = %*{
+      "subject": "HOST_TEARDOWN",
+      "session_verified": true,
+      "body": {"request_id": "req-td-1", "repo_id": "github.com/org/app", "project": "app"}
+    }
+    let dTd = evaluateHostControlRequest(enabledCfg, tdMsg, cache)
+    check dTd.ok == true
+    check dTd.status == "ALLOWED"
+    check dTd.action == "HOST_TEARDOWN"
+
+  test "dispatchRemoteLaunch fails closed with HOST_UNREACHABLE when host heartbeat absent":
+    let (outp, code) = captureRet(proc (): int =
+      dispatchRemoteLaunch(
+        targetHost = "nonexistent-host-xyz-99999",
+        repoId = "github.com/org/app",
+        harness = "pi",
+        timeoutSec = 1,
+        jsonOutput = true
+      )
+    )
+    check code != 0
+    let j = parseJson(outp.strip())
+    check j["ok"].getBool() == false
+    check j["status"].getStr() == "HOST_UNREACHABLE"
+    check j["error"].getStr().contains("HOST_UNREACHABLE")
 
 
 

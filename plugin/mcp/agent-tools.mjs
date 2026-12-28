@@ -3,6 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import {
+  handleRemoteLaunch,
+  handleRemoteTeardown,
+  isRemoteHostTarget,
+} from "./remote-host.mjs";
 
 const execFileAsync = promisify(execFileCb);
 
@@ -403,6 +408,11 @@ export const AGENT_TOOL_DEFINITIONS = [
           type: "boolean",
           description: "When true, generate launch commands and metadata without spawning tmux windows.",
         },
+        targetHost: {
+          type: "string",
+          description:
+            "Optional remote host name or machine_id to dispatch launch via its host-agent instead of local tmux.",
+        },
       },
       additionalProperties: false,
     },
@@ -431,6 +441,11 @@ export const AGENT_TOOL_DEFINITIONS = [
         killTmux: {
           type: "boolean",
           description: "When true, kill the project or specified detached tmux session.",
+        },
+        targetHost: {
+          type: "string",
+          description:
+            "Optional remote host name or machine_id to dispatch teardown via its host-agent instead of local teardown.",
         },
       },
       additionalProperties: false,
@@ -880,6 +895,18 @@ export async function handleAgentToolCall(toolName, args = {}, deps = {}) {
         }
         cliArgs.push("--project-dir", cwd, "--json");
 
+        if (isRemoteHostTarget(args.targetHost)) {
+          return handleRemoteLaunch({
+            cliArgs,
+            targetHost: args.targetHost,
+            cwd,
+            deps,
+            env,
+            runCli,
+            formatToolSuccess,
+          });
+        }
+
         const res = await runCli("garden", cliArgs, { cwd, deps, env });
         return formatToolSuccess(res.stdout, "Seed planted");
       }
@@ -1005,6 +1032,18 @@ export async function handleAgentToolCall(toolName, args = {}, deps = {}) {
         }
         cliArgs.push("--project-dir", cwd, "--json");
 
+        if (isRemoteHostTarget(args.targetHost)) {
+          return handleRemoteLaunch({
+            cliArgs,
+            targetHost: args.targetHost,
+            cwd,
+            deps,
+            env,
+            runCli,
+            formatToolSuccess,
+          });
+        }
+
         const res = await runCli("garden", cliArgs, { cwd, deps, env });
         const formatted = formatToolSuccess(res.stdout, "{}");
         if (args.dryRun !== true && deps.workerReaper && typeof deps.workerReaper.registerLaunch === "function") {
@@ -1067,6 +1106,18 @@ export async function handleAgentToolCall(toolName, args = {}, deps = {}) {
           }
         }
         cliArgs.push("--json");
+
+        if (isRemoteHostTarget(args.targetHost)) {
+          return handleRemoteTeardown({
+            cliArgs,
+            targetHost: args.targetHost,
+            cwd,
+            deps,
+            env,
+            runCli,
+            formatToolSuccess,
+          });
+        }
 
         const res = await runCli("garden", cliArgs, { cwd, deps, env });
         if (deps.workerReaper && typeof deps.workerReaper.unregister === "function") {

@@ -134,6 +134,7 @@ for _, key in ipairs({ prefix .. "active_agents", prefix .. "agents" }) do
 end
 table.sort(agent_names)
 
+local active_workers = {}
 local agent_jsons = {}
 for _, name in ipairs(agent_names) do
   local raw = redis.call("HGETALL", prefix .. "agent:" .. name)
@@ -199,9 +200,33 @@ for _, name in ipairs(agent_names) do
       end
     end
 
-    local tags_json = encode_str_array(split_tags(h["tags"] or ""))
+    local tags_list = split_tags(h["tags"] or "")
+    local caps_list = split_tags(h["capabilities"] or "")
+    local tags_json = encode_str_array(tags_list)
+    local caps_json = encode_str_array(caps_list)
+    local worker_os = h["os"] or ""
+    local worker_arch = h["arch"] or ""
+    local worker_repo_id = h["repo_id"] or ""
+    local worker_host = h["host"] or ""
+    local worker_mid = h["machine_id"] or ""
+    if alive then
+      local tag_set = {}
+      for _, t in ipairs(tags_list) do tag_set[string.lower(t)] = true end
+      local cap_set = {}
+      for _, c in ipairs(caps_list) do cap_set[string.lower(c)] = true end
+      table.insert(active_workers, {
+        agent = string.lower(name),
+        host = string.lower(worker_host),
+        machine_id = string.lower(worker_mid),
+        os = string.lower(worker_os),
+        arch = string.lower(worker_arch),
+        repo_id = string.lower(worker_repo_id),
+        tags = tag_set,
+        capabilities = cap_set
+      })
+    end
     local obj_json = string.format(
-      '{"agent":%s,"project":%s,"role":%s,"state":%s,"status":%s,"listener":%s,"harness":%s,"tags":%s,"activity":%s,"session_id":%s,"agy_conversation_id":%s,"host":%s,"machine_id":%s,"cwd":%s,"last_seen":%d,"updated_at":%d,"elapsed_seconds":%d}',
+      '{"agent":%s,"project":%s,"role":%s,"state":%s,"status":%s,"listener":%s,"harness":%s,"tags":%s,"capabilities":%s,"activity":%s,"session_id":%s,"agy_conversation_id":%s,"host":%s,"machine_id":%s,"os":%s,"arch":%s,"repo_id":%s,"cwd":%s,"last_seen":%d,"updated_at":%d,"elapsed_seconds":%d}',
       cjson.encode(name),
       cjson.encode(h["project"] or ""),
       cjson.encode(h["role"] or ""),
@@ -210,11 +235,15 @@ for _, name in ipairs(agent_names) do
       cjson.encode(listener),
       cjson.encode(h["harness"] or ""),
       tags_json,
+      caps_json,
       cjson.encode(activity),
       cjson.encode(h["session_id"] or ""),
       cjson.encode(h["agy_conversation_id"] or ""),
-      cjson.encode(h["host"] or ""),
-      cjson.encode(h["machine_id"] or ""),
+      cjson.encode(worker_host),
+      cjson.encode(worker_mid),
+      cjson.encode(worker_os),
+      cjson.encode(worker_arch),
+      cjson.encode(worker_repo_id),
       cjson.encode(h["cwd"] or ""),
       last_seen,
       updated_at,
@@ -350,11 +379,96 @@ local function register_queue(raw_name)
   end
 end
 
+local function worker_matches_req(worker, req)
+  if type(req) ~= "table" then
+    return true
+  end
+  for _, field in ipairs({ "host", "machine_id", "os", "arch", "repo_id" }) do
+    local want = req[field]
+    if type(want) == "string" and want ~= "" then
+      if worker[field] ~= string.lower(want) then
+        return false
+      end
+    end
+  end
+  local req_caps = req["capabilities"] or req["capability"]
+  if type(req_caps) == "string" and req_caps ~= "" then
+    for _, c in ipairs(split_tags(req_caps)) do
+      if not worker.capabilities[string.lower(c)] then
+        return false
+      end
+    end
+  elseif type(req_caps) == "table" then
+    for _, c in ipairs(req_caps) do
+      if type(c) == "string" and c ~= "" and not worker.capabilities[string.lower(c)] then
+        return false
+      end
+    end
+  end
+  local req_tags = req["tags"]
+  if type(req_tags) == "string" and req_tags ~= "" then
+    for _, t in ipairs(split_tags(req_tags)) do
+      if not worker.tags[string.lower(t)] then
+        return false
+      end
+    end
+  elseif type(req_tags) == "table" then
+    for _, t in ipairs(req_tags) do
+      if type(t) == "string" and t ~= "" and not worker.tags[string.lower(t)] then
+        return false
+      end
+    end
+  end
+  return true
+end
+
+local function item_matches_any_worker(raw_item, workers)
+  local ok, decoded = pcall(cjson.decode, raw_item)
+  if not ok or type(decoded) ~= "table" then
+    return #workers > 0
+  end
+  local req = decoded["require"]
+  if type(req) == "string" and req ~= "" then
+    local req_ok, req_decoded = pcall(cjson.decode, req)
+    if req_ok and type(req_decoded) == "table" then
+      req = req_decoded
+    else
+      local parsed = {}
+      for part in string.gmatch(req, "([^,]+)") do
+        local k, v = string.match(part, "^%s*([^=]+)%s*=%s*(.-)%s*$")
+        if k and v then
+          k = string.lower(k)
+          if k == "cap" or k == "capability" then k = "capabilities" end
+          if k == "capabilities" or k == "tags" then
+            parsed[k] = parsed[k] or {}
+            table.insert(parsed[k], v)
+          else
+            parsed[k] = v
+          end
+        end
+      end
+      req = parsed
+    end
+  end
+  if type(req) ~= "table" then
+    return #workers > 0
+  end
+  for _, w in ipairs(workers) do
+    if worker_matches_req(w, req) then
+      return true
+    end
+  end
+  return false
+end
+
 local q_prefix = prefix .. "queue:"
 for _, key in ipairs(scan_keys_bounded(q_prefix .. "*", 50, 500)) do
   local rest = string.sub(key, #q_prefix + 1)
   if string.sub(rest, 1, 4) == "dlq:" then
     rest = string.sub(rest, 5)
+  end
+  if string.sub(rest, -9) == ":affinity" then
+    rest = string.sub(rest, 1, -10)
   end
   register_queue(rest)
 end
@@ -369,6 +483,7 @@ table.sort(queue_names)
 local queue_jsons = {}
 for _, qname in ipairs(queue_names) do
   local queue_key = prefix .. "queue:{" .. qname .. "}"
+  local aff_key = prefix .. "queue:{" .. qname .. "}:affinity"
   local leases_key = prefix .. "leases:{" .. qname .. "}"
   local dlq_key = prefix .. "queue:dlq:{" .. qname .. "}"
 
@@ -376,6 +491,21 @@ for _, qname in ipairs(queue_names) do
   local qt = redis.call("TYPE", queue_key)
   if qt and qt.ok == "list" then
     pending = tonumber(redis.call("LLEN", queue_key)) or 0
+  end
+
+  local affinity_pending = 0
+  local unmatched_affinity = 0
+  local at = redis.call("TYPE", aff_key)
+  if at and at.ok == "list" then
+    affinity_pending = tonumber(redis.call("LLEN", aff_key)) or 0
+    if affinity_pending > 0 then
+      local aff_items = redis.call("LRANGE", aff_key, 0, 99)
+      for _, raw_aff in ipairs(aff_items) do
+        if not item_matches_any_worker(raw_aff, active_workers) then
+          unmatched_affinity = unmatched_affinity + 1
+        end
+      end
+    end
   end
 
   local inflight = 0
@@ -402,11 +532,13 @@ for _, qname in ipairs(queue_names) do
     end
   end
 
-  if pending > 0 or inflight > 0 or dlq > 0 then
+  if pending > 0 or affinity_pending > 0 or inflight > 0 or dlq > 0 then
     table.insert(queue_jsons, string.format(
-      '{"queue":%s,"pending":%d,"inflight":%d,"dlq":%d,"dlq_items":%s}',
+      '{"queue":%s,"pending":%d,"affinity_pending":%d,"unmatched_affinity":%d,"inflight":%d,"dlq":%d,"dlq_items":%s}',
       cjson.encode(qname),
       pending,
+      affinity_pending,
+      unmatched_affinity,
       inflight,
       dlq,
       encode_json_object_array(dlq_item_jsons)
@@ -414,10 +546,42 @@ for _, qname in ipairs(queue_names) do
   end
 end
 
+local host_agent_prefix = prefix .. "host_agent:"
+local host_agent_keys = scan_keys_bounded(host_agent_prefix .. "*", 50, 200)
+table.sort(host_agent_keys)
+local host_agent_jsons = {}
+for _, hk in ipairs(host_agent_keys) do
+  local raw = redis.call("HGETALL", hk)
+  if #raw > 0 then
+    local h = hash_to_map(raw)
+    local repos_json = "[]"
+    if h["repos"] and h["repos"] ~= "" then
+      local rok, rdec = pcall(cjson.decode, h["repos"])
+      if rok and type(rdec) == "table" then
+        repos_json = encode_str_array(rdec)
+      end
+    end
+    local mid = h["machine_id"] or string.sub(hk, #host_agent_prefix + 1)
+    table.insert(host_agent_jsons, string.format(
+      '{"host":%s,"machine_id":%s,"os":%s,"arch":%s,"capabilities":%s,"repos":%s,"allow_remote_launch":%s,"agent_name":%s,"updated_at":%d}',
+      cjson.encode(h["host"] or ""),
+      cjson.encode(mid),
+      cjson.encode(h["os"] or ""),
+      cjson.encode(h["arch"] or ""),
+      encode_str_array(split_tags(h["capabilities"] or "")),
+      repos_json,
+      (h["allow_remote_launch"] == "true") and "true" or "false",
+      cjson.encode(h["agent_name"] or ("host-" .. mid)),
+      tonumber(h["updated_at"]) or 0
+    ))
+  end
+end
+
 return string.format(
-  '{"now":%d,"agents":%s,"strands":%s,"queues":%s}',
+  '{"now":%d,"agents":%s,"strands":%s,"queues":%s,"host_agents":%s}',
   now,
   encode_json_object_array(agent_jsons),
   encode_json_object_array(strand_jsons),
-  encode_json_object_array(queue_jsons)
+  encode_json_object_array(queue_jsons),
+  encode_json_object_array(host_agent_jsons)
 )

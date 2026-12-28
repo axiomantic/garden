@@ -1115,11 +1115,19 @@ export function enrichWorker(raw, options = {}) {
     listener: String(raw?.listener || "NO_LISTENER").toUpperCase(),
     harness: String(raw?.harness || ""),
     tags: Array.isArray(raw?.tags) ? raw.tags : [],
+    capabilities: Array.isArray(raw?.capabilities)
+      ? raw.capabilities
+      : typeof raw?.capabilities === "string"
+        ? raw.capabilities.split(",").map((c) => c.trim()).filter(Boolean)
+        : [],
     activity: String(raw?.activity || ""),
     session_id: rawSession,
     agy_conversation_id: rawConv,
     host: String(raw?.host || ""),
     machine_id: String(raw?.machine_id || raw?.machineId || ""),
+    os: String(raw?.os || ""),
+    arch: String(raw?.arch || ""),
+    repo_id: String(raw?.repo_id || raw?.repoId || ""),
     isRemote,
     cwd: String(raw?.cwd || ""),
     last_seen: Number(raw?.last_seen) || 0,
@@ -1707,7 +1715,13 @@ export async function collectDashboardSnapshot(options = {}) {
   const { prefix } = resolveRedisConfig({ projectDir: effectiveDir, ...options.redisConfig });
 
   let redisConnected = false;
-  let rawRedisData = { now: Math.floor(Date.now() / 1000), agents: [], strands: [], queues: [] };
+  let rawRedisData = {
+    now: Math.floor(Date.now() / 1000),
+    agents: [],
+    strands: [],
+    queues: [],
+    host_agents: [],
+  };
   let ownedClient = null;
   const redisClient = options.redisClient || (() => {
     ownedClient = new RedisClient({ projectDir: effectiveDir, ...options.redisConfig });
@@ -1728,6 +1742,7 @@ export async function collectDashboardSnapshot(options = {}) {
           agents: Array.isArray(parsed.agents) ? parsed.agents : [],
           strands: Array.isArray(parsed.strands) ? parsed.strands : [],
           queues: Array.isArray(parsed.queues) ? parsed.queues : [],
+          host_agents: Array.isArray(parsed.host_agents) ? parsed.host_agents : [],
         };
         redisConnected = true;
       }
@@ -1967,6 +1982,8 @@ export async function collectDashboardSnapshot(options = {}) {
   const queues = (Array.isArray(rawRedisData.queues) ? rawRedisData.queues : []).map((q) => ({
     queue: String(q?.queue || ""),
     pending: Number(q?.pending) || 0,
+    affinity_pending: Number(q?.affinity_pending) || 0,
+    unmatched_affinity: Number(q?.unmatched_affinity) || 0,
     inflight: Number(q?.inflight) || 0,
     dlq: Number(q?.dlq) || 0,
     dlq_items: Array.isArray(q?.dlq_items)
@@ -1977,8 +1994,23 @@ export async function collectDashboardSnapshot(options = {}) {
         }))
       : [],
   }));
+  const hostAgents = (Array.isArray(rawRedisData.host_agents) ? rawRedisData.host_agents : []).map((ha) => ({
+    host: String(ha?.host || ""),
+    machine_id: String(ha?.machine_id || ""),
+    os: String(ha?.os || ""),
+    arch: String(ha?.arch || ""),
+    capabilities: Array.isArray(ha?.capabilities) ? ha.capabilities : [],
+    repos: Array.isArray(ha?.repos) ? ha.repos : [],
+    allow_remote_launch: Boolean(ha?.allow_remote_launch),
+    agent_name: String(ha?.agent_name || ""),
+    updated_at: Number(ha?.updated_at) || 0,
+  }));
   const queueItemCount = queues.reduce(
-    (acc, q) => acc + q.pending + q.inflight + q.dlq,
+    (acc, q) => acc + q.pending + q.affinity_pending + q.inflight + q.dlq,
+    0
+  );
+  const unmatchedAffinityCount = queues.reduce(
+    (acc, q) => acc + q.unmatched_affinity,
     0
   );
 
@@ -2001,6 +2033,8 @@ export async function collectDashboardSnapshot(options = {}) {
     journalCount: journal.length,
     queueCount: queues.length,
     queueItemCount,
+    unmatchedAffinityCount,
+    hostAgentCount: hostAgents.length,
     warningCount: warnings.length,
   };
 
@@ -2022,6 +2056,7 @@ export async function collectDashboardSnapshot(options = {}) {
     reports,
     journal,
     queues,
+    hostAgents,
     docs,
     warnings,
   };
