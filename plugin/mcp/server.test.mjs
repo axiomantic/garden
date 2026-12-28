@@ -2583,12 +2583,12 @@ test("monitor.lua projects worker platform/capabilities, queue affinity/unmatche
     );
     await probe.command("SET", `${pfx}heartbeat:worker-a`, "1", "EX", "60");
 
-    // Matching affinity item + unmatchable affinity item
+    // Matching affinity item + unmatchable affinity item (real Rhizo envelope key: "requires")
     await probe.command(
       "RPUSH",
       `${pfx}queue:{garden:tasks}:affinity`,
-      JSON.stringify({ id: "t-match", require: { os: "darwin", capabilities: ["metal"] } }),
-      JSON.stringify({ id: "t-unmatch", require: { os: "linux", capabilities: ["cuda"] } })
+      JSON.stringify({ id: "t-match", requires: { os: "darwin", capabilities: ["metal"] } }),
+      JSON.stringify({ id: "t-unmatch", requires: { os: "linux", capabilities: ["cuda"] } })
     );
 
     // Host agent under isolated prefix
@@ -2731,6 +2731,18 @@ test("remote-host.mjs: targetHost forwards --host and bypasses local worker-reap
   );
   assert.equal(badRes.isError, true);
   assert.equal(calls.length, 2);
+
+  // Negative control: garden_plant must NOT invoke remote-host / --host forwarding
+  const plantRes = await handleAgentToolCall(
+    "garden_plant",
+    { description: "Local seed", projectDir: "/tmp/local", targetHost: "node-b" },
+    deps
+  );
+  assert.equal(plantRes.isError, undefined);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].cli, "garden");
+  assert.equal(calls[2].args[0], "plant");
+  assert.equal(calls[2].args.includes("--host"), false);
 });
 
 test("dashboard.html exposes Platform, Capabilities, Affinity/UNMATCHABLE without innerHTML, localStorage, or Approve/Weave", () => {

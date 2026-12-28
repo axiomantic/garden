@@ -139,13 +139,15 @@ proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: s
     trellisMeta = buildTrellisGerminateMeta(s.id, caps)
     taskPayload["trellis"] = trellisMeta
 
+  let cleanRequire = requireSpec.strip()
+  if cleanRequire.len > 0:
+    taskPayload["require"] = %cleanRequire
+
   let body = $taskPayload
 
   # Enqueue to Rhizo
   var cmd = "rhizo enqueue " & quoteShell(queue) & " --subject " & quoteShell(subject) & " --body " & quoteShell(body)
-  let cleanRequire = requireSpec.strip()
   if cleanRequire.len > 0:
-    taskPayload["require"] = %cleanRequire
     cmd &= " --require " & quoteShell(cleanRequire)
   var enqueued = false
   var msgId = ""

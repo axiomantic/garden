@@ -427,7 +427,7 @@ local function item_matches_any_worker(raw_item, workers)
   if not ok or type(decoded) ~= "table" then
     return #workers > 0
   end
-  local req = decoded["require"]
+  local req = decoded["requires"]
   if type(req) == "string" and req ~= "" then
     local req_ok, req_decoded = pcall(cjson.decode, req)
     if req_ok and type(req_decoded) == "table" then

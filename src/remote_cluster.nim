@@ -26,6 +26,7 @@ type
   HostControlDecision* = object
     ok*: bool
     status*: string        # "ALLOWED" | "CACHED" | "REJECTED"
+    verified*: bool        # true ONLY when trusted top-level envelope session_verified == true
     error*: string
     action*: string        # "HOST_LAUNCH" | "HOST_TEARDOWN"
     requestId*: string
@@ -33,6 +34,30 @@ type
     localRepoPath*: string
     harness*: string
     cachedReply*: JsonNode
+
+proc normalizeOs*(raw: string): string =
+  let low = raw.strip().toLowerAscii()
+  case low
+  of "macosx", "macos", "darwin":
+    "darwin"
+  of "linux":
+    "linux"
+  of "windows", "win32", "win64":
+    "windows"
+  else:
+    low
+
+proc normalizeArch*(raw: string): string =
+  let low = raw.strip().toLowerAscii()
+  case low
+  of "amd64", "x86_64", "x64":
+    "x86_64"
+  of "arm64", "aarch64":
+    "arm64"
+  of "i386", "i686", "x86":
+    "x86"
+  else:
+    low
 
 proc normalizeRepoUrl*(raw: string): string =
   ## Normalizes Git remote URLs (SSH SCP-style, ssh://, https://, http://, git://)
@@ -370,14 +395,15 @@ proc evaluateHostControlRequest*(
     result.error = "unsupported_action: expected HOST_LAUNCH or HOST_TEARDOWN"
     return
 
-  # Strictly require verified session signature (fail closed if missing or false)
+  # Strictly require verified session signature on trusted top-level envelope ONLY
+  # (NEVER fall back to sender-controlled body/payload fields).
   let verifiedNode =
     if msgJson.hasKey("session_verified"): msgJson["session_verified"]
-    elif payload.hasKey("session_verified"): payload["session_verified"]
     else: nil
   if verifiedNode.isNil or verifiedNode.kind != JBool or not verifiedNode.getBool():
     result.error = "unverified_session: session_verified must be true"
     return
+  result.verified = true
 
   # Idempotency cache: duplicate request_id returns cached reply without re-executing
   if reqId.len > 0 and cache.hasKey(reqId):
@@ -439,8 +465,8 @@ proc publishHostHeartbeat*(
     "HSET", key,
     "host", cfg.host,
     "machine_id", mid,
-    "os", hostOS,
-    "arch", hostCPU,
+    "os", normalizeOs(hostOS),
+    "arch", normalizeArch(hostCPU),
     "capabilities", cfg.capabilities.join(","),
     "repos", $reposArr,
     "allow_remote_launch", (if cfg.allowRemoteLaunch: "true" else: "false"),
@@ -506,15 +532,12 @@ proc resolveTargetHostAgent*(targetHost: string, redisCfg: RedisConfig = resolve
           for item in listNode:
             let itemHost = jsonGetStr(item, "host").strip().toLowerAscii()
             let itemMid = jsonGetStr(item, "machine_id").strip().toLowerAscii()
-            let itemAgent = jsonGetStr(item, "agent").strip()
             if itemMid == needle or (itemHost.len > 0 and itemHost == needle):
               let candidateMid = if itemMid.len > 0: itemMid else: needle
               let hbKey = redisCfg.prefix & "host_agent:" & candidateMid
               let hbRes = redisExecRaw(["HGET", hbKey, "agent_name"], cfg = redisCfg, timeoutMs = 1000)
               if hbRes.ok and hbRes.value.strip().len > 0:
                 return (true, hbRes.value.strip(), candidateMid, "")
-              if itemAgent.toLowerAscii().startsWith("host-"):
-                return (true, itemAgent, candidateMid, "")
     except CatchableError:
       discard
 
@@ -768,27 +791,55 @@ proc sendControlReply(agentName, replyTo: string, reply: JsonNode) =
             " --body " & quoteShell($reply)
   discard execCmdEx(cmd)
 
-proc parseInboundMessages(raw: string): seq[JsonNode] =
+proc extractFencedJsonBlocks(raw: string): seq[string] =
+  result = @[]
+  var searchFrom = 0
+  while searchFrom < raw.len:
+    let openIdx = raw.find("```json", searchFrom)
+    if openIdx < 0:
+      break
+    let contentStart = raw.find('\n', openIdx)
+    if contentStart < 0:
+      break
+    let closeIdx = raw.find("\n```", contentStart + 1)
+    if closeIdx < 0:
+      break
+    let blockText = raw[contentStart + 1 ..< closeIdx].strip()
+    if blockText.len > 0:
+      result.add(blockText)
+    searchFrom = closeIdx + 4
+
+proc parseInboundMessages*(raw: string): seq[JsonNode] =
   result = @[]
   let trimmed = raw.strip()
   if trimmed.len == 0:
     return result
-  try:
-    if trimmed.startsWith("["):
-      let arr = parseJson(trimmed)
-      for item in arr:
-        if item.kind == JObject:
-          result.add(item)
-    elif trimmed.startsWith("{"):
-      let obj = parseJson(trimmed)
-      if obj.hasKey("messages") and obj["messages"].kind == JArray:
-        for item in obj["messages"]:
+  proc parseOneJsonText(text: string, outList: var seq[JsonNode]) =
+    let s = text.strip()
+    if s.len == 0:
+      return
+    try:
+      if s.startsWith("["):
+        let arr = parseJson(s)
+        for item in arr:
           if item.kind == JObject:
-            result.add(item)
-      else:
-        result.add(obj)
-  except CatchableError:
-    discard
+            outList.add(item)
+      elif s.startsWith("{"):
+        let obj = parseJson(s)
+        if obj.hasKey("messages") and obj["messages"].kind == JArray:
+          for item in obj["messages"]:
+            if item.kind == JObject:
+              outList.add(item)
+        else:
+          outList.add(obj)
+    except CatchableError:
+      discard
+
+  if trimmed.startsWith("[") or trimmed.startsWith("{"):
+    parseOneJsonText(trimmed, result)
+  else:
+    for blk in extractFencedJsonBlocks(trimmed):
+      parseOneJsonText(blk, result)
 
 proc doHostAgent*(
   configPath: string = "",
@@ -823,11 +874,12 @@ proc doHostAgent*(
       reply = decision.cachedReply
     elif not decision.ok:
       reply = buildControlReply(decision.requestId, false, "REJECTED", error = decision.error)
-      if decision.requestId.len > 0:
+      # Never cache unverified rejections (prevents unauthenticated request_id cache poisoning)
+      if decision.verified and decision.requestId.len > 0:
         cache[decision.requestId] = reply
     else:
       reply = executeApprovedHostAction(decision, msg)
-      if decision.requestId.len > 0:
+      if decision.verified and decision.requestId.len > 0:
         cache[decision.requestId] = reply
     sendControlReply(agentName, replyTo, reply)
     return reply

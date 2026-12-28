@@ -2152,7 +2152,51 @@ allowed_harnesses = ["pi", "claude"]
     }
     let dMissVer = evaluateHostControlRequest(enabledCfg, missingVerMsg, cache)
     check dMissVer.ok == false
+    check dMissVer.verified == false
     check dMissVer.error.contains("unverified_session")
+
+    # Spoofed body.session_verified=true with false/missing envelope session_verified MUST be rejected
+    # and MUST NOT poison request_id for a subsequent verified caller
+    let spoofedMsg = %*{
+      "subject": "HOST_LAUNCH",
+      "session_verified": false,
+      "body": {
+        "request_id": "req-spoof",
+        "repo_id": "github.com/org/app",
+        "harness": "pi",
+        "session_verified": true
+      }
+    }
+    let dSpoof = evaluateHostControlRequest(enabledCfg, spoofedMsg, cache)
+    check dSpoof.ok == false
+    check dSpoof.verified == false
+    check dSpoof.error.contains("unverified_session")
+    check not cache.hasKey("req-spoof")
+
+    let spoofedMissingEnvMsg = %*{
+      "subject": "HOST_LAUNCH",
+      "body": {
+        "request_id": "req-spoof",
+        "repo_id": "github.com/org/app",
+        "harness": "pi",
+        "session_verified": true
+      }
+    }
+    let dSpoofMissing = evaluateHostControlRequest(enabledCfg, spoofedMissingEnvMsg, cache)
+    check dSpoofMissing.ok == false
+    check dSpoofMissing.verified == false
+    check dSpoofMissing.error.contains("unverified_session")
+
+    # Subsequent legitimate verified caller with same request_id still succeeds
+    let legitAfterSpoof = %*{
+      "subject": "HOST_LAUNCH",
+      "session_verified": true,
+      "body": {"request_id": "req-spoof", "repo_id": "github.com/org/app", "harness": "pi"}
+    }
+    let dLegitAfterSpoof = evaluateHostControlRequest(enabledCfg, legitAfterSpoof, cache)
+    check dLegitAfterSpoof.ok == true
+    check dLegitAfterSpoof.verified == true
+    check dLegitAfterSpoof.status == "ALLOWED"
 
     # unmapped repo_id rejected
     let badRepoMsg = %*{
@@ -2199,6 +2243,72 @@ allowed_harnesses = ["pi", "claude"]
     check dTd.ok == true
     check dTd.status == "ALLOWED"
     check dTd.action == "HOST_TEARDOWN"
+
+  test "normalizeOs and normalizeArch match Rhizo canonical names":
+    check normalizeOs("macosx") == "darwin"
+    check normalizeOs("macOS") == "darwin"
+    check normalizeOs("darwin") == "darwin"
+    check normalizeOs("linux") == "linux"
+    check normalizeOs("win64") == "windows"
+    check normalizeArch("amd64") == "x86_64"
+    check normalizeArch("x64") == "x86_64"
+    check normalizeArch("aarch64") == "arm64"
+    check normalizeArch("arm64") == "arm64"
+
+  test "parseInboundMessages extracts framed rhizo listen JSON payloads and raw JSON arrays":
+    let framed = """
+💬 [RHIZO MESSAGE RECEIVED: @orch -> @host-node-b]
+Subject: HOST_LAUNCH
+
+Payload:
+```json
+{
+  "from": "orch",
+  "subject": "HOST_LAUNCH",
+  "session_verified": true,
+  "body": "{\"request_id\":\"req-framed\",\"repo_id\":\"github.com/org/app\",\"harness\":\"pi\"}"
+}
+```
+
+CONVERSATIONAL GUIDANCE: Review message and reply if appropriate:
+"""
+    let parsedFramed = parseInboundMessages(framed)
+    check parsedFramed.len == 1
+    check parsedFramed[0]["subject"].getStr() == "HOST_LAUNCH"
+    check parsedFramed[0]["session_verified"].getBool() == true
+
+    let rawArr = parseInboundMessages("""[{"subject":"HOST_TEARDOWN","session_verified":true}]""")
+    check rawArr.len == 1
+    check rawArr[0]["subject"].getStr() == "HOST_TEARDOWN"
+
+  test "germinateDispatch includes require inside enqueued JSON body":
+    let tmpDir = getTempDir() / ("garden_germ_req_" & $getCurrentProcessId())
+    removeDir(tmpDir)
+    createDir(tmpDir)
+    defer: removeDir(tmpDir)
+
+    let captureFile = tmpDir / "captured_args.txt"
+    let mockDir = tmpDir / "bin"
+    createDir(mockDir)
+    let mockRhizo = mockDir / "rhizo"
+    writeFile(mockRhizo,
+      "#!/bin/sh\n" &
+      "printf '%s\\n' \"$@\" > \"" & captureFile & "\"\n" &
+      "echo 'msg-123'\n" &
+      "exit 0\n"
+    )
+    setFilePermissions(mockRhizo, {fpUserRead, fpUserWrite, fpUserExec})
+    let origPath = getEnv("PATH")
+    putEnv("PATH", mockDir & PathSep & origPath)
+    defer: putEnv("PATH", origPath)
+
+    let s = plantSeed("GPU Task", projectRoot = tmpDir)
+    let (ok, _, _) = germinateDispatch(s.id, tmpDir, contractFirst = false, requireSpec = "os=linux,capabilities=cuda")
+    check ok == true
+    let captured = readFile(captureFile)
+    check captured.contains("--require")
+    check captured.contains("os=linux,capabilities=cuda")
+    check captured.contains("\"require\":\"os=linux,capabilities=cuda\"")
 
   test "dispatchRemoteLaunch fails closed with HOST_UNREACHABLE when host heartbeat absent":
     let (outp, code) = captureRet(proc (): int =

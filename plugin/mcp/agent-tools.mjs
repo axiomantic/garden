@@ -895,18 +895,6 @@ export async function handleAgentToolCall(toolName, args = {}, deps = {}) {
         }
         cliArgs.push("--project-dir", cwd, "--json");
 
-        if (isRemoteHostTarget(args.targetHost)) {
-          return handleRemoteLaunch({
-            cliArgs,
-            targetHost: args.targetHost,
-            cwd,
-            deps,
-            env,
-            runCli,
-            formatToolSuccess,
-          });
-        }
-
         const res = await runCli("garden", cliArgs, { cwd, deps, env });
         return formatToolSuccess(res.stdout, "Seed planted");
       }
