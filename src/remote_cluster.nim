@@ -840,44 +840,55 @@ proc parseInboundMessages*(raw: string): seq[JsonNode] =
     if result.len > 0:
       return
 
-  const backlogMarker = "[PENDING BACKLOG]:"
-  let markerIdx = trimmed.find(backlogMarker)
-  if markerIdx >= 0:
-    var startIdx = markerIdx + backlogMarker.len
-    while startIdx < trimmed.len and trimmed[startIdx] in {' ', '\t', '\r', '\n'}:
-      inc startIdx
-    if startIdx < trimmed.len and trimmed[startIdx] in {'[', '{'}:
-      let openCh = trimmed[startIdx]
-      let closeCh = if openCh == '[': ']' else: '}'
-      var depth = 0
-      var inStr = false
-      var escaped = false
-      var endIdx = -1
-      for i in startIdx ..< trimmed.len:
-        let ch = trimmed[i]
-        if inStr:
-          if escaped:
-            escaped = false
-          elif ch == '\\':
-            escaped = true
-          elif ch == '"':
-            inStr = false
-        else:
-          if ch == '"':
-            inStr = true
-          elif ch == openCh:
-            inc depth
-          elif ch == closeCh:
-            dec depth
-            if depth == 0:
-              endIdx = i
-              break
-      if endIdx >= startIdx:
-        parseOneJsonText(trimmed[startIdx .. endIdx], result)
-        return
-
   for blk in extractFencedJsonBlocks(trimmed):
     parseOneJsonText(blk, result)
+  if result.len > 0:
+    return
+
+  const backlogMarker = "[PENDING BACKLOG]:"
+  var searchFrom = 0
+  while searchFrom < trimmed.len:
+    let markerIdx = trimmed.find(backlogMarker, searchFrom)
+    if markerIdx < 0:
+      break
+    let atLineStart = markerIdx == 0 or trimmed[markerIdx - 1] == '\n'
+    let afterMarker = markerIdx + backlogMarker.len
+    let atLineEnd = afterMarker >= trimmed.len or trimmed[afterMarker] in {'\r', '\n'}
+    if atLineStart and atLineEnd:
+      var startIdx = afterMarker
+      while startIdx < trimmed.len and trimmed[startIdx] in {' ', '\t', '\r', '\n'}:
+        inc startIdx
+      if startIdx < trimmed.len and trimmed[startIdx] in {'[', '{'}:
+        let openCh = trimmed[startIdx]
+        let closeCh = if openCh == '[': ']' else: '}'
+        var depth = 0
+        var inStr = false
+        var escaped = false
+        var endIdx = -1
+        for i in startIdx ..< trimmed.len:
+          let ch = trimmed[i]
+          if inStr:
+            if escaped:
+              escaped = false
+            elif ch == '\\':
+              escaped = true
+            elif ch == '"':
+              inStr = false
+          else:
+            if ch == '"':
+              inStr = true
+            elif ch == openCh:
+              inc depth
+            elif ch == closeCh:
+              dec depth
+              if depth == 0:
+                endIdx = i
+                break
+        if endIdx >= startIdx:
+          parseOneJsonText(trimmed[startIdx .. endIdx], result)
+          if result.len > 0:
+            return
+    searchFrom = afterMarker
 
 proc doHostAgent*(
   configPath: string = "",

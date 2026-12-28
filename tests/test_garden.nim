@@ -2296,9 +2296,39 @@ Trailing advisory line
     let parsedBacklog = parseInboundMessages(openOut)
     check parsedBacklog.len == 1
     check parsedBacklog[0]["id"].getStr() == "msg_123"
+    check parsedBacklog[0]["from"].getStr() == "node-a"
+    check parsedBacklog[0]["to"].getStr() == "host-node-b-test"
     check parsedBacklog[0]["subject"].getStr() == "HOST_LAUNCH"
     check parsedBacklog[0]["session_verified"].getBool() == true
-    check parseJson(parsedBacklog[0]["body"].getStr())["request_id"].getStr() == "req-backlog"
+    let parsedBody = parseJson(parsedBacklog[0]["body"].getStr())
+    check parsedBody["request_id"].getStr() == "req-backlog"
+    check parsedBody["repo_id"].getStr() == "github.com/org/app"
+    check parsedBody["harness"].getStr() == "pi"
+    check parsedBody["items"] == %*[1, 2]
+
+    # Negative control: framed rhizo listen message mentioning [PENDING BACKLOG]: [1,2] in its body
+    let framedWithMarker = """
+💬 [RHIZO MESSAGE RECEIVED: @orch -> @host-node-b]
+Subject: HOST_LAUNCH
+
+Payload:
+```json
+{
+  "id": "msg_framed_marker",
+  "from": "orch",
+  "subject": "HOST_LAUNCH",
+  "session_verified": true,
+  "body": "{\"request_id\":\"req-marker\",\"note\":\"saw [PENDING BACKLOG]: [1,2] in logs\"}"
+}
+```
+"""
+    let parsedFramedWithMarker = parseInboundMessages(framedWithMarker)
+    check parsedFramedWithMarker.len == 1
+    check parsedFramedWithMarker[0]["id"].getStr() == "msg_framed_marker"
+    check parsedFramedWithMarker[0]["subject"].getStr() == "HOST_LAUNCH"
+    check parsedFramedWithMarker[0]["session_verified"].getBool() == true
+    check parseJson(parsedFramedWithMarker[0]["body"].getStr())["note"].getStr() ==
+      "saw [PENDING BACKLOG]: [1,2] in logs"
 
   test "germinateDispatch includes require inside enqueued JSON body":
     let tmpDir = getTempDir() / ("garden_germ_req_" & $getCurrentProcessId())
