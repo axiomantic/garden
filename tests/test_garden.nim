@@ -2330,6 +2330,24 @@ Payload:
     check parseJson(parsedFramedWithMarker[0]["body"].getStr())["note"].getStr() ==
       "saw [PENDING BACKLOG]: [1,2] in logs"
 
+  test "parseInboundMessages extracts raw JSON object with trailing rhizo listen banner":
+    let rawWithBanner = """
+{"id":"msg_listen_1","from":"node-a","to":"host-node-b-test","subject":"HOST_TEARDOWN","body":"{\"request_id\":\"req-listen\",\"repo_id\":\"github.com/org/app\"}","session_verified":true}
+
+================================================================================
+💬 [RHIZO MESSAGE RECEIVED: CONVERSATIONAL COORDINATION] 💬
+[RHIZO LIFECYCLE NOTICE]
+Listener Identity: @host-node-b-test (this is YOU)
+(To silence this notice, pass --quiet / -q, or set RHIZO_QUIET=1)
+"""
+    let parsed = parseInboundMessages(rawWithBanner)
+    check parsed.len == 1
+    check parsed[0]["id"].getStr() == "msg_listen_1"
+    check parsed[0]["from"].getStr() == "node-a"
+    check parsed[0]["to"].getStr() == "host-node-b-test"
+    check parsed[0]["subject"].getStr() == "HOST_TEARDOWN"
+    check parsed[0]["session_verified"].getBool() == true
+
   test "germinateDispatch includes require inside enqueued JSON body":
     let tmpDir = getTempDir() / ("garden_germ_req_" & $getCurrentProcessId())
     removeDir(tmpDir)

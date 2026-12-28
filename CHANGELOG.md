@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **`garden host-agent` pending backlog handling (`src/remote_cluster.nim`)**: Captured `rhizo open` stdout and parsed `[PENDING BACKLOG]:` JSON payloads in `parseInboundMessages` so re-attached host-agents process popped inbox messages (including under `--once`) instead of discarding them.
+- **`garden host-agent` `rhizo listen` JSON parsing (`src/remote_cluster.nim`)**: Passed `--quiet` to `rhizo listen` in daemon mode and reused `extractBalancedJson(trimmed, 0)` in `parseInboundMessages` so raw unfenced JSON objects with trailing lifecycle banners are parsed instead of silently dropped.
 
 ## [0.2.50] - 2026-12-27
 

@@ -835,10 +835,43 @@ proc parseInboundMessages*(raw: string): seq[JsonNode] =
     except CatchableError:
       discard
 
+  proc extractBalancedJson(s: string, startIdx: int): string =
+    if startIdx >= s.len or s[startIdx] notin {'[', '{'}:
+      return ""
+    let openCh = s[startIdx]
+    let closeCh = if openCh == '[': ']' else: '}'
+    var depth = 0
+    var inStr = false
+    var escaped = false
+    for i in startIdx ..< s.len:
+      let ch = s[i]
+      if inStr:
+        if escaped:
+          escaped = false
+        elif ch == '\\':
+          escaped = true
+        elif ch == '"':
+          inStr = false
+      else:
+        if ch == '"':
+          inStr = true
+        elif ch == openCh:
+          inc depth
+        elif ch == closeCh:
+          dec depth
+          if depth == 0:
+            return s[startIdx .. i]
+    return ""
+
   if trimmed.startsWith("[") or trimmed.startsWith("{"):
     parseOneJsonText(trimmed, result)
     if result.len > 0:
       return
+    let balanced = extractBalancedJson(trimmed, 0)
+    if balanced.len > 0:
+      parseOneJsonText(balanced, result)
+      if result.len > 0:
+        return
 
   for blk in extractFencedJsonBlocks(trimmed):
     parseOneJsonText(blk, result)
@@ -859,33 +892,9 @@ proc parseInboundMessages*(raw: string): seq[JsonNode] =
       while startIdx < trimmed.len and trimmed[startIdx] in {' ', '\t', '\r', '\n'}:
         inc startIdx
       if startIdx < trimmed.len and trimmed[startIdx] in {'[', '{'}:
-        let openCh = trimmed[startIdx]
-        let closeCh = if openCh == '[': ']' else: '}'
-        var depth = 0
-        var inStr = false
-        var escaped = false
-        var endIdx = -1
-        for i in startIdx ..< trimmed.len:
-          let ch = trimmed[i]
-          if inStr:
-            if escaped:
-              escaped = false
-            elif ch == '\\':
-              escaped = true
-            elif ch == '"':
-              inStr = false
-          else:
-            if ch == '"':
-              inStr = true
-            elif ch == openCh:
-              inc depth
-            elif ch == closeCh:
-              dec depth
-              if depth == 0:
-                endIdx = i
-                break
-        if endIdx >= startIdx:
-          parseOneJsonText(trimmed[startIdx .. endIdx], result)
+        let balanced = extractBalancedJson(trimmed, startIdx)
+        if balanced.len > 0:
+          parseOneJsonText(balanced, result)
           if result.len > 0:
             return
     searchFrom = afterMarker
@@ -947,7 +956,7 @@ proc doHostAgent*(
       let drainCmd = if once:
                        "rhizo drain 1 " & quoteShell(agentName) & " --format json"
                      else:
-                       "rhizo listen " & quoteShell(agentName) & " --timeout 30"
+                       "rhizo listen " & quoteShell(agentName) & " --timeout 30 --quiet"
       let (rawOut, rawCode) = execCmdEx(drainCmd)
       if rawCode == 0 and rawOut.strip().len > 0:
         for msg in parseInboundMessages(rawOut):
