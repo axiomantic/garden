@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -812,6 +812,675 @@ test("Tier 1 local multi-machine Phase 2 cross-machine lifecycle & negative cont
     assert.equal(missingRedisRead.ok, false);
     assert.equal(missingRedisRead.code, "remote_report_unavailable");
   } finally {
+    try {
+      await cleanupRedisPrefix(redis, prefix);
+    } catch {
+      // ignore cleanup failures
+    } finally {
+      redis.close();
+    }
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+function withBinPath(env, ...bins) {
+  const dirs = [];
+  for (const bin of bins) {
+    if (!bin) continue;
+    const d = path.dirname(bin);
+    if (d && !dirs.includes(d)) dirs.push(d);
+  }
+  const existing = String(env.PATH || "").split(path.delimiter).filter(Boolean);
+  for (const d of existing) {
+    if (!dirs.includes(d)) dirs.push(d);
+  }
+  return { ...env, PATH: dirs.join(path.delimiter) };
+}
+
+function stripPhase3AmbientEnv(env) {
+  const next = { ...env };
+  delete next.RHIZO_OS;
+  delete next.RHIZO_ARCH;
+  delete next.RHIZO_CAPABILITIES;
+  delete next.GARDEN_HOST_CONFIG;
+  return next;
+}
+
+async function waitForCondition(fn, timeoutMs = 10000, intervalMs = 150) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const val = await fn();
+    if (val) return val;
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+  return null;
+}
+
+async function drainMatchingReply(rhizoBin, agentName, requestId, opts, timeoutMs = 10000) {
+  return waitForCondition(() => {
+    const args = ["drain", "10", agentName, "--format", "json"];
+    if (opts.project) {
+      args.push("--project", opts.project);
+    }
+    const res = runCmd(rhizoBin, args, {
+      cwd: opts.cwd,
+      env: opts.env,
+      timeout: 5000,
+    });
+    if (res.status !== 0 || !res.stdout.trim()) return null;
+    const parsed = tryParseJson(res.stdout);
+    const msgs = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.messages)
+        ? parsed.messages
+        : parsed
+          ? [parsed]
+          : [];
+    for (const m of msgs) {
+      let body = m?.body;
+      if (typeof body === "string" && body.trim().startsWith("{")) {
+        body = tryParseJson(body);
+      }
+      if (body && typeof body === "object" && body.request_id === requestId) {
+        return { message: m, body };
+      }
+    }
+    return null;
+  }, timeoutMs, 200);
+}
+
+test("Tier 1 local multi-machine Phase 3 capabilities, affinity queues, portable prompts, safe teardown & remote host-agent E2E", async (t) => {
+  const rhizoBin = findBinary("rhizo", "RHIZO_BIN");
+  const vineBin = findBinary("vine", "VINE_BIN");
+  const gardenBin = findBinary("garden", "GARDEN_BIN");
+  if (!rhizoBin || !vineBin || !gardenBin) {
+    t.skip(
+      `Missing triad binaries (rhizo=${Boolean(rhizoBin)}, vine=${Boolean(vineBin)}, garden=${Boolean(gardenBin)})`
+    );
+    return;
+  }
+
+  const { redisUrl } = resolveRedisConfig();
+  const prefix = `test_cluster_p3_${process.pid}_${Date.now()}:`;
+  const redis = new RedisClient({ redisUrl, prefix, connectTimeoutMs: 1500, commandTimeoutMs: 2500 });
+  try {
+    assert.equal(await redis.ping(), "PONG");
+  } catch (err) {
+    redis.close();
+    t.skip(`Redis unreachable at ${redisUrl}: ${err.message}`);
+    return;
+  }
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "garden-cluster-p3-"));
+  const { homeA, homeB, bareRepo, checkoutA, checkoutB, envA: rawEnvA, envB: rawEnvB } = createClusterEnv(
+    redisUrl,
+    prefix,
+    tmpRoot
+  );
+  const homeLegacy = path.join(tmpRoot, "home-legacy");
+  const tmpLegacy = path.join(tmpRoot, "tmp-legacy");
+  const journalLegacy = path.join(tmpRoot, "journal-legacy", "journal.jsonl");
+  const wsRootLegacy = path.join(tmpRoot, "workspaces-legacy");
+  for (const d of [homeLegacy, tmpLegacy, path.dirname(journalLegacy), wsRootLegacy]) {
+    fs.mkdirSync(d, { recursive: true });
+  }
+
+  const envA = {
+    ...withBinPath(stripPhase3AmbientEnv(rawEnvA), rhizoBin, vineBin, gardenBin),
+    RHIZO_OS: "darwin",
+    RHIZO_ARCH: "arm64",
+    RHIZO_CAPABILITIES: "xcode,metal",
+  };
+  const envB = {
+    ...withBinPath(stripPhase3AmbientEnv(rawEnvB), rhizoBin, vineBin, gardenBin),
+    RHIZO_OS: "linux",
+    RHIZO_ARCH: "x86_64",
+    RHIZO_CAPABILITIES: "docker,gpu",
+  };
+  const envLegacy = {
+    ...withBinPath(stripPhase3AmbientEnv(rawEnvB), rhizoBin, vineBin, gardenBin),
+    HOME: homeLegacy,
+    XDG_CONFIG_HOME: path.join(homeLegacy, ".config"),
+    TMPDIR: tmpLegacy,
+    GARDEN_JOURNAL_PATH: journalLegacy,
+    VINE_WORKSPACES_DIR: wsRootLegacy,
+    RHIZO_MACHINE_ID: "node-legacy-test",
+    VINE_MACHINE_ID: "node-legacy-test",
+    GARDEN_MACHINE_ID: "node-legacy-test",
+    RHIZO_HOSTNAME: "node-legacy-host",
+  };
+
+  const agentA = "node-a-worker";
+  const agentB = "node-b-worker";
+  const agentLegacy = "node-legacy";
+  const agentTdTarget = "node-b-td-target";
+  const queueName = "demo-cluster:tasks";
+  const monitorLuaPath = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../plugin/mcp/monitor.lua");
+  const monitorLua = fs.readFileSync(monitorLuaPath, "utf8");
+
+  let hostDaemon = null;
+
+  try {
+    seedDemoClusterRepo(bareRepo, checkoutA, checkoutB);
+    const rootSha = execFileSync("git", ["-C", checkoutA, "rev-list", "--max-parents=0", "HEAD"], {
+      encoding: "utf8",
+    })
+      .trim()
+      .split(/\r?\n/)[0]
+      .trim()
+      .toLowerCase();
+
+    // 1. Heterogeneous capability registration + legacy worker + pipe characters in activity
+    const openA = runCmd(rhizoBin, ["open", agentA, "demo-cluster,worker", "--project", "demo-cluster"], { cwd: checkoutA, env: envA });
+    const openB = runCmd(rhizoBin, ["open", agentB, "demo-cluster,worker", "--project", "demo-cluster"], { cwd: checkoutB, env: envB });
+    const openLegacy = runCmd(rhizoBin, ["open", agentLegacy, "demo-cluster,worker", "--project", "demo-cluster"], { cwd: checkoutB, env: envLegacy });
+    assert.equal(openA.status, 0, `node-a rhizo open failed: ${openA.combined}`);
+    assert.equal(openB.status, 0, `node-b rhizo open failed: ${openB.combined}`);
+    assert.equal(openLegacy.status, 0, `node-legacy rhizo open failed: ${openLegacy.combined}`);
+
+    // Sync HMAC secret across isolated HOMEs so signed messages verify
+    const exported = runCmd(rhizoBin, ["secret", "export"], { cwd: checkoutA, env: envA });
+    assert.equal(exported.status, 0, `rhizo secret export failed: ${exported.combined}`);
+    const secretVal = exported.stdout.trim();
+    const impB = runCmd(rhizoBin, ["secret", "import", secretVal], { cwd: checkoutB, env: envB });
+    const impLeg = runCmd(rhizoBin, ["secret", "import", secretVal], { cwd: checkoutB, env: envLegacy });
+    assert.equal(impB.status, 0, `node-b secret import failed: ${impB.combined}`);
+    assert.equal(impLeg.status, 0, `node-legacy secret import failed: ${impLeg.combined}`);
+
+    // Simulate Phase 1/2 legacy worker missing os/arch/repo_id/capabilities
+    await redis.command("HDEL", `${prefix}agent:${agentLegacy}`, "os", "arch", "repo_id", "capabilities");
+    // Inject pipe characters in activity to verify JSON escaping in both `rhizo who --json` and `monitor.lua`
+    const pipeActivity = "build | link | verify";
+    await redis.command("HSET", `${prefix}agent:${agentA}`, "activity", pipeActivity);
+    await redis.command("HSET", `${prefix}agent:${agentB}`, "activity", "docker | gpu | run");
+
+    const whoRes = runCmd(rhizoBin, ["who", "--all", "--json"], { cwd: checkoutA, env: envA });
+    assert.equal(whoRes.status, 0, `rhizo who --all --json failed: ${whoRes.combined}`);
+    const whoJson = JSON.parse(whoRes.stdout);
+    const whoList = Array.isArray(whoJson) ? whoJson : whoJson.agents;
+    assert.ok(Array.isArray(whoList), `Expected array from rhizo who --all --json, got: ${whoRes.stdout}`);
+
+    const findAgent = (list, name) => list.find((a) => a.agent === name);
+    const whoA = findAgent(whoList, agentA);
+    const whoB = findAgent(whoList, agentB);
+    const whoLeg = findAgent(whoList, agentLegacy);
+    assert.ok(whoA && whoB && whoLeg, `Expected all 3 workers in rhizo who --all --json: ${whoRes.stdout}`);
+
+    const expectedRhizoHost = os.hostname();
+    assert.equal(whoA.host, expectedRhizoHost);
+    assert.equal(whoA.machine_id, "node-a-test");
+    assert.equal(whoA.os, "darwin");
+    assert.equal(whoA.arch, "arm64");
+    assert.equal(whoA.repo_id, rootSha);
+    assert.deepEqual([...whoA.capabilities].sort(), ["metal", "xcode"]);
+    assert.equal(whoA.activity, pipeActivity);
+
+    assert.equal(whoB.host, expectedRhizoHost);
+    assert.equal(whoB.machine_id, "node-b-test");
+    assert.equal(whoB.os, "linux");
+    assert.equal(whoB.arch, "x86_64");
+    assert.equal(whoB.repo_id, rootSha);
+    assert.deepEqual([...whoB.capabilities].sort(), ["docker", "gpu"]);
+
+    assert.equal(whoLeg.host, expectedRhizoHost);
+    assert.equal(whoLeg.machine_id, "node-legacy-test");
+    assert.equal(whoLeg.os, "");
+    assert.equal(whoLeg.arch, "");
+    assert.equal(whoLeg.repo_id, "");
+    assert.deepEqual(whoLeg.capabilities, []);
+
+    const snapRaw = await redis.command("EVAL", monitorLua, "0", prefix);
+    const snap = JSON.parse(String(snapRaw));
+    const monA = findAgent(snap.agents, agentA);
+    const monB = findAgent(snap.agents, agentB);
+    const monLeg = findAgent(snap.agents, agentLegacy);
+    assert.ok(monA && monB && monLeg, `Expected all 3 workers in monitor.lua snapshot`);
+    assert.equal(monA.host, expectedRhizoHost);
+    assert.equal(monA.machine_id, "node-a-test");
+    assert.equal(monA.os, "darwin");
+    assert.equal(monA.arch, "arm64");
+    assert.equal(monA.repo_id, rootSha);
+    assert.deepEqual([...monA.capabilities].sort(), ["metal", "xcode"]);
+    assert.equal(monA.activity, pipeActivity);
+    assert.equal(monB.os, "linux");
+    assert.equal(monB.arch, "x86_64");
+    assert.equal(monB.repo_id, rootSha);
+    assert.deepEqual([...monB.capabilities].sort(), ["docker", "gpu"]);
+    assert.equal(monLeg.os, "");
+    assert.equal(monLeg.arch, "");
+    assert.equal(monLeg.repo_id, "");
+    assert.deepEqual(monLeg.capabilities, []);
+
+    // 2. 3-task affinity claim matrix
+    const enq1 = runCmd(
+      rhizoBin,
+      [
+        "enqueue", queueName,
+        "--subject", "Task1-LinuxDocker",
+        "--body", "run linux docker job",
+        "--require", "os=linux,arch=x86_64,cap=docker",
+      ],
+      { cwd: checkoutA, env: { ...envA, RHIZO_AGENT_NAME: agentA } }
+    );
+    const enq2 = runCmd(
+      rhizoBin,
+      [
+        "enqueue", queueName,
+        "--subject", "Task2-OtherRepo",
+        "--body", "requires unhosted repo",
+        "--require", "repo_id=other-repo",
+      ],
+      { cwd: checkoutA, env: { ...envA, RHIZO_AGENT_NAME: agentA } }
+    );
+    const enq3 = runCmd(
+      rhizoBin,
+      [
+        "enqueue", queueName,
+        "--subject", "Task3-Unconstrained",
+        "--body", "any worker can take this",
+      ],
+      { cwd: checkoutA, env: { ...envA, RHIZO_AGENT_NAME: agentA } }
+    );
+    assert.equal(enq1.status, 0, `enqueue task 1 failed: ${enq1.combined}`);
+    assert.equal(enq2.status, 0, `enqueue task 2 failed: ${enq2.combined}`);
+    assert.equal(enq3.status, 0, `enqueue task 3 failed: ${enq3.combined}`);
+
+    const baseQKey = `${prefix}queue:{${queueName}}`;
+    const affQKey = `${prefix}queue:{${queueName}}:affinity`;
+    assert.equal(Number(await redis.command("LLEN", affQKey)), 2, "Tasks 1 & 2 must land in affinity queue");
+    assert.equal(Number(await redis.command("LLEN", baseQKey)), 1, "Task 3 must land in normal queue");
+
+    // node-a (darwin/arm64) skips Tasks 1 & 2 and claims Task 3
+    const claimA = runCmd(
+      rhizoBin,
+      ["claim", queueName, "--timeout", "1", "--lease", "60"],
+      { cwd: checkoutA, env: { ...envA, RHIZO_AGENT_NAME: agentA } }
+    );
+    assert.equal(claimA.status, 0, `node-a claim failed: ${claimA.combined}`);
+    assert.ok(claimA.combined.includes("Task3-Unconstrained"), `Expected node-a to claim Task 3, got: ${claimA.combined}`);
+    assert.equal(Number(await redis.command("LLEN", affQKey)), 2, "Tasks 1 & 2 must remain intact after node-a claim");
+
+    // node-b (linux/x86_64) claims Task 1
+    const claimB = runCmd(
+      rhizoBin,
+      ["claim", queueName, "--timeout", "1", "--lease", "60"],
+      { cwd: checkoutB, env: { ...envB, RHIZO_AGENT_NAME: agentB } }
+    );
+    assert.equal(claimB.status, 0, `node-b claim failed: ${claimB.combined}`);
+    assert.ok(claimB.combined.includes("Task1-LinuxDocker"), `Expected node-b to claim Task 1, got: ${claimB.combined}`);
+    assert.equal(Number(await redis.command("LLEN", affQKey)), 1, "Task 2 must remain intact after node-b claim");
+
+    // node-legacy (missing os/arch/repo_id) must NOT claim Task 2 (fails closed)
+    const claimLeg = runCmd(
+      rhizoBin,
+      ["claim", queueName, "--timeout", "1", "--lease", "60"],
+      { cwd: checkoutB, env: { ...envLegacy, RHIZO_AGENT_NAME: agentLegacy } }
+    );
+    assert.ok(
+      !claimLeg.combined.includes("Task2-OtherRepo"),
+      `node-legacy must NOT claim Task 2, got: ${claimLeg.combined}`
+    );
+    assert.equal(Number(await redis.command("LLEN", affQKey)), 1, "Task 2 must remain in affinity queue");
+
+    const snapAff = JSON.parse(String(await redis.command("EVAL", monitorLua, "0", prefix)));
+    const qEntry = snapAff.queues.find((q) => q.queue === queueName);
+    assert.ok(qEntry, `Expected queue '${queueName}' in monitor.lua snapshot: ${JSON.stringify(snapAff.queues)}`);
+    assert.equal(qEntry.affinity_pending, 1, `Expected affinity_pending=1, got: ${JSON.stringify(qEntry)}`);
+    assert.equal(qEntry.unmatched_affinity, 1, `Expected unmatched_affinity=1, got: ${JSON.stringify(qEntry)}`);
+
+    // 3. Portable prompts: includes repo_id and contains zero occurrences of alice-app absolute path
+    const promptsRes = runCmd(
+      gardenBin,
+      ["prompts", "--force-prompts", "--project-dir", checkoutA, "--json"],
+      { cwd: checkoutA, env: envA }
+    );
+    assert.equal(promptsRes.status, 0, `garden prompts --json failed: ${promptsRes.combined}`);
+    const promptsJson = tryParseJson(promptsRes.stdout);
+    assert.ok(promptsJson, `Expected valid JSON from garden prompts, got: ${promptsRes.stdout}`);
+    const workersOut = Array.isArray(promptsJson.workers) ? promptsJson.workers : [];
+    assert.ok(workersOut.length > 0, `Expected non-empty workers array in garden prompts JSON: ${promptsRes.stdout}`);
+    const allPromptText = workersOut
+      .map((w) => String(w.prompt || w.card || w.markdown || JSON.stringify(w)))
+      .join("\n");
+    assert.ok(
+      allPromptText.includes(rootSha),
+      `Expected portable prompts to include repo_id '${rootSha}', got: ${allPromptText.slice(0, 600)}`
+    );
+    assert.ok(
+      !allPromptText.includes(checkoutA),
+      `Portable prompts must NOT contain alice-app absolute path '${checkoutA}'`
+    );
+
+    // 4. Remote-safe garden teardown regression test (without --all-hosts)
+    // Arm a live listener on node-b-worker so queryClusterAgents classifies it as projectActive.
+    const listenerB = spawn(rhizoBin, ["listen", agentB], { cwd: checkoutB, env: envB, stdio: "pipe" });
+    try {
+      const listenerBReady = await waitForCondition(async () => {
+        const val = await redis.command("GET", `${prefix}listener:${agentB}`);
+        return val && String(val).length > 0;
+      }, 5000, 100);
+      assert.ok(listenerBReady, `Expected ${agentB} listener to arm in Redis`);
+
+      const tdLocalRes = runCmd(
+        gardenBin,
+        ["teardown", "--project", "demo-cluster", "--project-dir", checkoutA, "--json"],
+        { cwd: checkoutA, env: envA }
+      );
+      assert.equal(tdLocalRes.status, 0, `garden teardown without --all-hosts failed: ${tdLocalRes.combined}`);
+      const tdLocalJson = tryParseJson(tdLocalRes.stdout);
+      assert.ok(Array.isArray(tdLocalJson?.skipped_remote), `Expected skipped_remote array: ${tdLocalRes.stdout}`);
+      assert.ok(
+        tdLocalJson.skipped_remote.includes(agentB),
+        `Expected ${agentB} in skipped_remote, got: ${JSON.stringify(tdLocalJson.skipped_remote)}`
+      );
+      assert.equal(
+        await redis.command("EXISTS", `${prefix}agent:${agentB}`),
+        1,
+        `Remote worker ${agentB} must still exist in Redis after local teardown`
+      );
+      const whoAfterTd = JSON.parse(runCmd(rhizoBin, ["who", "--all", "--json"], { cwd: checkoutA, env: envA }).stdout);
+      const whoAfterList = Array.isArray(whoAfterTd) ? whoAfterTd : whoAfterTd.agents;
+      assert.ok(findAgent(whoAfterList, agentB), `Remote worker ${agentB} must remain visible in rhizo who --all --json`);
+    } finally {
+      if (listenerB.exitCode === null) {
+        listenerB.kill("SIGTERM");
+        await new Promise((resolve) => {
+          const timer = setTimeout(() => {
+            try { listenerB.kill("SIGKILL"); } catch { /* ignore */ }
+            resolve();
+          }, 1500);
+          listenerB.once("exit", () => { clearTimeout(timer); resolve(); });
+        });
+      }
+    }
+
+    // Re-open agentA on node-a-test (local teardown closed agentA)
+    const reopenA = runCmd(rhizoBin, ["open", agentA, "demo-cluster,worker", "--project", "demo-cluster"], { cwd: checkoutA, env: envA });
+    assert.equal(reopenA.status, 0, `node-a reopen failed: ${reopenA.combined}`);
+
+    // 5. Signed, idempotent remote host-agent (garden host-agent)
+    const hostConfigB = path.join(tmpRoot, "host-b.toml");
+    fs.writeFileSync(
+      hostConfigB,
+      [
+        "allow_remote_launch = true",
+        'allowed_harnesses = ["pi", "claude", "codex"]',
+        'machine_id = "node-b-test"',
+        'host = "node-b-host"',
+        'capabilities = ["docker", "gpu"]',
+        "",
+        "[repos]",
+        `"${rootSha}" = "${checkoutB}"`,
+        "",
+      ].join("\n"),
+      "utf8"
+    );
+
+    // Negative control A: offline host fails closed with HOST_UNREACHABLE
+    const launchOffline = runCmd(
+      gardenBin,
+      ["launch", "--host", "offline-node-test", "--project-dir", checkoutA, "--json"],
+      { cwd: checkoutA, env: { ...envA, RHIZO_AGENT_NAME: agentA } }
+    );
+    assert.notEqual(launchOffline.status, 0, "garden launch --host offline-node-test must fail closed");
+    assert.ok(
+      /HOST_UNREACHABLE/i.test(launchOffline.combined),
+      `Expected HOST_UNREACHABLE on offline launch, got: ${launchOffline.combined}`
+    );
+
+    const tdOffline = runCmd(
+      gardenBin,
+      ["teardown", "--host", "offline-node-test", "--project-dir", checkoutA, "--json"],
+      { cwd: checkoutA, env: { ...envA, RHIZO_AGENT_NAME: agentA } }
+    );
+    assert.notEqual(tdOffline.status, 0, "garden teardown --host offline-node-test must fail closed");
+    assert.ok(
+      /HOST_UNREACHABLE/i.test(tdOffline.combined),
+      `Expected HOST_UNREACHABLE on offline teardown, got: ${tdOffline.combined}`
+    );
+
+    // Run --once first to verify registration + heartbeat + monitor.lua host_agents projection
+    const hostOnceInit = runCmd(
+      gardenBin,
+      ["host-agent", "--config", hostConfigB, "--machine-id", "node-b-test", "--once", "--json"],
+      { cwd: checkoutB, env: envB }
+    );
+    assert.equal(hostOnceInit.status, 0, `garden host-agent --once failed: ${hostOnceInit.combined}`);
+    const hostOnceJson = tryParseJson(hostOnceInit.stdout);
+    assert.equal(hostOnceJson?.heartbeat_ok, true, `Expected heartbeat_ok=true: ${hostOnceInit.stdout}`);
+    assert.equal(hostOnceJson?.agent_name, "host-node-b-test");
+
+    const snapHost = JSON.parse(String(await redis.command("EVAL", monitorLua, "0", prefix)));
+    const haEntry = snapHost.host_agents?.find((h) => h.machine_id === "node-b-test");
+    assert.ok(haEntry, `Expected node-b-test in monitor.lua host_agents: ${JSON.stringify(snapHost.host_agents)}`);
+    assert.equal(haEntry.allow_remote_launch, true);
+    assert.deepEqual(haEntry.repos, [rootSha]);
+    assert.deepEqual([...haEntry.capabilities].sort(), ["docker", "gpu"]);
+
+    // Negative control B: unmapped repo_id rejected cleanly via --once
+    const badRepoReqId = "req-p3-bad-repo";
+    const sendBadRepo = runCmd(
+      rhizoBin,
+      [
+        "send",
+        "--from", agentA,
+        "--to", "host-node-b-test",
+        "--subject", "HOST_LAUNCH",
+        "--body",
+        JSON.stringify({
+          request_id: badRepoReqId,
+          repo_id: "unmapped-repo-xyz",
+          harness: "pi",
+          reply_to: agentA,
+        }),
+      ],
+      { cwd: checkoutA, env: { ...envA, RHIZO_AGENT_NAME: agentA } }
+    );
+    assert.equal(sendBadRepo.status, 0, `send bad repo HOST_LAUNCH failed: ${sendBadRepo.combined}`);
+
+    const hostOnceReject = runCmd(
+      gardenBin,
+      ["host-agent", "--config", hostConfigB, "--machine-id", "node-b-test", "--once", "--json"],
+      { cwd: checkoutB, env: envB }
+    );
+    assert.equal(hostOnceReject.status, 0, `garden host-agent --once reject failed: ${hostOnceReject.combined}`);
+    const hostOnceRejectJson = tryParseJson(hostOnceReject.stdout);
+    assert.equal(
+      hostOnceRejectJson?.processed,
+      1,
+      `Expected host-agent --once to process 1 message, got: ${hostOnceReject.combined}`
+    );
+    const badRepoReply = await drainMatchingReply(rhizoBin, agentA, badRepoReqId, {
+      cwd: checkoutA,
+      env: { ...envA, RHIZO_AGENT_NAME: agentA },
+      project: "demo-cluster",
+    });
+    assert.ok(
+      badRepoReply,
+      `Expected HOST_CONTROL_REPLY for unmapped repo_id (hostOnceReject=${hostOnceReject.stdout})`
+    );
+    assert.equal(badRepoReply.body.ok, false);
+    assert.equal(badRepoReply.body.status, "REJECTED");
+    assert.ok(
+      /repo_not_allowed/i.test(String(badRepoReply.body.error || "")),
+      `Expected repo_not_allowed error, got: ${JSON.stringify(badRepoReply.body)}`
+    );
+
+    // Negative control C: disallowed harness rejected cleanly via --once
+    const badHarnessReqId = "req-p3-bad-harness";
+    const sendBadHarness = runCmd(
+      rhizoBin,
+      [
+        "send",
+        "--from", agentA,
+        "--to", "host-node-b-test",
+        "--subject", "HOST_LAUNCH",
+        "--body",
+        JSON.stringify({
+          request_id: badHarnessReqId,
+          repo_id: rootSha,
+          harness: "unlisted-harness",
+          reply_to: agentA,
+        }),
+      ],
+      { cwd: checkoutA, env: { ...envA, RHIZO_AGENT_NAME: agentA } }
+    );
+    assert.equal(sendBadHarness.status, 0, `send bad harness HOST_LAUNCH failed: ${sendBadHarness.combined}`);
+
+    const hostOnceHarness = runCmd(
+      gardenBin,
+      ["host-agent", "--config", hostConfigB, "--machine-id", "node-b-test", "--once", "--json"],
+      { cwd: checkoutB, env: envB }
+    );
+    assert.equal(hostOnceHarness.status, 0, `garden host-agent --once bad harness failed: ${hostOnceHarness.combined}`);
+    const badHarnessReply = await drainMatchingReply(rhizoBin, agentA, badHarnessReqId, {
+      cwd: checkoutA,
+      env: { ...envA, RHIZO_AGENT_NAME: agentA },
+      project: "demo-cluster",
+    });
+    assert.ok(badHarnessReply, "Expected HOST_CONTROL_REPLY for disallowed harness");
+    assert.equal(badHarnessReply.body.ok, false);
+    assert.equal(badHarnessReply.body.status, "REJECTED");
+    assert.ok(
+      /harness_not_allowed/i.test(String(badHarnessReply.body.error || "")),
+      `Expected harness_not_allowed error, got: ${JSON.stringify(badHarnessReply.body)}`
+    );
+
+    // Signed HOST_TEARDOWN round-trip + idempotent request_id against live host-agent daemon
+    const openTarget = runCmd(rhizoBin, ["open", agentTdTarget, "demo-cluster,worker", "--project", "demo-cluster"], { cwd: checkoutB, env: envB });
+    assert.equal(openTarget.status, 0, `open ${agentTdTarget} failed: ${openTarget.combined}`);
+
+    hostDaemon = spawn(
+      gardenBin,
+      ["host-agent", "--config", hostConfigB, "--machine-id", "node-b-test"],
+      { cwd: checkoutB, env: envB, stdio: "pipe" }
+    );
+    let hostDaemonLog = "";
+    hostDaemon.stdout.on("data", (chunk) => { hostDaemonLog += String(chunk); });
+    hostDaemon.stderr.on("data", (chunk) => { hostDaemonLog += String(chunk); });
+    const listenerReady = await waitForCondition(async () => {
+      const val = await redis.command("GET", `${prefix}listener:host-node-b-test`);
+      return val && String(val).length > 0;
+    }, 10000, 150);
+    assert.ok(listenerReady, "Expected host-node-b-test listener to arm in Redis");
+
+    const idempReqId = "req-p3-idemp-teardown-1";
+    const sendTd1 = runCmd(
+      rhizoBin,
+      [
+        "send",
+        "--from", agentA,
+        "--to", "host-node-b-test",
+        "--subject", "HOST_TEARDOWN",
+        "--body",
+        JSON.stringify({
+          request_id: idempReqId,
+          repo_id: rootSha,
+          project: "demo-cluster",
+          worker_names: [agentTdTarget],
+          reply_to: agentA,
+        }),
+      ],
+      { cwd: checkoutA, env: { ...envA, RHIZO_AGENT_NAME: agentA } }
+    );
+    assert.equal(sendTd1.status, 0, `send HOST_TEARDOWN #1 failed: ${sendTd1.combined}`);
+
+    const tdReply1 = await drainMatchingReply(rhizoBin, agentA, idempReqId, {
+      cwd: checkoutA,
+      env: { ...envA, RHIZO_AGENT_NAME: agentA },
+      project: "demo-cluster",
+    });
+    assert.ok(
+      tdReply1,
+      `Expected HOST_CONTROL_REPLY for HOST_TEARDOWN #1 (daemonLog=${hostDaemonLog}, targetExists=${await redis.command("EXISTS", `${prefix}agent:${agentTdTarget}`)}, hostInbox=${await redis.command("LLEN", `${prefix}inbox:host-node-b-test`)})`
+    );
+    assert.equal(tdReply1.body.ok, true, `Expected ok=true on HOST_TEARDOWN #1: ${JSON.stringify(tdReply1.body)}`);
+    assert.equal(tdReply1.body.status, "TORN_DOWN");
+    assert.equal(
+      await redis.command("EXISTS", `${prefix}agent:${agentTdTarget}`),
+      0,
+      `Expected ${agentTdTarget} to be closed after signed HOST_TEARDOWN #1`
+    );
+
+    // Re-open agentTdTarget, then replay exact same request_id — must return cached reply WITHOUT re-executing teardown
+    const reopenTarget = runCmd(rhizoBin, ["open", agentTdTarget, "demo-cluster,worker", "--project", "demo-cluster"], { cwd: checkoutB, env: envB });
+    assert.equal(reopenTarget.status, 0, `re-open ${agentTdTarget} failed: ${reopenTarget.combined}`);
+    assert.equal(await redis.command("EXISTS", `${prefix}agent:${agentTdTarget}`), 1);
+
+    const sendTd2 = runCmd(
+      rhizoBin,
+      [
+        "send",
+        "--from", agentA,
+        "--to", "host-node-b-test",
+        "--subject", "HOST_TEARDOWN",
+        "--body",
+        JSON.stringify({
+          request_id: idempReqId,
+          repo_id: rootSha,
+          project: "demo-cluster",
+          worker_names: [agentTdTarget],
+          reply_to: agentA,
+        }),
+      ],
+      { cwd: checkoutA, env: { ...envA, RHIZO_AGENT_NAME: agentA } }
+    );
+    assert.equal(sendTd2.status, 0, `send HOST_TEARDOWN #2 (replay) failed: ${sendTd2.combined}`);
+
+    const tdReply2 = await drainMatchingReply(rhizoBin, agentA, idempReqId, {
+      cwd: checkoutA,
+      env: { ...envA, RHIZO_AGENT_NAME: agentA },
+      project: "demo-cluster",
+    });
+    assert.ok(tdReply2, "Expected cached HOST_CONTROL_REPLY for duplicate request_id");
+    assert.equal(tdReply2.body.ok, true);
+    assert.equal(tdReply2.body.status, "TORN_DOWN");
+    assert.equal(
+      await redis.command("EXISTS", `${prefix}agent:${agentTdTarget}`),
+      1,
+      `Idempotent replay of ${idempReqId} must NOT re-execute teardown on ${agentTdTarget}`
+    );
+
+    // Real CLI round-trip via `garden teardown --host node-b-test`
+    const cliTdRemote = runCmd(
+      gardenBin,
+      [
+        "teardown",
+        "--host", "node-b-test",
+        "--project", "demo-cluster",
+        "--agent", agentTdTarget,
+        "--project-dir", checkoutA,
+        "--json",
+      ],
+      { cwd: checkoutA, env: envA, timeout: 25000 }
+    );
+    assert.equal(cliTdRemote.status, 0, `garden teardown --host node-b-test failed: ${cliTdRemote.combined}`);
+    const cliTdJson = tryParseJson(cliTdRemote.stdout);
+    assert.equal(cliTdJson?.ok, true, `Expected ok=true from garden teardown --host: ${cliTdRemote.stdout}`);
+    assert.equal(cliTdJson?.status, "TORN_DOWN");
+    assert.equal(
+      await redis.command("EXISTS", `${prefix}agent:${agentTdTarget}`),
+      0,
+      `Expected ${agentTdTarget} to be closed by garden teardown --host node-b-test`
+    );
+  } finally {
+    if (hostDaemon && hostDaemon.exitCode === null) {
+      hostDaemon.kill("SIGTERM");
+      await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          try {
+            hostDaemon.kill("SIGKILL");
+          } catch {
+            // ignore
+          }
+          resolve();
+        }, 2000);
+        hostDaemon.once("exit", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
     try {
       await cleanupRedisPrefix(redis, prefix);
     } catch {
