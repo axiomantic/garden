@@ -7,13 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.51] - 2026-12-29
+
 ### Added
 - **Cluster Phase 3: Portable Prompts, Remote Host-Agent & Affinity Observability (`src/remote_cluster.nim`, `src/garden.nim`, `src/germinate.nim`, `plugin/mcp/remote-host.mjs`, `plugin/mcp/monitor.lua`, `plugin/mcp/server.mjs`, `plugin/mcp/agent-tools.mjs`, `plugin/mcp/dashboard.html`)**:
   - Added cohesive `src/remote_cluster.nim` implementing canonical `resolveRepoId` / `normalizeRepoUrl`, portable checkout setup blocks (`formatRepoSetupBlock` / `formatRuntimeStateRepoLine` omitting orchestrator absolute paths on prompt cards and remote dispatches while keeping literal `cd` for same-machine local spawns), host-agent config/authorization/idempotency (`~/.config/garden/host.toml` / `GARDEN_HOST_CONFIG`, `evaluateHostControlRequest` failing closed on missing/false `session_verified`, disabled `allow_remote_launch`, unmapped `repo_id`, or disallowed harness, and caching duplicate `request_id` replies), `garden host-agent [--config <path>] [--machine-id <id>] [--once]`, and fail-closed `dispatchRemoteLaunch` / `dispatchRemoteTeardown` (`HOST_UNREACHABLE` / `TIMEOUT`, zero local `tmux` fallback).
   - Wired `os`, `arch`, `repo_id`, and `capabilities` into `queryClusterAgents` and `doRepurpose`, `--host <host|id>` onto `garden launch` and `garden teardown`, and `--require <spec>` onto `garden germinate dispatch`.
   - Added cohesive `plugin/mcp/remote-host.mjs` forwarding `targetHost` as `--host <targetHost>` for `garden_launch` and `garden_teardown` while keeping `worker-reaper.mjs` strictly local-only.
   - Updated `plugin/mcp/monitor.lua`, `plugin/mcp/server.mjs`, and `plugin/mcp/dashboard.html` to project worker `os`/`arch`/`repo_id`/`capabilities`, queue `affinity_pending`/`unmatched_affinity` (stripping trailing `:affinity` during queue discovery), and prefix-isolated `host_agents`, with `Platform`, `Capabilities`, and `UNMATCHABLE`/affinity columns/badges and `"Unmatchable"` queue filter while keeping zero `innerHTML`, zero `localStorage`, and zero `Approve`/`Weave` actions.
-  - Extended `tests/cluster_local_e2e.test.mjs` with Phase 3 cross-machine E2E covering heterogeneous capability registration, 3-task affinity claim matrix, portable prompts, remote-safe teardown (`skipped_remote`), and signed/idempotent `garden host-agent` round-trip and negative controls.
+  - Extended `tests/cluster_local_e2e.test.mjs` with Phase 3 cross-machine E2E covering heterogeneous capability registration, 3-task affinity claim matrix, portable prompts, remote-safe teardown (`skipped_remote`), signed/idempotent `garden host-agent` round-trip and negative controls, `hostDaemon` process group reaping in `finally`, and direct `RHIZO_HOSTNAME` override assertions.
 
 - **Cluster Phase 2: Redis Reports, Shared Journal Stream & Multi-Host Doctor (`plugin/mcp/reports.mjs`, `plugin/mcp/journal.mjs`, `plugin/mcp/monitor.lua`, `plugin/mcp/server.mjs`, `plugin/mcp/dashboard.html`, `src/journal.nim`, `src/doctor.nim`)**:
   - Added cohesive `plugin/mcp/reports.mjs` supporting Redis-backed report reads (`{pfx}strand_report:<task_id>:<name>` across configured, `vine:`, and `rhizo:` prefixes), strict `taskId`/`name` validation, `ui://garden/report?source=redis&...` URIs, truncation metadata passthrough, and zero silent fallback to stale local `/tmp/vine-*` reports for remote strands (`remote_report_unavailable`).
@@ -23,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added zero-dependency RESP2 best-effort dual-write to `{pfx}journal` (`XADD MAXLEN ~ 5000 * payload <jsonLine>`) and `host`/`machine_id` attribution in `src/journal.nim`.
   - Added non-destructive `git_remote` (with credential sanitization), `journal` stream health, and degraded Phase 1 remote strand checks (`missing remote_ref` / `missing redis_reports`) to `src/doctor.nim`.
   - Extended `tests/cluster_local_e2e.test.mjs` with isolated `TMPDIR`/`GARDEN_JOURNAL_PATH` cross-machine Phase 2 lifecycle E2E (`submit` -> `audit inspect`/`reject` -> `sync --rebase` -> resubmit -> `inspect --since-last-reject`/`approve` -> `weave --push` -> Redis reports/journal MCP reads) and `remote_ref_mismatch` / `remote_report_unavailable` negative controls.
+
+### Changed
+- **Version Bump (`0.2.50` → `0.2.51`)**: Bumped `@axiomantic/garden` to `0.2.51` across `package.json`, `package-lock.json`, `garden.nimble`, `src/garden.nim`, `src/doctor.nim`, `plugin/plugin.json`, `plugin/mcp/server.mjs`, and `plugin/mcp/dashboard.html`.
 
 ### Fixed
 - **`garden host-agent` pending backlog handling (`src/remote_cluster.nim`)**: Captured `rhizo open` stdout and parsed `[PENDING BACKLOG]:` JSON payloads in `parseInboundMessages` so re-attached host-agents process popped inbox messages (including under `--once`) instead of discarding them.

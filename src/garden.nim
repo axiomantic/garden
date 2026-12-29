@@ -18,7 +18,7 @@ when defined(inProcessTest):
   template quit(code: int = 0) = testQuit(code)
 
 const
-  GardenVersion = "0.2.50"
+  GardenVersion = "0.2.51"
   DefaultConfigFileName = "garden.toml"
   PromptFence10 = "``````````"
 
