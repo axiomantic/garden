@@ -1006,8 +1006,7 @@ test("Tier 1 local multi-machine Phase 3 capabilities, affinity queues, portable
     const whoLeg = findAgent(whoList, agentLegacy);
     assert.ok(whoA && whoB && whoLeg, `Expected all 3 workers in rhizo who --all --json: ${whoRes.stdout}`);
 
-    const expectedRhizoHost = os.hostname();
-    assert.equal(whoA.host, expectedRhizoHost);
+    assert.equal(whoA.host, "node-a-host");
     assert.equal(whoA.machine_id, "node-a-test");
     assert.equal(whoA.os, "darwin");
     assert.equal(whoA.arch, "arm64");
@@ -1015,14 +1014,14 @@ test("Tier 1 local multi-machine Phase 3 capabilities, affinity queues, portable
     assert.deepEqual([...whoA.capabilities].sort(), ["metal", "xcode"]);
     assert.equal(whoA.activity, pipeActivity);
 
-    assert.equal(whoB.host, expectedRhizoHost);
+    assert.equal(whoB.host, "node-b-host");
     assert.equal(whoB.machine_id, "node-b-test");
     assert.equal(whoB.os, "linux");
     assert.equal(whoB.arch, "x86_64");
     assert.equal(whoB.repo_id, rootSha);
     assert.deepEqual([...whoB.capabilities].sort(), ["docker", "gpu"]);
 
-    assert.equal(whoLeg.host, expectedRhizoHost);
+    assert.equal(whoLeg.host, "node-legacy-host");
     assert.equal(whoLeg.machine_id, "node-legacy-test");
     assert.equal(whoLeg.os, "");
     assert.equal(whoLeg.arch, "");
@@ -1035,17 +1034,19 @@ test("Tier 1 local multi-machine Phase 3 capabilities, affinity queues, portable
     const monB = findAgent(snap.agents, agentB);
     const monLeg = findAgent(snap.agents, agentLegacy);
     assert.ok(monA && monB && monLeg, `Expected all 3 workers in monitor.lua snapshot`);
-    assert.equal(monA.host, expectedRhizoHost);
+    assert.equal(monA.host, "node-a-host");
     assert.equal(monA.machine_id, "node-a-test");
     assert.equal(monA.os, "darwin");
     assert.equal(monA.arch, "arm64");
     assert.equal(monA.repo_id, rootSha);
     assert.deepEqual([...monA.capabilities].sort(), ["metal", "xcode"]);
     assert.equal(monA.activity, pipeActivity);
+    assert.equal(monB.host, "node-b-host");
     assert.equal(monB.os, "linux");
     assert.equal(monB.arch, "x86_64");
     assert.equal(monB.repo_id, rootSha);
     assert.deepEqual([...monB.capabilities].sort(), ["docker", "gpu"]);
+    assert.equal(monLeg.host, "node-legacy-host");
     assert.equal(monLeg.os, "");
     assert.equal(monLeg.arch, "");
     assert.equal(monLeg.repo_id, "");
