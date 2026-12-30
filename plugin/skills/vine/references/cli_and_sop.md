@@ -17,7 +17,8 @@
 | `vine changelog [entry]` | Appends entry to changelog under `## [Unreleased]`, or queues idempotently in Redis on `epic/*` child strands without touching `CHANGELOG.md`. Supports `--ensure-unreleased`, `--section <sec>`, `--epic <branch>`, `--local`, `--list`, `--assemble`, `--check`, and `--json`. | `vine changelog "Add feature"` |
 | `vine list` | Displays active strands, branch mappings, and manifests. | `vine list` |
 | `vine sync [--parent <ref>] [--rebase]` | Re-synchronizes diverged parent/epic changes into active strand (merge by default, surfacing `conflicted_files` and next steps on conflict) and calls `sync_base` in Redis to refresh `base_commit` / `intended_merge_base` and clear stale Key 2/Key 3 fields (clearing `ExitGateStaleContract` and `ExitGateBaseDiverged`). | `vine sync` |
-| `vine prune [--max-age <hours>]` | Garbage collects stale, merged, or abandoned strands. | `vine prune` |
+| `vine own <task_id>` | Inspects or atomically updates a strand's `owned_paths` (`--add`, `--remove`, `--set`, `--repo`, `--json`). Enforces active sibling disjointness on the same repo and `parent_branch` (exit `9`) and clears stale `gate_token`, `audit_token`, and `inspected_tree_sha`, resetting state to `PROVISIONED`. | `vine own task-101 --add "src/auth/helpers.nim"` |
+| `vine prune [task_id]` | Garbage collects stale/merged/abandoned strands, or targets a single strand by `<task_id>` / `--task <id>` (alias `drop`) regardless of status or age while leaving siblings untouched. Blocks remote-host strands unless `--all-machines` is set. | `vine prune task-101 --apply` |
 | `vine guide <install\|check\|uninstall>` | Manages the Vine Coordination Guide in `AGENTS.md`. | `vine guide install` |
 
 ### Complete `vine submit` & `vine audit` Flag Reference
@@ -120,16 +121,16 @@ The independent **Adversarial Auditor** inspects the strand at `strand_path`:
    - **Pillar 4 (Aggressive Replacement Purge — `CRIT-UNPURGED-LEGACY`)**: All obsolete code, shims, and fallbacks deleted in the same strand. Key 3 `@auditor` MUST reject (`vine audit reject --defect CRIT-UNPURGED-LEGACY ...`) whenever any `DELETE`-disposition legacy path, dual-write shim, or fallback remains in the diff or untouched in base files.
    - **Pillar 5 (Structural Assertion Rigor)**: Full object equality (`assert actual == expected`) and negative controls strictly for tests guarding real runtime behavior or wire/schema/security contracts. Never demand tests for non-behavioral edits or ask to tighten prose-policing tests; reject prose-policing, proof-of-edit, constant-mirroring, and mock-call echo tests as `CRIT-TEST-BLOAT`.
    - **Pillar 6 (Anti-Heuristic & Non-Arbitrary Decision Logic — Overrides Pillar 3)**: Reject (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC`) any diff relying on arbitrary "sufficiency" concepts or magic count/score/hop thresholds (`count >= N`, `score > X`, `hasSufficient...`), word/substring/prefix matching (`contains`, `startsWith`, static keyword lists) to classify intent or decide control flow where structural AST/type/schema/state-machine/model evaluation belongs, hardcoded canned templates, or static word-blacklist pseudo-gates.
-3. If defects are found:
+3. If any open in-scope defect of any severity (`CRIT`, `HIGH`, `MED`, or `LOW`) is found (unused imports, lock bugs, edge cases, stale comments — reserve `INFO` strictly for factual observations requiring zero code change):
    ```bash
    vine audit reject --reason "Defect description" --auditor <auditor_agent_id>
    ```
    Worker remediates findings inside the strand through the **Delta Re-Pump Loop** and re-submits with `vine submit` (which clears inspection state).
-4. If 0 defects remain:
+4. If 0 open defects of any severity (`CRIT`, `HIGH`, `MED`, or `LOW`) remain inside the strand's diff:
    ```bash
    vine audit approve <task_id> --auditor <auditor_agent_id> --ticket <hex> --evidence "Verified <file>:<symbol> and test <test_file>"
    ```
-   Requires authentic delivery ticket (cannot be bypassed with `--force`) and substantive verification evidence citing changed files and symbols (minimum 20 characters; cannot be bypassed with `--force`). Stamps cryptographic `audit_token` and transitions strand to `AUDIT_RATIFIED`. The Auditor only ratifies Key 3; the Lead Orchestrator executes `vine weave` (the Auditor is NEVER a merge clerk).
+   Requires authentic delivery ticket (cannot be bypassed with `--force`) and substantive verification evidence citing changed files and symbols (minimum 20 characters; cannot be bypassed with `--force`). Stamps cryptographic `audit_token` and transitions strand to `AUDIT_RATIFIED`. Every Auditor Report MUST include the required `Out-of-Scope Defects & Debt Spotted` section (write `None` only when zero were observed); the Lead Orchestrator MUST immediately fix or sow via `garden plant` every real out-of-scope bug, failing test, monolith, V1/V2 coexistence, or tech debt before moving to the next wave. The Auditor only ratifies Key 3; the Lead Orchestrator executes `vine weave` (the Auditor is NEVER a merge clerk).
 
 ### Step 5: Epic & Trunk Weaving, Contract Gates & Post-Push CI Verification
 The Lead Orchestrator weaves ratified strands:

@@ -122,7 +122,7 @@ Every `@implementer` Deliverable Claim Bundle combines [`altitude-check`](../alt
   - Sibling Upstream Changes Preserved: <Upstream sibling commits/edits preserved across `vine sync` / merge, or 'None'>
   - Zero-Clobber Verification: <`git diff --cc` / test verification confirming zero dropped sibling logic and zero semantic conflicts, or 'None'>
 - Replacement Purge: <Deleted legacy files/symbols/fallbacks, or locked `KEEP_TEMP` + sown sunset seed ID / `KEEP_BOTH` disposition, or 'None'>
-- Modularization Opportunities Spotted (Optional): <Out-of-scope multi-lifecycle monoliths or V1/V2 coexistence noted for `garden plant`, or 'None'>
+- Out-of-Scope Defects & Debt Spotted (Required): <Out-of-scope bugs, failing tests, multi-lifecycle monoliths, V1/V2 coexistence, or tech debt observed — Lead Orchestrator MUST immediately fix or sow via `garden plant` before moving to the next wave; write 'None' only when zero were observed>
 ```
 
 ### Gate C: Key 3 Rejection Criteria (`prune-changeset` Defect Codes)

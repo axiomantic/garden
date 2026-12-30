@@ -146,7 +146,8 @@ The independent Auditor initiates **Key 3: The Pre-Weave Adversarial Code Audit 
      vine audit reject <task_id> --auditor <auditor_name> --ticket <hex> --reason "<defects>" --listen
      ```
      and reports findings to the worker. Worker remediates inside the strand and re-submits with `vine submit` (obtaining a fresh delivery ticket).
-   - **The Delta Re-Pump Loop**: Auditor reviews the git delta against the previous audit commit (`git diff <audit_sha>...HEAD`) and verifies clean tests. The pump repeats until **ZERO open defects of severity CRIT, HIGH, or MED remain**.
+   - **The Delta Re-Pump Loop**: Auditor reviews the git delta against the previous audit commit (`git diff <audit_sha>...HEAD`) and verifies clean tests. The pump repeats until **0 open defects of any severity (`CRIT`, `HIGH`, `MED`, or `LOW`) remain** in scope (unused imports, lock bugs, edge cases, and stale comments MUST trigger `vine audit reject` and get fixed before weave; reserve `INFO` strictly for factual observations requiring zero code change).
+   - **Mandatory Out-of-Scope Disposition**: Every Auditor Report (`approve` or `reject`) MUST include a required **`Out-of-Scope Defects & Debt Spotted`** section (write `None` only when zero were observed). The Lead Orchestrator MUST immediately fix or sow via `garden plant` every real out-of-scope bug, failing test, monolith, V1/V2 coexistence, or tech debt before moving to the next wave.
    - **When 0 defects remain**: Auditor ratifies Key 3 with mandatory `--evidence`:
      ```bash
      vine audit approve <task_id> --auditor <auditor_name> --ticket <hex> --evidence "Provider in src/provider.nim, Consumer in src/consumer.nim:42, negative control in tests/test_cases.nim:88" --listen

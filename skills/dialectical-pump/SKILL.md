@@ -92,7 +92,7 @@ Implementers assemble a structured Claim Bundle (`1. Contract & Deliverables`, `
   - Sibling Upstream Changes Preserved: Upstream sibling commits/edits preserved across `vine sync` / merge (or `None`)
   - Zero-Clobber Verification: `git diff --cc` / test verification confirming zero dropped sibling logic and zero semantic conflicts (or `None`)
 - Replacement Purge: Deleted legacy files/symbols/fallbacks, or locked `KEEP_TEMP` + sown sunset seed ID / `KEEP_BOTH` disposition (or `None`)
-- Modularization Opportunities Spotted (Optional): Out-of-scope multi-lifecycle monoliths or V1/V2 coexistence noted for `garden plant` (or `None`)
+- Out-of-Scope Defects & Debt Spotted (Required): Out-of-scope bugs, failing tests, multi-lifecycle monoliths, V1/V2 coexistence, or tech debt observed — Lead Orchestrator MUST immediately fix or sow via `garden plant` before moving to the next wave (write `None` only when zero were observed)
 ```
 
 ### Step 4.2: Six-Pillar Forensic Audit (Gate C) & Contract Immutability
@@ -111,8 +111,8 @@ The independent `@auditor` runs `vine audit inspect <task_id>` (single-strand is
 - **Contract Immutability (`epic/<slug>`)**: Child strands MUST NOT alter exported signatures or weaken Stage 3.5 contract tests without an approved `docs/addenda/addendum_<topic>.md`.
 
 ### Step 4.3–4.4: Delta Re-Pump & Gate Clearance
-- **Rejection (Fast Path)**: `vine audit reject <task_id> --auditor <name> --ticket <hex> --reason "<defects>" --listen` -> worker remediates inside strand -> `vine submit` -> auditor checks `git diff <audit_commit>...HEAD` + full `vine gate` until 0 `CRIT`/`HIGH`/`MED` remain.
-- **Approval (`--evidence` Mandate)**: `vine audit approve <task_id> --auditor <name> --ticket <hex> --evidence "<files, provider->consumer call-sites, negative controls>" --listen` (Auditor NEVER weaves). Lead Orchestrator runs `vine weave`.
+- **Rejection (Fast Path)**: `vine audit reject <task_id> --auditor <name> --ticket <hex> --reason "<defects>" --listen` -> worker remediates inside strand -> `vine submit` -> auditor checks `git diff <audit_commit>...HEAD` + full `vine gate` until **0 open defects of any severity (`CRIT`, `HIGH`, `MED`, or `LOW`) remain** in scope (unused imports, lock bugs, edge cases, and stale comments MUST reject and be fixed before weave; reserve `INFO` strictly for factual observations requiring zero code change).
+- **Approval (`--evidence` Mandate)**: `vine audit approve <task_id> --auditor <name> --ticket <hex> --evidence "<files, provider->consumer call-sites, negative controls>" --listen` (Auditor NEVER weaves; report MUST include the required `Out-of-Scope Defects & Debt Spotted` section — write `None` only when zero were observed). Lead Orchestrator runs `vine weave` and MUST immediately fix or sow via `garden plant` every real out-of-scope defect or debt before moving to the next wave.
 
 *Full Claim Bundle template, Pre-Submit Checklist, Six-Pillar checklists, Delta Re-Pump sequence diagram, and Auditor Discipline rules: [references/audit_rubric.md](references/audit_rubric.md).*
 

@@ -45,7 +45,7 @@ The Thesis in a code review is neither a raw dump of files nor vague conversatio
   - Test Folding & Rigor: New tests folded into existing `tests/test_*.*` suite (`--own` safe; 1 representative happy + boundary/no-op + negative controls per branch; zero per-task test files; `CRIT-TEST-BLOAT`)
   - Hygiene & Explicit Staging: Internal ceremony/rubric/ticket tags stripped from code/tests; `git merge-tree --write-tree` clean against active sibling strands; files staged explicitly via `git add <file>` (never `git add -A`; `CRIT-HYGIENE-DRIFT`)
 - Replacement Purge: Deleted legacy files/symbols/fallbacks, or locked `KEEP_TEMP` + sown sunset seed ID / `KEEP_BOTH` disposition (or `None`)
-- Modularization Opportunities Spotted (Optional): Out-of-scope multi-lifecycle monoliths or V1/V2 coexistence noted for `garden plant` (or `None`)
+- Out-of-Scope Defects & Debt Spotted (Required): Out-of-scope bugs, failing tests, multi-lifecycle monoliths, V1/V2 coexistence, or tech debt observed — Lead Orchestrator MUST immediately fix or sow via `garden plant` before moving to the next wave (write `None` only when zero were observed)
 
 ## 3. Test Evidence & Assertion Rigor
 - Test Suite Executed: Exact command and execution time
@@ -162,7 +162,7 @@ sequenceDiagram
     Note over A: Step 4.3.0: Mandatory Inspection ('vine audit inspect <task_id>')
     A->>A: Six-Pillar Presumption-of-Guilt Audit (Antithesis + Gate C)
     
-    alt Findings > 0 (CRIT / HIGH / MED)
+    alt Findings > 0 (CRIT / HIGH / MED / LOW)
         A->>G: 'vine audit reject --ticket <hex> --reason <text>'
         A-->>W: Emit audit_report.md with empirical citations
         Note over W: Worker remediates findings inside Strand
@@ -212,7 +212,8 @@ Passing vague praise or empty justifications without empirical diff citations is
 4. **Defect Issuance**: If defects are discovered, the Auditor runs `vine audit reject <task_id> --auditor <auditor_name> --ticket <hex> --reason "<defects>" --listen` and records findings in `audit_report.md` with defect codes (`CRIT-XX`, `CRIT-UNPURGED-LEGACY`, `CRIT-MONOLITH-ACCRETION`, `CRIT-INVENTED-PATTERN`, `CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`, `CRIT-TEST-BLOAT`, `CRIT-HYGIENE-DRIFT`, `HIGH-XX`, `FIDELITY-XX`, `MIRAGE-XX`), exact file lines, and failure proof.
 5. **In-Strand Remediation**: The worker fixes findings strictly inside the isolated Vine strand.
 6. **The Delta Re-Pump**: When resubmitting with `vine submit` (which generates a refreshed delivery ticket), the auditor audits the **exact delta** (`git diff <audit_commit>...HEAD`) to ensure fixes do not introduce secondary defects, while re-running the full project test suite (`vine gate`) to guarantee no regressions.
-7. **Exit Condition**: The pump loops until **ZERO open defects of severity CRIT, HIGH, or MED remain**, and all low/nit items are resolved or empirically justified.
+7. **Exit Condition**: The pump loops until **0 open defects of any severity (`CRIT`, `HIGH`, `MED`, or `LOW`) remain** for anything inside the strand's diff. In-scope `LOW` defects (unused imports, lock bugs, edge cases, stale comments) MUST trigger `vine audit reject` and get fixed before weave; reserve `INFO` strictly for factual observations requiring zero code change.
+8. **Mandatory Out-of-Scope Disposition**: Every Auditor Report (`approve` or `reject`) MUST include a required **`Out-of-Scope Defects & Debt Spotted`** section listing any observed out-of-scope bugs, failing tests, multi-lifecycle monoliths, V1/V2 coexistence, or tech debt (write `None` only when zero were observed). The Lead Orchestrator MUST immediately fix or sow via `garden plant` every real out-of-scope item before moving to the next wave.
 
 ### Step 4.4: Gate Clearance & Cryptographic Token
 
