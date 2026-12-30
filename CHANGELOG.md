@@ -7,7 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.52] - 2026-12-30
+
 ### Changed
+- **Version Bump (`0.2.51` → `0.2.52`)**: Bumped `@axiomantic/garden` to `0.2.52` across `package.json`, `package-lock.json`, `garden.nimble`, `src/garden.nim`, `src/doctor.nim`, `plugin/plugin.json`, `plugin/mcp/server.mjs`, and `plugin/mcp/dashboard.html`.
 - **Key 3 LOW-Defect Blocking & Mandatory Out-of-Scope Disposition (`skills/`, `plugin/skills/`, `SKILL.md`, `src/garden.nim`, `src/germinate.nim`)**:
   - Updated Key 3 exit condition from `0 CRIT/HIGH/MED` to `0 open defects of any severity (CRIT, HIGH, MED, or LOW)` for anything inside the strand's diff (unused imports, lock bugs, edge cases, stale comments MUST trigger `vine audit reject` and get fixed before weave), reserving `INFO` strictly for factual observations requiring zero code change.
   - Replaced optional `Modularization Opportunities Spotted` with a required `Out-of-Scope Defects & Debt Spotted` section in Claim Bundles (`## 2.6`) and Auditor Reports (write `None` only when zero were observed), requiring the Lead Orchestrator to immediately fix or sow via `garden plant` every real out-of-scope bug, failing test, monolith, V1/V2 coexistence, or tech debt before moving to the next wave.
