@@ -32,16 +32,17 @@ proc generateGerminatePrompt*(
   result &= "- **Tags**: " & seed.tags.join(", ") & "\n"
   result &= "- **Status**: " & seed.status & "\n"
   let normFraming = normalizeFramingStatus(seed.framingStatus)
+  let normAuth = normalizeFrameAuthority(seed.frameAuthority)
   result &= "- **Framing Status**: `" & normFraming & "`\n"
-  if seed.frameAuthority.len > 0:
-    result &= "- **Frame Authority**: `" & normalizeFrameAuthority(seed.frameAuthority) & "`\n"
+  if normAuth.len > 0:
+    result &= "- **Frame Authority**: `" & normAuth & "`\n"
   if seed.frameRef.len > 0:
     result &= "- **Frame Ref**: `" & seed.frameRef & "`\n"
   result &= "\n"
   if normFraming == "FRAMED" and resolvedFramePacket.strip().len > 0:
     result &= "### Locked Problem Frame Packet\n"
-    if seed.frameAuthority.len > 0:
-      result &= "- **Authority**: `" & normalizeFrameAuthority(seed.frameAuthority) & "`\n"
+    if normAuth.len > 0:
+      result &= "- **Authority**: `" & normAuth & "`\n"
     if seed.frameRef.len > 0:
       result &= "- **Source**: `" & seed.frameRef & "`\n"
     result &= "\n" & resolvedFramePacket.strip() & "\n\n"
@@ -121,19 +122,21 @@ proc buildTrellisGerminateMeta(seedId: string, caps: ContractCapabilities): Json
   ]
 
 proc checkGerminationFraming(s: var Seed, root: string, allowUnframed: bool): tuple[ok: bool, err: string, resolvedPacket: string, errJson: JsonNode] =
+  let normStatus = normalizeFramingStatus(s.framingStatus)
   let (valid, fErr, resolved) = validateSeedFraming(s, root)
-  if not valid and not allowUnframed:
+  if not valid:
+    if allowUnframed and normStatus == "UNFRAMED":
+      s.framingStatus = "BYPASSED"
+      s.frameAuthority = "BYPASS"
+      return (true, "", "", nil)
     let errJson = %*{
       "status": "unframed",
       "error": fErr,
       "seed_id": s.id,
-      "framing_status": normalizeFramingStatus(s.framingStatus),
+      "framing_status": normStatus,
       "frame_ref": s.frameRef
     }
     return (false, fErr, "", errJson)
-  if allowUnframed and normalizeFramingStatus(s.framingStatus) == "UNFRAMED":
-    s.framingStatus = "BYPASSED"
-    s.frameAuthority = "BYPASS"
   return (true, "", resolved, nil)
 
 proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: string = "", contractFirst: bool = true, requireSpec: string = "", allowUnframed: bool = false): (bool, string, JsonNode) =

@@ -1446,10 +1446,23 @@ test("agent MCP tools expose 16 model-visible Rhizo/Garden/Vine tools, validate 
     "mcp,openwebui",
     "--frame-ref",
     "docs/frames/mcp-http.md",
-    "--frame-packet",
-    "# Frame\n- Bridge",
+    "--frame-packet=# Frame\n- Bridge",
     "--frame-authority",
     "AUTONOMOUS_DEFAULT",
+    "--project-dir",
+    REPO_ROOT,
+    "--json",
+  ]);
+
+  await callTool("garden_plant", {
+    description: "Bullet list packet seed",
+    framePacket: "- Target: bullets\n- Invariant: keep leading dash",
+  });
+  assert.deepEqual(calls.at(-1).args, [
+    "plant",
+    "--title",
+    "Bullet list packet seed",
+    "--frame-packet=- Target: bullets\n- Invariant: keep leading dash",
     "--project-dir",
     REPO_ROOT,
     "--json",

@@ -313,8 +313,22 @@ suite "Garden CLI 'garden plant' Integration & Consumer Suite":
     check resolved.valid == true
     check resolved.resolvedPacket == "# PROBLEM FRAME PACKET\n- Target: ref-seed\n"
 
-    # Negative controls: missing, empty, absolute, traversal frame_ref; bogus authority; empty frameSeed
+    # Negative controls: missing, empty, absolute, traversal, symlink escape, sibling prefix-confusion, bogus authority, empty frameSeed
     writeFile(tmpDir / "docs" / "frames" / "empty.md", "   \n\t  ")
+    let outsideDir = getTempDir() / ("garden_seed_outside_" & $getCurrentProcessId())
+    let evilSiblingDir = tmpDir & "-evil"
+    createDir(outsideDir)
+    createDir(evilSiblingDir)
+    defer:
+      removeDir(outsideDir)
+      removeDir(evilSiblingDir)
+    let outsideFile = outsideDir / "secret.md"
+    let evilSiblingFile = evilSiblingDir / "secret.md"
+    writeFile(outsideFile, "# outside")
+    writeFile(evilSiblingFile, "# evil sibling")
+    when not defined(windows):
+      createSymlink(outsideFile, tmpDir / "docs" / "frames" / "symlink-outside.md")
+      createSymlink(evilSiblingFile, tmpDir / "docs" / "frames" / "symlink-evil-sibling.md")
     expect(ValueError):
       discard frameSeed("ref-seed", frameRef = "docs/frames/missing.md", projectRoot = tmpDir)
     expect(ValueError):
@@ -323,6 +337,11 @@ suite "Garden CLI 'garden plant' Integration & Consumer Suite":
       discard frameSeed("ref-seed", frameRef = "/etc/passwd", projectRoot = tmpDir)
     expect(ValueError):
       discard frameSeed("ref-seed", frameRef = "../escape.md", projectRoot = tmpDir)
+    when not defined(windows):
+      expect(ValueError):
+        discard frameSeed("ref-seed", frameRef = "docs/frames/symlink-outside.md", projectRoot = tmpDir)
+      expect(ValueError):
+        discard frameSeed("ref-seed", frameRef = "docs/frames/symlink-evil-sibling.md", projectRoot = tmpDir)
     expect(ValueError):
       discard frameSeed("ref-seed", framePacket = "ok", frameAuthority = "BOGUS", projectRoot = tmpDir)
     expect(ValueError):

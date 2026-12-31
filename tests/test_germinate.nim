@@ -131,7 +131,7 @@ suite "Garden Germinate Core Engine Suite":
     check iOk == false
     check iJ["status"].getStr() == "unframed"
 
-    # Missing frame_ref fails closed even after seed was originally FRAMED
+    # Missing frame_ref fails closed even after seed was originally FRAMED, including with allowUnframed=true
     writeFile(tmpDir / "docs" / "frames" / "temp.md", "# Frame\n- temp")
     let br = plantSeed("Broken Ref Seed", projectRoot = tmpDir, frameRef = "docs/frames/temp.md")
     removeFile(tmpDir / "docs" / "frames" / "temp.md")
@@ -140,6 +140,27 @@ suite "Garden Germinate Core Engine Suite":
     check bMsg.contains("does not exist")
     check bJ["status"].getStr() == "unframed"
     check bJ["frame_ref"].getStr() == "docs/frames/temp.md"
+    let (baOk, baMsg, baJ) = germinateDispatch(br.id, tmpDir, allowUnframed = true)
+    check baOk == false
+    check baMsg.contains("does not exist")
+    check baJ["status"].getStr() == "unframed"
+    check baJ["framing_status"].getStr() == "FRAMED"
+    let (bpOk, _, _) = germinatePrompt(br.id, projectRoot = tmpDir, allowUnframed = true)
+    check bpOk == false
+    let (biOk, _, _) = germinateInline(br.id, tmpDir, allowUnframed = true)
+    check biOk == false
+    check loadSeed(br.id, tmpDir).framingStatus == "FRAMED"
+
+    # Corrupt FRAMED seed with neither frame_ref nor frame_packet fails closed even with allowUnframed=true
+    var corrupt = plantSeed("Empty Framed Seed", projectRoot = tmpDir)
+    corrupt.framingStatus = "FRAMED"
+    corrupt.frameAuthority = "INVALID_AUTH"
+    discard saveSeed(corrupt, tmpDir)
+    let (cOk, cMsg, cJ) = germinateInline(corrupt.id, tmpDir, allowUnframed = true)
+    check cOk == false
+    check cMsg.contains("neither a valid frame_ref nor a non-empty frame_packet")
+    check cJ["status"].getStr() == "unframed"
+    check cJ["framing_status"].getStr() == "FRAMED"
 
     # allowUnframed succeeds on UNFRAMED and records BYPASSED/BYPASS
     let (aOk, _, aJ) = germinateInline(uf.id, tmpDir, allowUnframed = true)

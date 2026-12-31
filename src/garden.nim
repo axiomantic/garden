@@ -3111,9 +3111,10 @@ proc doPlant*(
     if jsonOutput:
       echo pretty(seed.toJson())
     else:
+      let normAuth = normalizeFrameAuthority(seed.frameAuthority)
       echo "[garden] Sowed seed '" & seed.title & "' (" & seed.id & ")"
       echo "  Status:   " & seed.status
-      echo "  Framing:  " & normalizeFramingStatus(seed.framingStatus) & (if seed.frameAuthority.len > 0: " (" & normalizeFrameAuthority(seed.frameAuthority) & ")" else: "")
+      echo "  Framing:  " & normalizeFramingStatus(seed.framingStatus) & (if normAuth.len > 0: " (" & normAuth & ")" else: "")
       if seed.frameRef.len > 0:
         echo "  FrameRef: " & seed.frameRef
       echo "  Season:   " & seed.season
@@ -3158,8 +3159,9 @@ proc doFrame*(
     if jsonOutput:
       echo pretty(seed.toJson())
     else:
+      let normAuth = normalizeFrameAuthority(seed.frameAuthority)
       echo "[garden] Framed seed '" & seed.title & "' (" & seed.id & ")"
-      echo "  Framing:  " & normalizeFramingStatus(seed.framingStatus) & (if seed.frameAuthority.len > 0: " (" & normalizeFrameAuthority(seed.frameAuthority) & ")" else: "")
+      echo "  Framing:  " & normalizeFramingStatus(seed.framingStatus) & (if normAuth.len > 0: " (" & normAuth & ")" else: "")
       if seed.frameRef.len > 0:
         echo "  FrameRef: " & seed.frameRef
       echo "  File:     " & seed.filePath

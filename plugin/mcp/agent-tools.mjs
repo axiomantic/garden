@@ -925,10 +925,7 @@ export async function handleAgentToolCall(toolName, args = {}, deps = {}) {
             maxLen: 16000,
           });
           if (!framePacket.ok) return toolError(framePacket.error);
-          if (framePacket.value.startsWith("-")) {
-            return toolError("Invalid framePacket: leading '-' is not allowed.");
-          }
-          cliArgs.push("--frame-packet", framePacket.value);
+          cliArgs.push(`--frame-packet=${framePacket.value}`);
         }
         if (
           args.frameAuthority !== undefined &&
