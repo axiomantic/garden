@@ -18,8 +18,6 @@ const MAX_CLI_BUFFER_BYTES = 4 * 1024 * 1024;
 
 const BUNDLED_BIN_SCRIPTS = {
   garden: path.join(REPO_ROOT, "bin", "run.js"),
-  rhizo: path.join(REPO_ROOT, "bin", "rhizo.js"),
-  vine: path.join(REPO_ROOT, "bin", "vine.js"),
 };
 
 const ALLOWED_CLIS = new Set(["rhizo", "garden", "vine"]);

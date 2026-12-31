@@ -48,7 +48,7 @@ Targets macOS and Linux (Windows is untested). Requires Node 20 or newer and a r
 
 ```bash
 agy plugin install https://github.com/axiomantic/garden/tree/main/plugin
-npm install -g @axiomantic/garden
+npm install -g @axiomantic/rhizo @axiomantic/vine @axiomantic/garden rift-snapshot
 brew services start redis
 ```
 
