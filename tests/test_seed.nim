@@ -68,6 +68,39 @@ suite "Garden Botanical Seed Data Model & Persistence Suite":
     check parsed.createdAt == orig.createdAt
     check parsed.updatedAt == orig.updatedAt
 
+  test "TOML control-character escaping round-trips with zero raw control bytes":
+    let special = "a\bb\fc\x00d\x07e\x1Ff\x7Fg\\h\"i\nj\rk\tl"
+    let orig = Seed(
+      id: "ctrl-roundtrip",
+      title: special,
+      season: "spring",
+      sunlight: "medium",
+      tags: @[special],
+      status: "SOWN",
+      createdAt: "2026-12-31T00:00:00Z",
+      updatedAt: "2026-12-31T00:00:00Z",
+      framePacket: special
+    )
+    let tomlStr = toToml(orig)
+    for line in tomlStr.splitLines():
+      for c in line:
+        check ord(c) >= 0x20 and ord(c) != 0x7F
+    check tomlStr.contains("\\b")
+    check tomlStr.contains("\\f")
+    check tomlStr.contains("\\u0000")
+    check tomlStr.contains("\\u0007")
+    check tomlStr.contains("\\u001F")
+    check tomlStr.contains("\\u007F")
+
+    let parsed = parseTomlSeed(tomlStr)
+    check parsed.title == special
+    check parsed.tags == @[special]
+    check parsed.framePacket == special
+
+    # Invalid \u escape sequences must not crash
+    let invalidU = parseTomlSeed("id = \"bad-u\"\ntitle = \"x\\u12y\\uZZZZz\\uD800\"\n")
+    check invalidU.title == "x\\u12y\\uZZZZz\\uD800"
+
   test "JSON serialization and deserialization":
     let orig = Seed(
       id: "json-seed",

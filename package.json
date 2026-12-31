@@ -39,7 +39,7 @@
     "url": "git+https://github.com/axiomantic/garden.git"
   },
   "scripts": {
-    "test": "nimble test",
+    "test": "nimble test && node --test plugin/mcp/server.test.mjs",
     "build": "nim c -d:release --threads:on --mm:orc -o:bin/garden src/garden.nim"
   },
   "keywords": [

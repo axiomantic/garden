@@ -60,7 +60,7 @@ proc generateGerminatePrompt*(
     result &= "3. Perform adversarial audit across the Six Pillars: (1) Two-Point Diff, (2) Holistic Integration, (3) Literal Fidelity (subordinate to Pillar 6), (4) Replacement Purge (`CRIT-UNPURGED-LEGACY`: reject via `vine audit reject --defect CRIT-UNPURGED-LEGACY ...` whenever any `DELETE`-disposition legacy path, dual-write shim, or fallback remains in the diff or untouched in base files), (5) Structural Assertion Rigor & Risk-Driven Testing (complete equality and negative controls strictly for runtime behavior or wire/schema/security contracts; never demand tests for non-behavioral edits or tighten prose-policing tests), (6) Anti-Heuristic & Non-Arbitrary Decision Logic (`CRIT-HEURISTIC-HANDWAVE` / `CRIT-HEURISTIC-SPEC` — Pillar 6 overrides Literal Fidelity if a spec itself prescribed a heuristic).\n"
     result &= "4. Enforce Altitude Check (Checkpoint 3 alongside Pillar 6): inspect both code-level and design-level diffs against `CRIT-WRONG-ALTITUDE` (`CRIT-NARROW-BANDAID` for symptom patches ignoring sibling paths | `CRIT-MONOLITH-ACCRETION` for appending new lifecycles onto multi-concern files | `CRIT-CONVOLUTED-BLOAT` for speculative ungrounded abstractions or generic grab-bag modules; cohesive sibling extraction from multi-lifecycle files is required and never misflagged as bloat), verify the worker's `Altitude Framing` and `Module Cohesion` Claim Bundle disclosure (and any Phase 0 `frame-problem` Break-It Test Recipe), and reject if unresolved.\n"
     result &= "5. Enforce Changeset Minimalism (`prune-changeset` Gate C): compare against 1–2 base siblings and reject (`CRIT-INVENTED-PATTERN`, `CRIT-UNNECESSARY-HUNK`, `CRIT-SIDE-EFFECT-BLOAT`, `CRIT-TEST-BLOAT` including prose-policing / proof-of-edit / constant-mirroring / mock-call echo tests, `CRIT-HYGIENE-DRIFT`) while honoring the Audit-Resolution Guard (inspect prior `vine audit` rejections, `--seal` paths, and locked `frame-problem` packets so defect/contract fixes are never stripped), and enforce Merge-Reconciliation Integrity via `vine audit inspect` `git diff --cc` and `upstream_commits_since_fork` (`CRIT-SIBLING-CLOBBER` for silently dropped/reverted upstream sibling changes and `CRIT-SEMANTIC-CONFLICT` for mechanically clean merges introducing logical/semantic conflicts across shared files/subsystems).\n"
-    result &= "6. If ANY open in-scope defect of any severity (`CRIT`, `HIGH`, `MED`, or `LOW` — unused imports, lock bugs, edge cases, stale comments; reserve `INFO` strictly for zero-code-change observations) exists: `vine audit reject <strand> --auditor " & workerName & " --reason <findings>`.\n"
+    result &= "6. If ANY open in-scope defect of any severity (`CRIT`, `HIGH`, `MED`, or `LOW` — unused imports, lock bugs, edge cases, stale comments; reserve `INFO` strictly for zero-code-change observations) exists: `vine audit reject <strand> --auditor " & workerName & " --reason <findings> [--ticket <hex>] [--defect <tag>]`.\n"
     result &= "7. If 0 open defects of any severity remain in scope and sound: `vine audit approve <strand> --auditor " & workerName & " --ticket <hex> --evidence <evidence> --notes <notes>` (every Auditor Report MUST include the required `Out-of-Scope Defects & Debt Spotted` section — write `None` only when zero were observed; Lead Orchestrator fixes or sows via `garden plant` before the next wave).\n"
     result &= "8. Report completion to Orchestrator and return to listening: `rhizo listen " & workerName & "`\n"
     if contractFirst:
@@ -195,17 +195,27 @@ proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: s
     cmd &= " --require " & quoteShell(cleanRequire)
   var enqueued = false
   var msgId = ""
+  var errMsg = ""
   try:
     let (resOut, resCode) = execCmdEx(cmd)
     if resCode == 0:
       enqueued = true
       msgId = resOut.strip()
     else:
-      msgId = "simulated_dispatch"
-      enqueued = true
-  except CatchableError:
-    msgId = "simulated_dispatch"
-    enqueued = true
+      errMsg = if resOut.strip().len > 0: resOut.strip() else: "rhizo enqueue exited with code " & $resCode
+  except CatchableError as e:
+    errMsg = e.msg
+
+  if not enqueued:
+    let errJson = %*{
+      "status": "dispatch_failed",
+      "action": "dispatch",
+      "seed_id": s.id,
+      "queue": queue,
+      "enqueued": false,
+      "error": errMsg
+    }
+    return (false, "Failed to enqueue seed '" & s.id & "' to " & queue & " via rhizo: " & errMsg, errJson)
 
   s.status = "DISPATCHED"
   discard saveSeed(s, root)

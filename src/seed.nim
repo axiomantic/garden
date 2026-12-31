@@ -1,7 +1,9 @@
 # /Users/eek/Development/garden/src/seed.nim
 # Botanical Task & Roadmap Seed Sowing Module.
 
-import std/[os, osproc, strutils, json, times, algorithm, nativesockets]
+import std/[os, osproc, strutils, json, times, algorithm, nativesockets, unicode]
+
+const GardenVersion* = "0.2.53"
 
 when defined(macosx) or defined(macos) or defined(bsd):
   proc sysctlbyname(name: cstring, oldp: pointer, oldlenp: ptr csize_t, newp: pointer, newlen: csize_t): cint {.importc: "sysctlbyname", header: "<sys/sysctl.h>".}
@@ -367,10 +369,16 @@ proc escapeTomlString(s: string): string =
     case c
     of '\\': result.add("\\\\")
     of '"': result.add("\\\"")
+    of '\b': result.add("\\b")
+    of '\f': result.add("\\f")
     of '\n': result.add("\\n")
     of '\r': result.add("\\r")
     of '\t': result.add("\\t")
-    else: result.add(c)
+    else:
+      if ord(c) < 0x20 or ord(c) == 0x7F:
+        result.add("\\u" & toHex(ord(c), 4))
+      else:
+        result.add(c)
   result.add("\"")
 
 proc unescapeTomlString(s: string): string =
@@ -385,9 +393,28 @@ proc unescapeTomlString(s: string): string =
       case str[i]
       of '\\': res.add('\\')
       of '"': res.add('"')
+      of 'b': res.add('\b')
+      of 'f': res.add('\f')
       of 'n': res.add('\n')
       of 'r': res.add('\r')
       of 't': res.add('\t')
+      of 'u':
+        var decoded = false
+        if i + 4 < str.len:
+          let hex = str[i + 1 .. i + 4]
+          var allHex = true
+          for hc in hex:
+            if hc notin HexDigits:
+              allHex = false
+              break
+          if allHex:
+            let cp = parseHexInt(hex)
+            if cp >= 0 and cp <= 0x10FFFF and not (cp >= 0xD800 and cp <= 0xDFFF):
+              res.add(toUTF8(Rune(cp)))
+              i += 4
+              decoded = true
+        if not decoded:
+          res.add("\\u")
       else: res.add(str[i])
     else:
       res.add(str[i])

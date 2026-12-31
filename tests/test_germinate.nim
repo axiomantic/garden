@@ -70,6 +70,15 @@ suite "Garden Germinate Core Engine Suite":
     createDir(tmpDir / "docs" / "frames")
     defer: removeDir(tmpDir)
 
+    let mockDir = tmpDir / "bin"
+    createDir(mockDir)
+    let mockRhizo = mockDir / "rhizo"
+    writeFile(mockRhizo, "#!/bin/sh\necho 'msg-disp-1'\nexit 0\n")
+    setFilePermissions(mockRhizo, {fpUserRead, fpUserWrite, fpUserExec})
+    let origPath = getEnv("PATH")
+    putEnv("PATH", mockDir & PathSep & origPath)
+    defer: putEnv("PATH", origPath)
+
     writeFile(tmpDir / "docs" / "frames" / "queue-dispatch-task.md", "# Frame\n- Owner: queue")
     let s = plantSeed(
       "Queue Dispatch Task",
@@ -84,6 +93,7 @@ suite "Garden Germinate Core Engine Suite":
 
     check jNode["action"].getStr() == "dispatch"
     check jNode["enqueued"].getBool() == true
+    check jNode["message"].getStr() == "msg-disp-1"
     check jNode["seed"]["status"].getStr() == "DISPATCHED"
     check jNode["task"]["framing_status"].getStr() == "FRAMED"
     check jNode["task"]["frame_authority"].getStr() == "AUTONOMOUS_DEFAULT"
@@ -92,6 +102,32 @@ suite "Garden Germinate Core Engine Suite":
 
     let reloaded = loadSeed(s.id, tmpDir)
     check reloaded.status == "DISPATCHED"
+
+  test "germinateDispatch fails closed when rhizo enqueue exits non-zero":
+    let tmpDir = getTempDir() / ("garden_germ_disp_fail_" & $getCurrentProcessId())
+    createDir(tmpDir)
+    defer: removeDir(tmpDir)
+
+    let mockDir = tmpDir / "bin"
+    createDir(mockDir)
+    let mockRhizo = mockDir / "rhizo"
+    writeFile(mockRhizo, "#!/bin/sh\necho 'redis connection refused' >&2\nexit 1\n")
+    setFilePermissions(mockRhizo, {fpUserRead, fpUserWrite, fpUserExec})
+    let origPath = getEnv("PATH")
+    putEnv("PATH", mockDir & PathSep & origPath)
+    defer: putEnv("PATH", origPath)
+
+    let s = plantSeed("Fail Closed Task", projectRoot = tmpDir, framePacket = "# Frame\n- fail closed")
+    let (ok, msg, jNode) = germinateDispatch(s.id, tmpDir)
+    check ok == false
+    check msg.contains("Failed to enqueue seed")
+    check msg.contains("redis connection refused")
+    check jNode["status"].getStr() == "dispatch_failed"
+    check jNode["action"].getStr() == "dispatch"
+    check jNode["seed_id"].getStr() == s.id
+    check jNode["enqueued"].getBool() == false
+    check jNode["error"].getStr().contains("redis connection refused")
+    check loadSeed(s.id, tmpDir).status == "SOWN"
 
   test "germinateInline runs 3-stage dialectical pump and marks GERMINATED":
     let tmpDir = getTempDir() / ("garden_germ_inline_" & $getCurrentProcessId())
@@ -252,6 +288,15 @@ suite "Garden CLI 'garden germinate' Integration Suite":
     let tmpDir = getTempDir() / ("garden_cli_germ_exec_" & $getCurrentProcessId())
     createDir(tmpDir)
     defer: removeDir(tmpDir)
+
+    let mockDir = tmpDir / "bin"
+    createDir(mockDir)
+    let mockRhizo = mockDir / "rhizo"
+    writeFile(mockRhizo, "#!/bin/sh\necho 'msg-cli-1'\nexit 0\n")
+    setFilePermissions(mockRhizo, {fpUserRead, fpUserWrite, fpUserExec})
+    let origPath = getEnv("PATH")
+    putEnv("PATH", mockDir & PathSep & origPath)
+    defer: putEnv("PATH", origPath)
 
     discard captureRet(proc (): int = doPlant("Execution Target", "", "", "", "", tmpDir, false, false))
 

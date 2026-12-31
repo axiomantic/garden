@@ -10,7 +10,36 @@ import ../src/review
 import ../src/update
 import ../src/journal
 import ../src/remote_cluster
+import ../src/doctor
 import ./test_helpers
+
+proc checkRootSkillParityAndLinks() =
+  let rootContent = readFile(getCurrentDir() / "SKILL.md")
+  let canonical = readFile(getCurrentDir() / "skills" / "garden" / "SKILL.md")
+  let normalized = canonical.replace("(references/", "(skills/garden/references/").replace("(../", "(skills/")
+  check rootContent == normalized
+
+  var pos = 0
+  while pos < rootContent.len:
+    let openIdx = rootContent.find("](", pos)
+    if openIdx < 0:
+      break
+    let targetStart = openIdx + 2
+    let closeIdx = rootContent.find(')', targetStart)
+    if closeIdx < 0:
+      break
+    var target = rootContent[targetStart ..< closeIdx].strip()
+    pos = closeIdx + 1
+    if target.len == 0 or target.startsWith("#") or
+       target.contains("://") or target.startsWith("mailto:"):
+      continue
+    let hashIdx = target.find('#')
+    if hashIdx >= 0:
+      target = target[0 ..< hashIdx]
+    if target.len == 0:
+      continue
+    checkpoint("Checking root SKILL.md link target: " & target)
+    check fileExists(getCurrentDir() / target)
 
 proc setupMockRhizo(name, whoJsonStr: string): string =
   let mockDir = getTempDir() / ("garden_mock_rhizo_" & name & "_" & $getCurrentProcessId())
@@ -101,7 +130,7 @@ suite "Garden Guide Management & Marker Suite":
 
   test "Garden guide matches AGENTS.md and SKILL.md parity":
     check readFile(getCurrentDir() / "AGENTS.md").replace("\r\n", "\n").contains(CanonicalGuideContent.strip().replace("\r\n", "\n"))
-    check readFile(getCurrentDir() / "SKILL.md") == readFile(getCurrentDir() / "skills" / "garden" / "SKILL.md")
+    checkRootSkillParityAndLinks()
 
 suite "Garden CLI Compilation & Telemetry Suite":
 
@@ -1489,7 +1518,7 @@ suite "Garden Skill Mirror Parity Suite":
       check readFile(getCurrentDir() / relSkill) ==
             readFile(getCurrentDir() / "plugin" / relSkill)
 
-    check readFile(getCurrentDir() / "SKILL.md") == readFile(getCurrentDir() / "skills" / "garden" / "SKILL.md")
+    checkRootSkillParityAndLinks()
 
 suite "Garden Doctor, Release, Decoupled Roadmap & Handoff Suite":
 
@@ -1657,8 +1686,18 @@ suite "Garden Doctor, Release, Decoupled Roadmap & Handoff Suite":
     check j2["fixes"].len == 2
     check readFile(logFile).contains("rhizo sweep")
 
-    # 3. Negative control: Redis unreachable fails doctor with exit code 1
+    # 3. Negative control: Redis unreachable fails doctor with exit code 1;
+    #    runDoctor default gardenVersion matches GardenVersion fallback when `garden --version` fails.
     writeFile(mockBin / "ping.exit", "1")
+    writeFile(mockBin / "garden", "#!/bin/sh\nexit 1\n")
+    setFilePermissions(mockBin / "garden", {fpUserRead, fpUserWrite, fpUserExec})
+    let repDefault = runDoctor(projectDir = tmpRepo)
+    var foundGardenTool = false
+    for tool in repDefault.tools:
+      if tool.name == "garden":
+        foundGardenTool = true
+        check tool.version == "garden v" & GardenVersion
+    check foundGardenTool
     let (dOut3, dCode3) = runGardenInProcess(@["doctor", "--dir", tmpRepo, "--json"])
     check dCode3 == 1
     let j3 = parseJson(dOut3.strip())
@@ -1776,6 +1815,7 @@ suite "Garden Doctor, Release, Decoupled Roadmap & Handoff Suite":
     putEnv("GARDEN_JOURNAL_PATH", tmpJournal)
     check getJournalPath() == tmpJournal
 
+    writeFile(tmpDir / "garden.toml", "[project]\nname = \"canonical-journal-proj\"\n")
     let (plOut, plCode) = runGardenInProcess(@[
       "plant", "Journaled Feature", "--id", "seed-journal-1",
       "--season", "spring", "--sunlight", "high", "--project-dir", tmpDir, "--json"
@@ -1854,6 +1894,7 @@ suite "Garden Doctor, Release, Decoupled Roadmap & Handoff Suite":
     let jPlant = parseJson(jPlantOut.strip())
     check jPlant["count"].getInt() == 1
     check jPlant["entries"][0]["seed_id"].getStr() == "seed-journal-1"
+    check jPlant["entries"][0]["project"].getStr() == "canonical-journal-proj"
 
     let (jRelOut, jRelCode) = runGardenInProcess(@["journal", "--event", "release_bumped"])
     check jRelCode == 0

@@ -11,10 +11,14 @@ setup:
 # 2. Test Suite Execution
 test:
     @just test-nim
+    @just test-mcp
 
 test-nim:
     nimble test
     @find tests -maxdepth 1 -type f -perm -u+x ! -name "*.*" -delete 2>/dev/null || true
+
+test-mcp:
+    node --test plugin/mcp/server.test.mjs
 
 test-fast:
     nimble testFast

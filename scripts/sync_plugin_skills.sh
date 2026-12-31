@@ -36,6 +36,17 @@ if rhizo_src="$(resolve_first_existing_dir \
   cp -L "${rhizo_src}/SKILL.md" "${PLUGIN_SKILLS_DIR}/rhizo/SKILL.md"
   if [ -d "${rhizo_src}/references" ]; then
     cp -RL "${rhizo_src}/references" "${PLUGIN_SKILLS_DIR}/rhizo/references"
+    if [ -f "${PLUGIN_SKILLS_DIR}/rhizo/references/system_one_setup.md" ]; then
+      python3 - "${PLUGIN_SKILLS_DIR}/rhizo/references/system_one_setup.md" <<'PY'
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+text = p.read_text(encoding="utf-8")
+updated = re.sub(r"laya_live_sec_[A-Za-z0-9_]+", "your_laya_api_key", text)
+updated = re.sub(r"jev_live_sec_[A-Za-z0-9_]+", "your_jev_api_key", updated)
+if updated != text:
+    p.write_text(updated, encoding="utf-8")
+PY
+    fi
   fi
 elif [ ! -f "${PLUGIN_SKILLS_DIR}/rhizo/SKILL.md" ]; then
   echo "Error: Could not resolve sibling rhizo skill directory." >&2
@@ -63,6 +74,12 @@ dangling_links="$(find "${PLUGIN_SKILLS_DIR}" -type l)"
 if [ -n "${dangling_links}" ]; then
   echo "Error: Symlinks detected in ${PLUGIN_SKILLS_DIR}:" >&2
   echo "${dangling_links}" >&2
+  exit 1
+fi
+
+# 5. Guard against any remaining *_live_sec_* placeholder tokens.
+if grep -rn "_live_sec_" "${PLUGIN_SKILLS_DIR}"; then
+  echo "Error: Found unsanitized '_live_sec_' token in ${PLUGIN_SKILLS_DIR}." >&2
   exit 1
 fi
 
