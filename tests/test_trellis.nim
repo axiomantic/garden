@@ -639,6 +639,16 @@ suite "Contract-First Trellis Default Mode & --no-trellis Negative Controls":
   test "garden germinate prompt/dispatch/inline include Trellis by default and omit with --no-trellis":
     let d = makeTempRepoDir("germ_trellis")
     defer: removeDir(d)
+
+    let mockDir = d / "bin"
+    createDir(mockDir)
+    let mockRhizo = mockDir / "rhizo"
+    writeFile(mockRhizo, "#!/bin/sh\necho 'msg-trellis-1'\nexit 0\n")
+    setFilePermissions(mockRhizo, {fpUserRead, fpUserWrite, fpUserExec})
+    let origPath = getEnv("PATH")
+    putEnv("PATH", mockDir & PathSep & origPath)
+    defer: putEnv("PATH", origPath)
+
     writeFile(d / "sample.nimble", "version = \"0.1.0\"\nrequires \"nim >= 2.0.0\"\n")
     writeFile(d / "garden.toml", "[project]\nname = \"trellis-nim\"\n\n[swarm]\nexecution_mode = \"prompts\"\n")
     discard captureRet(proc (): int = doPlant("Add typed token router", "", "", "", "", d, false, false, framePacket = "# Frame\n- Trellis test seed"))
