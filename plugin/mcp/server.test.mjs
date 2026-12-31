@@ -987,6 +987,8 @@ test("handleJsonRpcMessage ignores notifications and returns -32601 on unknown m
 
 test("plugin manifest, MCP config, SVG logo, and bundled skills match Antigravity contract", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
+  assert.deepEqual(pkg.bin, { garden: "bin/run.js", "garden-mcp": "bin/garden-mcp.js" });
+  assert.equal(pkg.dependencies, undefined);
   const manifest = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "plugin.json"), "utf8"));
   const allowedKeys = new Set([
     "name",

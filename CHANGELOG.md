@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Remove duplicate rhizo, vine, and rift npm bin riders and unused package dependencies so @axiomantic/garden installs cleanly alongside standalone packages.
+
 ## [0.2.54] - 2026-12-31
 
 ### Changed

@@ -5,18 +5,12 @@
   "main": "bin/run.js",
   "bin": {
     "garden": "bin/run.js",
-    "garden-mcp": "bin/garden-mcp.js",
-    "rhizo": "bin/rhizo.js",
-    "vine": "bin/vine.js",
-    "rift": "bin/rift.js"
+    "garden-mcp": "bin/garden-mcp.js"
   },
   "skills": "./skills",
   "files": [
     "bin/run.js",
     "bin/garden-mcp.js",
-    "bin/rhizo.js",
-    "bin/vine.js",
-    "bin/rift.js",
     "bin/binaries/",
     "plugin/mcp/server.mjs",
     "plugin/mcp/http-transport.mjs",
@@ -62,10 +56,5 @@
   "bugs": {
     "url": "https://github.com/axiomantic/garden/issues"
   },
-  "homepage": "https://github.com/axiomantic/garden#readme",
-  "dependencies": {
-    "@axiomantic/rhizo": "^0.2.40",
-    "@axiomantic/vine": "^0.2.35",
-    "rift-snapshot": "^0.0.13"
-  }
+  "homepage": "https://github.com/axiomantic/garden#readme"
 }
