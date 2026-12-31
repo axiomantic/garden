@@ -2369,7 +2369,7 @@ Listener Identity: @host-node-b-test (this is YOU)
     putEnv("PATH", mockDir & PathSep & origPath)
     defer: putEnv("PATH", origPath)
 
-    let s = plantSeed("GPU Task", projectRoot = tmpDir)
+    let s = plantSeed("GPU Task", projectRoot = tmpDir, framePacket = "# Frame\n- GPU dispatch test")
     let (ok, _, _) = germinateDispatch(s.id, tmpDir, contractFirst = false, requireSpec = "os=linux,capabilities=cuda")
     check ok == true
     let captured = readFile(captureFile)

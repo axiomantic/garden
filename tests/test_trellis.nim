@@ -641,7 +641,7 @@ suite "Contract-First Trellis Default Mode & --no-trellis Negative Controls":
     defer: removeDir(d)
     writeFile(d / "sample.nimble", "version = \"0.1.0\"\nrequires \"nim >= 2.0.0\"\n")
     writeFile(d / "garden.toml", "[project]\nname = \"trellis-nim\"\n\n[swarm]\nexecution_mode = \"prompts\"\n")
-    discard captureRet(proc (): int = doPlant("Add typed token router", "", "", "", "", d, false, false))
+    discard captureRet(proc (): int = doPlant("Add typed token router", "", "", "", "", d, false, false, framePacket = "# Frame\n- Trellis test seed"))
     let sid = "add-typed-token-router"
 
     # Prompt default ON vs --no-trellis

@@ -1430,6 +1430,9 @@ test("agent MCP tools expose 16 model-visible Rhizo/Garden/Vine tools, validate 
     season: "v0.3.0",
     sunlight: "high",
     tags: "mcp,openwebui",
+    frameRef: "docs/frames/mcp-http.md",
+    framePacket: "# Frame\n- Bridge",
+    frameAuthority: "AUTONOMOUS_DEFAULT",
   });
   assert.deepEqual(calls.at(-1).args, [
     "plant",
@@ -1441,6 +1444,26 @@ test("agent MCP tools expose 16 model-visible Rhizo/Garden/Vine tools, validate 
     "high",
     "--tags",
     "mcp,openwebui",
+    "--frame-ref",
+    "docs/frames/mcp-http.md",
+    "--frame-packet",
+    "# Frame\n- Bridge",
+    "--frame-authority",
+    "AUTONOMOUS_DEFAULT",
+    "--project-dir",
+    REPO_ROOT,
+    "--json",
+  ]);
+
+  await callTool("garden_plant", {
+    description: "Doc typo fix",
+    bypassFrame: true,
+  });
+  assert.deepEqual(calls.at(-1).args, [
+    "plant",
+    "--title",
+    "Doc typo fix",
+    "--bypass-frame",
     "--project-dir",
     REPO_ROOT,
     "--json",
@@ -1585,6 +1608,9 @@ test("agent MCP tools expose 16 model-visible Rhizo/Garden/Vine tools, validate 
     ["rhizo_blackboard_set", { room: "-r", key: "k", value: "v" }],
     ["garden_plant", { description: "  " }],
     ["garden_plant", { description: "ok", sunlight: "nuclear" }],
+    ["garden_plant", { description: "ok", frameAuthority: "INVALID" }],
+    ["garden_plant", { description: "ok", frameRef: "--inject" }],
+    ["garden_plant", { description: "ok", bypassFrame: "yes" }],
     ["garden_germinate_status", { seed: "--force" }],
     ["garden_launch", { harness: "bash" }],
     ["garden_launch", { workers: 0 }],

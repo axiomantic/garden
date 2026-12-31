@@ -206,6 +206,7 @@ suite "Garden CLI 'garden plant' Integration & Consumer Suite":
     )
     check lCode == 0
     check lOut.contains("Garden Sown Seeds (2)")
+    check lOut.contains("[UNFRAMED]")
     check lOut.contains("Seed One")
     check lOut.contains("Seed Two")
 
@@ -236,3 +237,109 @@ suite "Garden CLI 'garden plant' Integration & Consumer Suite":
     )
     check sCode != 0
     check sOut.contains("Invalid sunlight level 'radioactive'")
+
+  test "Seed framing round-trip, key ordering, legacy defaults, and idempotent frameSeed":
+    let tmpDir = getTempDir() / ("garden_seed_framing_" & $getCurrentProcessId())
+    createDir(tmpDir / "docs" / "frames")
+    defer: removeDir(tmpDir)
+
+    # Legacy seed without framing keys defaults cleanly to UNFRAMED
+    let legacyToml = "id = \"legacy-seed\"\ntitle = \"Legacy\"\nseason = \"spring\"\nsunlight = \"medium\"\ntags = []\nstatus = \"SOWN\"\ncreated_at = \"2026-01-01T00:00:00Z\"\nupdated_at = \"2026-01-01T00:00:00Z\"\n"
+    let legacy = parseTomlSeed(legacyToml)
+    check legacy.framingStatus == "UNFRAMED"
+    check legacy.frameAuthority == ""
+    check legacy.frameRef == ""
+    check legacy.framePacket == ""
+
+    let badUnframed = validateSeedFraming(legacy, tmpDir)
+    check badUnframed.valid == false
+    check badUnframed.err.contains("UNFRAMED")
+
+    # Plant with embedded multiline frame_packet and AUTONOMOUS_DEFAULT authority
+    let embedded = plantSeed(
+      "Embedded Frame Seed",
+      projectRoot = tmpDir,
+      season = "autumn",
+      sunlight = "high",
+      tags = @["framing", "core"],
+      framePacket = "# PROBLEM FRAME PACKET\nLine 2 with \"quotes\"",
+      frameAuthority = "AUTONOMOUS_DEFAULT"
+    )
+    check embedded.framingStatus == "FRAMED"
+    check embedded.frameAuthority == "AUTONOMOUS_DEFAULT"
+    check embedded.frameRef == ""
+    check embedded.framePacket == "# PROBLEM FRAME PACKET\nLine 2 with \"quotes\""
+
+    let rawToml = readFile(embedded.filePath)
+    check rawToml.find("status =") < rawToml.find("framing_status =")
+    check rawToml.find("created_at =") < rawToml.find("framing_status =")
+    check rawToml.find("updated_at =") < rawToml.find("framing_status =")
+
+    let reloaded = loadSeed(embedded.id, tmpDir)
+    check reloaded.framingStatus == "FRAMED"
+    check reloaded.frameAuthority == "AUTONOMOUS_DEFAULT"
+    check reloaded.framePacket == "# PROBLEM FRAME PACKET\nLine 2 with \"quotes\""
+    let vj = reloaded.toJson()
+    check vj["framing_status"].getStr() == "FRAMED"
+    check vj["frame_authority"].getStr() == "AUTONOMOUS_DEFAULT"
+    check vj["frame_ref"].getStr() == ""
+    check vj["frame_packet"].getStr() == "# PROBLEM FRAME PACKET\nLine 2 with \"quotes\""
+
+    # Idempotent post-sow frameSeed via frame_ref preserves id/title/season/sunlight/tags/status/createdAt
+    var unframed = plantSeed("Ref Seed", projectRoot = tmpDir, season = "winter", sunlight = "blazing", tags = @["sec"])
+    unframed.status = "SPROUTED"
+    discard saveSeed(unframed, tmpDir)
+    let origCreated = unframed.createdAt
+
+    let relRef = "docs/frames/ref-seed.md"
+    writeFile(tmpDir / relRef, "# PROBLEM FRAME PACKET\n- Target: ref-seed\n")
+    let (fOut, fCode) = captureRet(proc (): int =
+      doFrame(unframed.id, frameRef = relRef, frameAuthority = "INTERACTIVE", projectDir = tmpDir, jsonOutput = true)
+    )
+    check fCode == 0
+    let fj = parseJson(fOut.strip())
+    check fj["id"].getStr() == "ref-seed"
+    check fj["title"].getStr() == "Ref Seed"
+    check fj["season"].getStr() == "winter"
+    check fj["sunlight"].getStr() == "blazing"
+    check fj["status"].getStr() == "SPROUTED"
+    check fj["created_at"].getStr() == origCreated
+    check fj["framing_status"].getStr() == "FRAMED"
+    check fj["frame_authority"].getStr() == "INTERACTIVE"
+    check fj["frame_ref"].getStr() == relRef
+    check fj["tags"].len == 1 and fj["tags"][0].getStr() == "sec"
+
+    let resolved = validateSeedFraming(loadSeed("ref-seed", tmpDir), tmpDir)
+    check resolved.valid == true
+    check resolved.resolvedPacket == "# PROBLEM FRAME PACKET\n- Target: ref-seed\n"
+
+    # Negative controls: missing, empty, absolute, traversal frame_ref; bogus authority; empty frameSeed
+    writeFile(tmpDir / "docs" / "frames" / "empty.md", "   \n\t  ")
+    expect(ValueError):
+      discard frameSeed("ref-seed", frameRef = "docs/frames/missing.md", projectRoot = tmpDir)
+    expect(ValueError):
+      discard frameSeed("ref-seed", frameRef = "docs/frames/empty.md", projectRoot = tmpDir)
+    expect(ValueError):
+      discard frameSeed("ref-seed", frameRef = "/etc/passwd", projectRoot = tmpDir)
+    expect(ValueError):
+      discard frameSeed("ref-seed", frameRef = "../escape.md", projectRoot = tmpDir)
+    expect(ValueError):
+      discard frameSeed("ref-seed", framePacket = "ok", frameAuthority = "BOGUS", projectRoot = tmpDir)
+    expect(ValueError):
+      discard frameSeed("ref-seed", projectRoot = tmpDir)
+
+    # Bypass mode clears ref/packet and marks BYPASSED/BYPASS
+    let bypassed = frameSeed("ref-seed", bypassFrame = true, projectRoot = tmpDir)
+    check bypassed.framingStatus == "BYPASSED"
+    check bypassed.frameAuthority == "BYPASS"
+    check bypassed.frameRef == ""
+    check bypassed.framePacket == ""
+    check validateSeedFraming(bypassed, tmpDir).valid == true
+
+    # Plant --list shows framing badges
+    let (listOut, listCode) = captureRet(proc (): int =
+      doPlant("", "", "", "", "", tmpDir, true, false)
+    )
+    check listCode == 0
+    check listOut.contains("[FRAMED]")
+    check listOut.contains("[BYPASSED]")

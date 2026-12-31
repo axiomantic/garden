@@ -66,6 +66,7 @@ Usage:
 Subcommands:
   init [dir]               Initialize Garden configuration and install guides
   plant <title> [options]  Sow a new botanical task/roadmap seed into .garden/seeds/
+  frame <seed_id> [opts]   Attach or bypass a locked Problem Frame Packet on a seed
   roadmap [options]        Generate structured roadmap (JSON, re-entrant Markdown, pre-commit sync)
   germinate <act> <seed>   Germinate a seed (dispatch, prompt, inline, status)
   repurpose [workers...]   Repurpose existing cluster listeners into target project
@@ -128,14 +129,28 @@ Options for 'plant':
   --sunlight <level>       Priority sunlight requirement (low, medium, high, blazing)
   --tags <csv>             Comma-separated taxonomy tags
   --id <id>                Explicit custom seed identifier
+  --frame-ref <path>       Relative path to locked Problem Frame Packet Markdown file
+  --frame-packet <text>    Embedded Problem Frame Packet text stored in the seed
+  --frame-authority <auth> Framing authority (INTERACTIVE, AUTONOMOUS_DEFAULT, BYPASS)
+  --bypass-frame           Mark seed framing as BYPASSED (doc/cosmetic-only edits)
   --project-dir, -p <dir>  Target project directory
   --list, -l               List all sown seeds
+  --json                   Output result as structured JSON
+
+Options for 'frame':
+  --frame-ref <path>       Relative path to locked Problem Frame Packet Markdown file
+  --frame-packet <text>    Embedded Problem Frame Packet text stored in the seed
+  --frame-authority <auth> Framing authority (INTERACTIVE, AUTONOMOUS_DEFAULT, BYPASS)
+  --bypass-frame           Mark seed framing as BYPASSED (doc/cosmetic-only edits)
+  --project-dir, -p <dir>  Target project directory
   --json                   Output result as structured JSON
 
 Options for 'germinate':
   --worker, -w <name>      Filter prompt generation to target worker (for 'prompt')
   --queue, -q <name>       Target queue for 'dispatch' (default: queue:<project>:tasks)
   --require <spec>         Optional worker affinity requirement passed to rhizo enqueue
+  --allow-unframed         Allow germinating an UNFRAMED seed (records BYPASSED/BYPASS)
+  --bypass-frame           Alias for --allow-unframed
   --inline, -i             Print raw 10-backtick prompt cards directly to stdout
   --project-dir, -p <dir>  Target project directory
   --no-trellis             Disable Contract-First Trellis injection (for trivial single-file tweaks)
@@ -3010,7 +3025,11 @@ proc doPlant*(
   customId: string,
   projectDir: string,
   listMode: bool,
-  jsonOutput: bool
+  jsonOutput: bool,
+  frameRef: string = "",
+  framePacket: string = "",
+  frameAuthority: string = "",
+  bypassFrame: bool = false
 ): int =
   let root = if projectDir.len > 0: projectDir else: findProjectRoot()
 
@@ -3029,13 +3048,14 @@ proc doPlant*(
         echo "  Garden Sown Seeds (" & $seeds.len & ")"
         echo "=========================================================="
         for s in seeds:
-          echo "- [" & s.status & "] " & s.title & " (" & s.id & ")"
+          let normFraming = normalizeFramingStatus(s.framingStatus)
+          echo "- [" & s.status & "] [" & normFraming & "] " & s.title & " (" & s.id & ")"
           echo "    Season: " & s.season & " | Sunlight: " & s.sunlight & " | Tags: " & s.tags.join(", ")
           echo "    File:   " & s.filePath
     return 0
 
   if title.strip().len == 0:
-    stderr.writeLine("Usage: garden plant <title> [--season <name>] [--sunlight <low|medium|high|blazing>] [--tags <csv>] [--json]")
+    stderr.writeLine("Usage: garden plant <title> [--season <name>] [--sunlight <low|medium|high|blazing>] [--tags <csv>] [--frame-ref <path> | --frame-packet <text> | --bypass-frame] [--frame-authority <INTERACTIVE|AUTONOMOUS_DEFAULT|BYPASS>] [--json]")
     return 1
 
   let normSunlight = sunlight.toLowerAscii().strip()
@@ -3057,7 +3077,11 @@ proc doPlant*(
       season = if season.len > 0: season else: "spring",
       sunlight = if normSunlight.len > 0: normSunlight else: "medium",
       tags = tags,
-      customId = customId
+      customId = customId,
+      frameRef = frameRef,
+      framePacket = framePacket,
+      frameAuthority = frameAuthority,
+      bypassFrame = bypassFrame
     )
 
     let jCtx = detectJournalContext()
@@ -3077,6 +3101,9 @@ proc doPlant*(
         "sunlight": seed.sunlight,
         "tags": seed.tags,
         "status": seed.status,
+        "framing_status": normalizeFramingStatus(seed.framingStatus),
+        "frame_authority": normalizeFrameAuthority(seed.frameAuthority),
+        "frame_ref": seed.frameRef,
         "seed_path": seed.filePath
       }
     )
@@ -3086,6 +3113,9 @@ proc doPlant*(
     else:
       echo "[garden] Sowed seed '" & seed.title & "' (" & seed.id & ")"
       echo "  Status:   " & seed.status
+      echo "  Framing:  " & normalizeFramingStatus(seed.framingStatus) & (if seed.frameAuthority.len > 0: " (" & normalizeFrameAuthority(seed.frameAuthority) & ")" else: "")
+      if seed.frameRef.len > 0:
+        echo "  FrameRef: " & seed.frameRef
       echo "  Season:   " & seed.season
       echo "  Sunlight: " & seed.sunlight
       if seed.tags.len > 0:
@@ -3095,6 +3125,50 @@ proc doPlant*(
     return 0
   except CatchableError as e:
     stderr.writeLine("[garden] Error planting seed: " & e.msg)
+    return 1
+
+proc doFrame*(
+  seedId: string,
+  frameRef: string = "",
+  framePacket: string = "",
+  frameAuthority: string = "",
+  bypassFrame: bool = false,
+  projectDir: string = "",
+  jsonOutput: bool = false
+): int =
+  let root = if projectDir.len > 0: projectDir else: findProjectRoot()
+  if seedId.strip().len == 0:
+    let err = "Missing required <seed_id> for garden frame."
+    if jsonOutput:
+      echo $(%*{"status": "error", "error": err})
+    else:
+      stderr.writeLine("Error: " & err)
+      stderr.writeLine("Usage: garden frame <seed_id> [--frame-ref <path>] [--frame-packet <text>] [--frame-authority <INTERACTIVE|AUTONOMOUS_DEFAULT|BYPASS>] [--bypass-frame] [--project-dir <dir>] [--json]")
+    return 1
+
+  try:
+    let seed = frameSeed(
+      seedId = seedId,
+      frameRef = frameRef,
+      framePacket = framePacket,
+      frameAuthority = frameAuthority,
+      bypassFrame = bypassFrame,
+      projectRoot = root
+    )
+    if jsonOutput:
+      echo pretty(seed.toJson())
+    else:
+      echo "[garden] Framed seed '" & seed.title & "' (" & seed.id & ")"
+      echo "  Framing:  " & normalizeFramingStatus(seed.framingStatus) & (if seed.frameAuthority.len > 0: " (" & normalizeFrameAuthority(seed.frameAuthority) & ")" else: "")
+      if seed.frameRef.len > 0:
+        echo "  FrameRef: " & seed.frameRef
+      echo "  File:     " & seed.filePath
+    return 0
+  except CatchableError as e:
+    if jsonOutput:
+      echo $(%*{"status": "error", "error": e.msg})
+    else:
+      stderr.writeLine("[garden] Error framing seed: " & e.msg)
     return 1
 
 proc doRoadmap*(season: string = "", projectDir: string = "", jsonOutput: bool = false,
@@ -3145,7 +3219,7 @@ proc printSubcommandHelp*(subcmd: string, args: seq[string] = @[]): bool =
     echo "  --no-trellis             Disable Contract-First Trellis default & skip vine.toml scaffolding"
     return true
   of "plant":
-    echo "Usage: garden plant <title> [--season <name>] [--sunlight <level>] [--tags <csv>] [--id <id>] [--project-dir <dir>] [--list] [--json]"
+    echo "Usage: garden plant <title> [--season <name>] [--sunlight <level>] [--tags <csv>] [--id <id>] [--frame-ref <path>] [--frame-packet <text>] [--frame-authority <INTERACTIVE|AUTONOMOUS_DEFAULT|BYPASS>] [--bypass-frame] [--project-dir <dir>] [--list] [--json]"
     echo ""
     echo "Options:"
     echo "  --title, --description, --prompt, -m <text> Explicit feature title (can also be positional)"
@@ -3153,8 +3227,23 @@ proc printSubcommandHelp*(subcmd: string, args: seq[string] = @[]): bool =
     echo "  --sunlight, --priority, -S <level>           Priority sunlight requirement (low, medium, high, blazing)"
     echo "  --tags, -t <csv>         Comma-separated taxonomy tags"
     echo "  --id <id>                Explicit custom seed identifier"
+    echo "  --frame-ref <path>       Relative path to locked Problem Frame Packet Markdown file"
+    echo "  --frame-packet <text>    Embedded Problem Frame Packet text stored in the seed"
+    echo "  --frame-authority <auth> Framing authority (INTERACTIVE, AUTONOMOUS_DEFAULT, BYPASS)"
+    echo "  --bypass-frame           Mark seed framing as BYPASSED (doc/cosmetic-only edits)"
     echo "  --project-dir, -p <dir>  Target project directory"
     echo "  --list, -l               List all sown seeds"
+    echo "  --json, -j               Output result as structured JSON"
+    return true
+  of "frame":
+    echo "Usage: garden frame <seed_id> [--frame-ref <path>] [--frame-packet <text>] [--frame-authority <INTERACTIVE|AUTONOMOUS_DEFAULT|BYPASS>] [--bypass-frame] [--project-dir <dir>] [--json]"
+    echo ""
+    echo "Options:"
+    echo "  --frame-ref <path>       Relative path to locked Problem Frame Packet Markdown file"
+    echo "  --frame-packet <text>    Embedded Problem Frame Packet text stored in the seed"
+    echo "  --frame-authority <auth> Framing authority (INTERACTIVE, AUTONOMOUS_DEFAULT, BYPASS)"
+    echo "  --bypass-frame           Mark seed framing as BYPASSED (doc/cosmetic-only edits)"
+    echo "  --project-dir, -p <dir>  Target project directory"
     echo "  --json, -j               Output result as structured JSON"
     return true
   of "roadmap":
@@ -3176,6 +3265,8 @@ proc printSubcommandHelp*(subcmd: string, args: seq[string] = @[]): bool =
     echo "  --worker, -w <name>      Filter prompt generation to target worker (for 'prompt')"
     echo "  --queue, -q <name>       Target queue for 'dispatch' (default: queue:<project>:tasks)"
     echo "  --require <spec>         Optional worker affinity requirement passed to rhizo enqueue"
+    echo "  --allow-unframed         Allow germinating an UNFRAMED seed (records BYPASSED/BYPASS)"
+    echo "  --bypass-frame           Alias for --allow-unframed"
     echo "  --inline, -i             Print raw 10-backtick prompt cards directly to stdout"
     echo "  --project-dir, -p <dir>  Target project directory"
     echo "  --no-trellis             Disable Contract-First Trellis protocol injection (default: active)"
@@ -3338,11 +3429,15 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
     var sunlight = ""
     var tagsCsv = ""
     var customId = ""
+    var frameRef = ""
+    var framePacket = ""
+    var frameAuthority = ""
+    var bypassFrame = false
     var projectDir = getEnv("GARDEN_PROJECT_DIR", "")
     var listMode = false
     var jsonOutput = false
-    const plantValidOpts = "--title, --description, --prompt, -m, --season, --milestone, --release, -s, --sunlight, --priority, -S, --tags, -t, --id, --project-dir, -p, --list, -l, --json, -j"
-    const plantUsage = "garden plant <title> [--season <name>] [--sunlight <level>] [--tags <csv>] [--id <id>] [--project-dir <dir>] [--list] [--json]"
+    const plantValidOpts = "--title, --description, --prompt, -m, --season, --milestone, --release, -s, --sunlight, --priority, -S, --tags, -t, --id, --frame-ref, --frame-packet, --frame-authority, --bypass-frame, --project-dir, -p, --list, -l, --json, -j"
+    const plantUsage = "garden plant <title> [--season <name>] [--sunlight <level>] [--tags <csv>] [--id <id>] [--frame-ref <path>] [--frame-packet <text>] [--frame-authority <INTERACTIVE|AUTONOMOUS_DEFAULT|BYPASS>] [--bypass-frame] [--project-dir <dir>] [--list] [--json]"
     var i = 1
     while i < params.len:
       let a = params[i]
@@ -3353,6 +3448,8 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         jsonOutput = true
       elif a in ["--list", "-l"]:
         listMode = true
+      elif a == "--bypass-frame":
+        bypassFrame = true
       elif (a in ["--title", "--description", "--prompt", "-m"]) and i + 1 < params.len:
         inc i
         if title.len == 0: title = params[i]
@@ -3391,6 +3488,18 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         inc i; customId = params[i]
       elif a.startsWith("--id="):
         customId = a[5..^1]
+      elif a == "--frame-ref" and i + 1 < params.len:
+        inc i; frameRef = params[i]
+      elif a.startsWith("--frame-ref="):
+        frameRef = a[12..^1]
+      elif a == "--frame-packet" and i + 1 < params.len:
+        inc i; framePacket = params[i]
+      elif a.startsWith("--frame-packet="):
+        framePacket = a[15..^1]
+      elif a == "--frame-authority" and i + 1 < params.len:
+        inc i; frameAuthority = params[i]
+      elif a.startsWith("--frame-authority="):
+        frameAuthority = a[18..^1]
       elif (a in ["--project-dir", "-p"]) and i + 1 < params.len:
         inc i; projectDir = params[i]
       elif a.startsWith("--project-dir="):
@@ -3407,7 +3516,53 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
       stderr.writeLine("Error: Missing required description for garden plant.")
       stderr.writeLine("Usage: " & plantUsage)
       quit(1)
-    quit(doPlant(title, season, sunlight, tagsCsv, customId, projectDir, listMode, jsonOutput))
+    quit(doPlant(title, season, sunlight, tagsCsv, customId, projectDir, listMode, jsonOutput, frameRef = frameRef, framePacket = framePacket, frameAuthority = frameAuthority, bypassFrame = bypassFrame))
+  of "frame":
+    var seedId = ""
+    var frameRef = ""
+    var framePacket = ""
+    var frameAuthority = ""
+    var bypassFrame = false
+    var projectDir = getEnv("GARDEN_PROJECT_DIR", "")
+    var jsonOutput = false
+    const frameValidOpts = "--frame-ref, --frame-packet, --frame-authority, --bypass-frame, --project-dir, -p, --json, -j"
+    const frameUsage = "garden frame <seed_id> [--frame-ref <path>] [--frame-packet <text>] [--frame-authority <INTERACTIVE|AUTONOMOUS_DEFAULT|BYPASS>] [--bypass-frame] [--project-dir <dir>] [--json]"
+    var i = 1
+    while i < params.len:
+      let a = params[i]
+      if a in ["--help", "-h"]:
+        discard printSubcommandHelp("frame")
+        quit(0)
+      elif a in ["--json", "-j"]:
+        jsonOutput = true
+      elif a == "--bypass-frame":
+        bypassFrame = true
+      elif a == "--frame-ref" and i + 1 < params.len:
+        inc i; frameRef = params[i]
+      elif a.startsWith("--frame-ref="):
+        frameRef = a[12..^1]
+      elif a == "--frame-packet" and i + 1 < params.len:
+        inc i; framePacket = params[i]
+      elif a.startsWith("--frame-packet="):
+        framePacket = a[15..^1]
+      elif a == "--frame-authority" and i + 1 < params.len:
+        inc i; frameAuthority = params[i]
+      elif a.startsWith("--frame-authority="):
+        frameAuthority = a[18..^1]
+      elif (a in ["--project-dir", "-p"]) and i + 1 < params.len:
+        inc i; projectDir = params[i]
+      elif a.startsWith("--project-dir="):
+        projectDir = a[14..^1]
+      elif a.startsWith("-"):
+        unknownOptionError("frame", a, frameValidOpts, frameUsage)
+      elif seedId.len == 0:
+        seedId = a
+      else:
+        stderr.writeLine("Error: Unexpected argument '" & a & "' for garden frame.")
+        stderr.writeLine("Usage: " & frameUsage)
+        quit(2)
+      inc i
+    quit(doFrame(seedId, frameRef = frameRef, framePacket = framePacket, frameAuthority = frameAuthority, bypassFrame = bypassFrame, projectDir = projectDir, jsonOutput = jsonOutput))
   of "roadmap":
     var season = ""
     var projectDir = getEnv("GARDEN_PROJECT_DIR", "")
@@ -3448,7 +3603,7 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
       inc i
     quit(doRoadmap(season, projectDir, jsonOutput, writeMarkdown, markdownPath))
   of "germinate":
-    const germValidOpts = "--seed, --id, -s, --worker, -w, --queue, -q, --require, --project-dir, -p, --no-trellis, --inline, -i, --json, -j"
+    const germValidOpts = "--seed, --id, -s, --worker, -w, --queue, -q, --require, --allow-unframed, --bypass-frame, --project-dir, -p, --no-trellis, --inline, -i, --json, -j"
     const germUsage = "garden germinate <dispatch|prompt|inline|status> <seed_id> [options...]"
     if params.len < 2:
       stderr.writeLine("Error: Missing germinate action.")
@@ -3469,6 +3624,7 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
     var customQueue = ""
     var requireSpec = ""
     var noTrellis = false
+    var allowUnframed = false
     var i = 2
     while i < params.len:
       let a = params[i]
@@ -3481,6 +3637,8 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
         inlineOutput = true
       elif a == "--no-trellis":
         noTrellis = true
+      elif a in ["--allow-unframed", "--bypass-frame"]:
+        allowUnframed = true
       elif (a in ["--seed", "--id", "-s"]) and i + 1 < params.len:
         inc i; seedId = params[i]
       elif a.startsWith("--seed="):
@@ -3531,7 +3689,7 @@ proc main*(customParams: seq[string] = @[], useCustomParams: bool = false) =
       quit(1)
 
     let effectiveCf = resolveGardenContractFirst(projectDir, optNoTrellis = noTrellis)
-    quit(doGerminate(action, seedId, targetWorker, projectDir, jsonOutput, inlineOutput, customQueue, contractFirst = effectiveCf, requireSpec = requireSpec))
+    quit(doGerminate(action, seedId, targetWorker, projectDir, jsonOutput, inlineOutput, customQueue, contractFirst = effectiveCf, requireSpec = requireSpec, allowUnframed = allowUnframed))
   of "repurpose":
     var workers: seq[string] = @[]
     var projectParam = ""

@@ -26,6 +26,7 @@ const ALLOWED_CLIS = new Set(["rhizo", "garden", "vine"]);
 const ALLOWED_HARNESSES = new Set(["pi", "claude", "codex", "opencode", "generic"]);
 const ALLOWED_ROLES = new Set(["implementer", "architect", "auditor"]);
 const SUNLIGHT_LEVELS = new Set(["low", "medium", "high", "blazing"]);
+const FRAME_AUTHORITIES = new Set(["INTERACTIVE", "AUTONOMOUS_DEFAULT", "BYPASS"]);
 const MESSAGE_TYPES = new Set(["task", "query", "reply", "status"]);
 
 const IDENTIFIER_RE = /^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/;
@@ -280,6 +281,23 @@ export const AGENT_TOOL_DEFINITIONS = [
         tags: {
           type: "string",
           description: "Optional comma-separated taxonomy tags.",
+        },
+        frameRef: {
+          type: "string",
+          description: "Optional relative path to a locked Problem Frame Packet Markdown file inside the project root.",
+        },
+        framePacket: {
+          type: "string",
+          description: "Optional embedded Problem Frame Packet text stored directly in the seed.",
+        },
+        frameAuthority: {
+          type: "string",
+          enum: ["INTERACTIVE", "AUTONOMOUS_DEFAULT", "BYPASS"],
+          description: "Optional framing authority (INTERACTIVE, AUTONOMOUS_DEFAULT, or BYPASS).",
+        },
+        bypassFrame: {
+          type: "boolean",
+          description: "When true, mark the seed framing status as BYPASSED (for doc/cosmetic-only edits).",
         },
         projectDir: {
           type: "string",
@@ -892,6 +910,49 @@ export async function handleAgentToolCall(toolName, args = {}, deps = {}) {
             return toolError("Invalid tags: leading '-' is not allowed.");
           }
           cliArgs.push("--tags", tags.value);
+        }
+        if (args.frameRef !== undefined && args.frameRef !== null && String(args.frameRef).trim() !== "") {
+          const frameRef = validateText(args.frameRef, "frameRef", { required: true, maxLen: 500 });
+          if (!frameRef.ok) return toolError(frameRef.error);
+          if (frameRef.value.startsWith("-")) {
+            return toolError("Invalid frameRef: leading '-' is not allowed.");
+          }
+          cliArgs.push("--frame-ref", frameRef.value);
+        }
+        if (args.framePacket !== undefined && args.framePacket !== null && String(args.framePacket).trim() !== "") {
+          const framePacket = validateText(args.framePacket, "framePacket", {
+            required: true,
+            maxLen: 16000,
+          });
+          if (!framePacket.ok) return toolError(framePacket.error);
+          if (framePacket.value.startsWith("-")) {
+            return toolError("Invalid framePacket: leading '-' is not allowed.");
+          }
+          cliArgs.push("--frame-packet", framePacket.value);
+        }
+        if (
+          args.frameAuthority !== undefined &&
+          args.frameAuthority !== null &&
+          String(args.frameAuthority).trim() !== ""
+        ) {
+          if (typeof args.frameAuthority !== "string") {
+            return toolError("Invalid frameAuthority: must be a string.");
+          }
+          const authority = args.frameAuthority.trim().toUpperCase();
+          if (!FRAME_AUTHORITIES.has(authority)) {
+            return toolError(
+              `Invalid frameAuthority: must be one of ${Array.from(FRAME_AUTHORITIES).join(", ")}.`
+            );
+          }
+          cliArgs.push("--frame-authority", authority);
+        }
+        if (args.bypassFrame !== undefined && args.bypassFrame !== null) {
+          if (typeof args.bypassFrame !== "boolean") {
+            return toolError("Invalid bypassFrame: must be a boolean.");
+          }
+          if (args.bypassFrame === true) {
+            cliArgs.push("--bypass-frame");
+          }
         }
         cliArgs.push("--project-dir", cwd, "--json");
 

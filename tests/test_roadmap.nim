@@ -40,7 +40,9 @@ suite "Garden Roadmap & Procedural Persona Suite":
     check v1Found
 
   test "Roadmap outputs structured JSON and re-entrant Markdown with checkboxes":
-    var s1 = plantSeed("Feature One", testDir, season = "v1.0", tags = @["backend"])
+    createDir(testDir / "docs" / "frames")
+    writeFile(testDir / "docs" / "frames" / "feature-one.md", "# Frame\n- Feature One")
+    var s1 = plantSeed("Feature One", testDir, season = "v1.0", tags = @["backend"], frameRef = "docs/frames/feature-one.md", frameAuthority = "INTERACTIVE")
     s1.status = "WOVEN"
     discard saveSeed(s1, testDir)
 
@@ -51,12 +53,29 @@ suite "Garden Roadmap & Procedural Persona Suite":
     check j.hasKey("project")
     check j.hasKey("seasons")
     check j["seasons"].len == 1
+    let items = j["seasons"][0]["items"]
+    var sawFramed = false
+    var sawUnframed = false
+    for it in items:
+      if it["id"].getStr() == "feature-one":
+        sawFramed = true
+        check it["framing_status"].getStr() == "FRAMED"
+        check it["frame_authority"].getStr() == "INTERACTIVE"
+        check it["frame_ref"].getStr() == "docs/frames/feature-one.md"
+      elif it["id"].getStr() == "feature-two":
+        sawUnframed = true
+        check it["framing_status"].getStr() == "UNFRAMED"
+    check sawFramed and sawUnframed
 
     let md = rm.toMarkdown()
     check md.contains("# Project Roadmap:")
     check md.contains("## Season: v1.0 (50% Complete")
     check md.contains("- [x] **[WOVEN]** Feature One")
+    check md.contains("`[FRAMED]`")
+    check md.contains("`authority:INTERACTIVE`")
+    check md.contains("`frame:docs/frames/feature-one.md`")
     check md.contains("- [ ] **[SOWN]** Feature Two")
+    check md.contains("`[UNFRAMED]`")
     check md.contains("## Milestone & Version History")
     check md.contains("Feature One")
 

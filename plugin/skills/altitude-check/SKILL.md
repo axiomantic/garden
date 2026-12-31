@@ -86,7 +86,7 @@ When a capability triggers **2 or more** of these criteria, it belongs in its ow
 ### C. 3-Tier Evolving-Code Rule (Spotting Modularization Opportunities Without Scope Creep)
 - **Touch-adjacent extraction (do now, same strand)**: When adding a new capability onto a multi-concern file, place the new capability in a cohesive sibling module and keep edits to the old file to thin wiring.
 - **Opportunistic local split (Phase 0 / Gate A or mid-task `[DESIGN ADDENDUM]`)**: When modifying an already-tangled block where separating one clean concern makes the current task and its tests materially simpler and safer, approve that split in the Problem Frame Packet / plan or via `[DESIGN ADDENDUM]`.
-- **Out-of-scope defects, monoliths & V1/V2 coexistence (record & dispose, do not hijack)**: When spotting an out-of-scope bug, failing test, multi-lifecycle monolith, duplicated subsystem, legacy V1 living alongside V2, or tech debt outside the active task's scope, do not refactor it in-flight; record it under the required **`Out-of-Scope Defects & Debt Spotted`** section in both Claim Bundles (`## 2.6`) and Auditor Reports (write `None` only when zero were observed) so the Lead Orchestrator immediately fixes or sows a seed via `garden plant` before moving to the next wave.
+- **Out-of-scope defects, monoliths & V1/V2 coexistence (record, auto-frame & drain — never park)**: When spotting an out-of-scope bug, failing test, doc drift, multi-lifecycle monolith, duplicated subsystem, legacy V1 living alongside V2, or tech debt outside the active task's scope, do not refactor it in-flight; record it under the required **`Out-of-Scope Defects & Debt Spotted`** section in both Claim Bundles (`## 2.6`) and Auditor Reports (write `None` only when zero were observed) so the Lead Orchestrator immediately fixes or sows a seed via `garden plant`, auto-frames it (`frame_authority = "AUTONOMOUS_DEFAULT"`), and drains follow-up waves until empty (pausing only for genuinely irreversible/destructive changes, unclear product direction, or explicit operator check-ins; never sow pure `INFO`/cosmetic churn).
 
 ---
 
@@ -117,7 +117,7 @@ Every implementer Deliverable Claim Bundle must include:
   - Sibling Upstream Changes Preserved: <Upstream sibling commits/edits preserved across `vine sync` / merge, or 'None'>
   - Zero-Clobber Verification: <`git diff --cc` / test verification confirming zero dropped sibling logic and zero semantic conflicts, or 'None'>
 - Replacement Purge: <Deleted legacy files/symbols/fallbacks, or locked `KEEP_TEMP` + sown sunset seed ID / `KEEP_BOTH` disposition, or 'None'>
-- Out-of-Scope Defects & Debt Spotted (Required): <Out-of-scope bugs, failing tests, multi-lifecycle monoliths, V1/V2 coexistence, or tech debt observed — Lead Orchestrator MUST immediately fix or sow via `garden plant` before moving to the next wave; write 'None' only when zero were observed>
+- Out-of-Scope Defects & Debt Spotted (Required): <Out-of-scope bugs, failing tests, doc drift, multi-lifecycle monoliths, V1/V2 coexistence, or tech debt observed — Lead Orchestrator never parks real items: fix or sow via `garden plant`, auto-frame (`AUTONOMOUS_DEFAULT`), and drain wave-by-wave until empty; write 'None' only when zero were observed>
 ```
 
 ### Gate C: Key 3 Auditor Rejection Criteria (`CRIT-WRONG-ALTITUDE`)

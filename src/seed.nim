@@ -29,6 +29,10 @@ type
     status*: string
     createdAt*: string
     updatedAt*: string
+    framingStatus*: string
+    frameAuthority*: string
+    frameRef*: string
+    framePacket*: string
     filePath*: string
 
 proc isValidSunlight*(s: string): bool =
@@ -40,6 +44,119 @@ proc normalizeSunlight*(s: string): string =
   if isValidSunlight(norm):
     return norm
   return "medium"
+
+proc isValidFramingStatus*(s: string): bool =
+  let norm = s.toUpperAscii().strip()
+  norm in ["UNFRAMED", "FRAMED", "BYPASSED"]
+
+proc normalizeFramingStatus*(s: string): string =
+  let norm = s.toUpperAscii().strip()
+  if norm in ["UNFRAMED", "FRAMED", "BYPASSED"]:
+    return norm
+  return "UNFRAMED"
+
+proc isValidFrameAuthority*(s: string): bool =
+  let norm = s.toUpperAscii().strip()
+  norm in ["", "INTERACTIVE", "AUTONOMOUS_DEFAULT", "BYPASS"]
+
+proc normalizeFrameAuthority*(s: string): string =
+  let norm = s.toUpperAscii().strip()
+  if norm in ["INTERACTIVE", "AUTONOMOUS_DEFAULT", "BYPASS"]:
+    return norm
+  return ""
+
+proc canonicalizePath*(p: string): string
+
+proc findProjectRoot*(startDir: string = ""): string
+
+proc validateFrameRef*(frameRef: string, projectRoot: string = ""): tuple[valid: bool, err: string, content: string] =
+  let cleanRef = frameRef.strip()
+  if cleanRef.len == 0:
+    return (false, "frame_ref cannot be empty.", "")
+  if isAbsolute(cleanRef) or cleanRef.startsWith("/") or cleanRef.startsWith("\\"):
+    return (false, "frame_ref must be a relative path inside the project root, got: '" & cleanRef & "'", "")
+  let normRef = cleanRef.replace('\\', '/').normalizedPath()
+  if normRef == "." or normRef == ".." or normRef.startsWith("../") or normRef.contains("/../"):
+    return (false, "frame_ref must stay within project root (path traversal rejected): '" & cleanRef & "'", "")
+  let effRoot = canonicalizePath(if projectRoot.len > 0: projectRoot else: findProjectRoot())
+  let candidate = effRoot / normRef
+  if not fileExists(candidate):
+    return (false, "frame_ref file does not exist: '" & cleanRef & "'", "")
+  let resolved = canonicalizePath(candidate)
+  let rootPrefix = if effRoot.endsWith(DirSep): effRoot else: effRoot & DirSep
+  if resolved != effRoot and not resolved.startsWith(rootPrefix):
+    return (false, "frame_ref escapes project root: '" & cleanRef & "'", "")
+  let content = try:
+    readFile(resolved)
+  except CatchableError as e:
+    return (false, "Failed to read frame_ref '" & cleanRef & "': " & e.msg, "")
+  if content.strip().len == 0:
+    return (false, "frame_ref file is empty: '" & cleanRef & "'", "")
+  return (true, "", content)
+
+proc validateSeedFraming*(s: Seed, projectRoot: string = ""): tuple[valid: bool, err: string, resolvedPacket: string] =
+  let normStatus = normalizeFramingStatus(s.framingStatus)
+  case normStatus
+  of "UNFRAMED":
+    return (false, "Seed '" & s.id & "' is UNFRAMED. Run frame-problem first and attach via 'garden frame " & s.id & " --frame-ref <path>' or '--frame-packet <text>' (or pass '--allow-unframed' / '--bypass-frame' strictly for trivial doc/cosmetic edits).", "")
+  of "BYPASSED":
+    return (true, "", "")
+  of "FRAMED":
+    if s.frameRef.strip().len > 0:
+      let (ok, err, content) = validateFrameRef(s.frameRef, projectRoot)
+      if not ok:
+        return (false, err, "")
+      return (true, "", content)
+    elif s.framePacket.strip().len > 0:
+      return (true, "", s.framePacket)
+    else:
+      return (false, "Seed '" & s.id & "' is marked FRAMED but has neither a valid frame_ref nor a non-empty frame_packet.", "")
+  else:
+    return (false, "Seed '" & s.id & "' has invalid framing_status '" & s.framingStatus & "'.", "")
+
+proc resolveSeedFramingFields(
+  frameRef: string,
+  framePacket: string,
+  frameAuthority: string,
+  bypassFrame: bool,
+  projectRoot: string,
+  requireInput: bool
+): tuple[framingStatus, frameAuthority, frameRef, framePacket: string] =
+  let cleanRef = frameRef.strip()
+  let cleanPacket = framePacket
+  let rawAuth = frameAuthority.strip()
+  let normAuth = normalizeFrameAuthority(rawAuth)
+
+  if rawAuth.len > 0 and not isValidFrameAuthority(rawAuth):
+    raise newException(ValueError, "Invalid frame_authority: '" & frameAuthority & "'. Valid values: INTERACTIVE, AUTONOMOUS_DEFAULT, BYPASS")
+
+  if bypassFrame:
+    if rawAuth.len > 0 and normAuth != "BYPASS":
+      raise newException(ValueError, "Invalid frame_authority '" & frameAuthority & "' when bypass_frame is set (expected BYPASS).")
+    return ("BYPASSED", "BYPASS", "", "")
+
+  if cleanRef.len > 0:
+    let (ok, err, _) = validateFrameRef(cleanRef, projectRoot)
+    if not ok:
+      raise newException(ValueError, err)
+    if normAuth == "BYPASS":
+      raise newException(ValueError, "frame_authority 'BYPASS' requires --bypass-frame.")
+    let effAuth = if normAuth.len > 0: normAuth else: "INTERACTIVE"
+    return ("FRAMED", effAuth, cleanRef.replace('\\', '/').normalizedPath(), cleanPacket)
+
+  if cleanPacket.strip().len > 0:
+    if normAuth == "BYPASS":
+      raise newException(ValueError, "frame_authority 'BYPASS' requires --bypass-frame.")
+    let effAuth = if normAuth.len > 0: normAuth else: "INTERACTIVE"
+    return ("FRAMED", effAuth, "", cleanPacket)
+
+  if cleanPacket.len > 0 or requireInput:
+    raise newException(ValueError, "Framing requires a valid --frame-ref <path>, a non-empty --frame-packet <text>, or --bypass-frame.")
+
+  if rawAuth.len > 0:
+    raise newException(ValueError, "frame_authority '" & frameAuthority & "' requires --frame-ref, --frame-packet, or --bypass-frame.")
+
+  return ("UNFRAMED", "", "", "")
 
 proc slugify*(s: string): string =
   var res = ""
@@ -289,12 +406,26 @@ proc toToml*(s: Seed): string =
   result &= "status = " & escapeTomlString(s.status) & "\n"
   result &= "created_at = " & escapeTomlString(s.createdAt) & "\n"
   result &= "updated_at = " & escapeTomlString(s.updatedAt) & "\n"
+  # Framing metadata MUST follow status/created_at/updated_at for mixed-version parser safety
+  let normFraming = normalizeFramingStatus(s.framingStatus)
+  let normAuth = normalizeFrameAuthority(s.frameAuthority)
+  result &= "framing_status = " & escapeTomlString(normFraming) & "\n"
+  if normAuth.len > 0:
+    result &= "frame_authority = " & escapeTomlString(normAuth) & "\n"
+  if s.frameRef.len > 0:
+    result &= "frame_ref = " & escapeTomlString(s.frameRef) & "\n"
+  if s.framePacket.len > 0:
+    result &= "frame_packet = " & escapeTomlString(s.framePacket) & "\n"
 
 proc parseTomlSeed*(content: string, filePath: string = ""): Seed =
   result.status = "SOWN"
   result.season = "spring"
   result.sunlight = "medium"
   result.tags = @[]
+  result.framingStatus = "UNFRAMED"
+  result.frameAuthority = ""
+  result.frameRef = ""
+  result.framePacket = ""
   result.filePath = filePath
 
   for rawLine in content.splitLines():
@@ -322,6 +453,14 @@ proc parseTomlSeed*(content: string, filePath: string = ""): Seed =
       result.createdAt = unescapeTomlString(val)
     of "updated_at":
       result.updatedAt = unescapeTomlString(val)
+    of "framing_status":
+      result.framingStatus = normalizeFramingStatus(unescapeTomlString(val))
+    of "frame_authority":
+      result.frameAuthority = normalizeFrameAuthority(unescapeTomlString(val))
+    of "frame_ref":
+      result.frameRef = unescapeTomlString(val)
+    of "frame_packet":
+      result.framePacket = unescapeTomlString(val)
     of "tags":
       var rawTags = val
       if rawTags.startsWith("[") and rawTags.endsWith("]"):
@@ -353,6 +492,10 @@ proc toJson*(s: Seed): JsonNode =
   result["status"] = %s.status
   result["created_at"] = %s.createdAt
   result["updated_at"] = %s.updatedAt
+  result["framing_status"] = %normalizeFramingStatus(s.framingStatus)
+  result["frame_authority"] = %normalizeFrameAuthority(s.frameAuthority)
+  result["frame_ref"] = %s.frameRef
+  result["frame_packet"] = %s.framePacket
   if s.filePath.len > 0:
     result["path"] = %s.filePath
 
@@ -364,6 +507,10 @@ proc parseJsonSeed*(node: JsonNode): Seed =
   result.status = if node.hasKey("status"): node["status"].getStr("SOWN") else: "SOWN"
   result.createdAt = if node.hasKey("created_at"): node["created_at"].getStr() else: ""
   result.updatedAt = if node.hasKey("updated_at"): node["updated_at"].getStr() else: ""
+  result.framingStatus = if node.hasKey("framing_status"): normalizeFramingStatus(node["framing_status"].getStr("UNFRAMED")) else: "UNFRAMED"
+  result.frameAuthority = if node.hasKey("frame_authority"): normalizeFrameAuthority(node["frame_authority"].getStr("")) else: ""
+  result.frameRef = if node.hasKey("frame_ref"): node["frame_ref"].getStr("") else: ""
+  result.framePacket = if node.hasKey("frame_packet"): node["frame_packet"].getStr("") else: ""
   result.filePath = if node.hasKey("path"): node["path"].getStr() else: ""
   result.tags = @[]
   if node.hasKey("tags") and node["tags"].kind == JArray:
@@ -388,6 +535,8 @@ proc saveSeed*(s: var Seed, projectRoot: string = ""): string =
     s.sunlight = "medium"
   else:
     s.sunlight = normalizeSunlight(s.sunlight)
+  s.framingStatus = normalizeFramingStatus(s.framingStatus)
+  s.frameAuthority = normalizeFrameAuthority(s.frameAuthority)
 
   let nowIso = now().utc().format("yyyy-MM-dd'T'HH:mm:ss'Z'")
   if s.createdAt.len == 0:
@@ -408,7 +557,11 @@ proc plantSeed*(
   season: string = "spring",
   sunlight: string = "medium",
   tags: seq[string] = @[],
-  customId: string = ""
+  customId: string = "",
+  frameRef: string = "",
+  framePacket: string = "",
+  frameAuthority: string = "",
+  bypassFrame: bool = false
 ): Seed =
   let cleanTitle = title.strip()
   if cleanTitle.len == 0:
@@ -418,6 +571,15 @@ proc plantSeed*(
   if not isValidSunlight(normSunlight):
     raise newException(ValueError, "Invalid sunlight level: '" & sunlight & "'. Valid levels: low, medium, high, blazing")
 
+  let framing = resolveSeedFramingFields(
+    frameRef = frameRef,
+    framePacket = framePacket,
+    frameAuthority = frameAuthority,
+    bypassFrame = bypassFrame,
+    projectRoot = projectRoot,
+    requireInput = false
+  )
+
   let seedId = if customId.len > 0: customId.strip() else: slugify(cleanTitle)
   
   var seed = Seed(
@@ -426,8 +588,38 @@ proc plantSeed*(
     season: if season.len > 0: season.strip() else: "spring",
     sunlight: normSunlight,
     tags: tags,
-    status: "SOWN"
+    status: "SOWN",
+    framingStatus: framing.framingStatus,
+    frameAuthority: framing.frameAuthority,
+    frameRef: framing.frameRef,
+    framePacket: framing.framePacket
   )
+  discard saveSeed(seed, projectRoot)
+  return seed
+
+proc loadSeed*(seedIdentifier: string, projectRoot: string = ""): Seed
+
+proc frameSeed*(
+  seedId: string,
+  frameRef: string = "",
+  framePacket: string = "",
+  frameAuthority: string = "",
+  bypassFrame: bool = false,
+  projectRoot: string = ""
+): Seed =
+  var seed = loadSeed(seedId, projectRoot)
+  let framing = resolveSeedFramingFields(
+    frameRef = frameRef,
+    framePacket = framePacket,
+    frameAuthority = frameAuthority,
+    bypassFrame = bypassFrame,
+    projectRoot = projectRoot,
+    requireInput = true
+  )
+  seed.framingStatus = framing.framingStatus
+  seed.frameAuthority = framing.frameAuthority
+  seed.frameRef = framing.frameRef
+  seed.framePacket = framing.framePacket
   discard saveSeed(seed, projectRoot)
   return seed
 

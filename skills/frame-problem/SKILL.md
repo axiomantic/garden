@@ -193,8 +193,21 @@ Once Q1..Qn are resolved (or if `Cancel` is chosen, close/update notes cleanly a
 - Break-It Verification Target: <Exact entry-point command / test recipe from Section C>
 ```
 
-### B. Persist & Select Execution Path
-- **Persist**: Record the locked Problem Frame Packet cleanly in session notes, `understanding.md` (if entering Phase 3), or seed/design documentation (never write on-disk `.json` files in Garden repositories).
+### B. Persist as First-Class Seed Framing & Select Execution Path
+- **Persist on the Seed (First-Class Framing)**: Never leave a locked Problem Frame Packet only in chat prose. Save the Markdown packet inside the project root (for example `docs/frames/<seed_id>.md`) and attach it directly to the seed using `--frame-ref` or `--frame-packet` (with `--frame-authority INTERACTIVE` or `AUTONOMOUS_DEFAULT`):
+  ```bash
+  # At sow time:
+  garden plant "<title>" --frame-ref docs/frames/<seed_id>.md --frame-authority INTERACTIVE
+  # Or post-sow (idempotent, preserves id/status/tags/created_at):
+  garden frame <seed_id> --frame-ref docs/frames/<seed_id>.md --frame-authority INTERACTIVE
+  # Embedded single-line/compact packet alternative:
+  garden frame <seed_id> --frame-packet "<locked packet>" --frame-authority AUTONOMOUS_DEFAULT
+  ```
+  - Legacy and newly planted unframed seeds default to `framing_status = "UNFRAMED"`.
+  - `garden germinate <dispatch|prompt|inline>` **fails closed** on `UNFRAMED` seeds (and on missing, empty, or path-escaping `frame_ref` values). Use `--allow-unframed` / `--bypass-frame` (which records `BYPASSED`/`BYPASS`) strictly for trivial doc/cosmetic-only edits.
+- **Autonomous Framing Mode (`frame_authority = "AUTONOMOUS_DEFAULT"`)**: When executing autonomously without an interactive operator turn (including drained follow-up seeds), still run the FULL Phase 0 `frame-problem` pass against `HEAD` (`A0, A–D` evidence, 4-Trap check, Break-It Test Recipe, `altitude-check` Checkpoint 1), explicitly select and lock the `(Recommended)` default for every open question with concrete rationale, record `frame_authority = "AUTONOMOUS_DEFAULT"`, and attach the locked packet via `garden frame <seed_id>` (or `garden plant --frame-*`) before germinating.
+- **Auto-Drain Follow-Up Seeds**: Whenever framing, implementation, review, or Key 3 audit surfaces a real out-of-scope defect, test gap, doc drift, monolith, V1/V2 coexistence, or tech debt, sow it via `garden plant` and continuously auto-frame (`AUTONOMOUS_DEFAULT`) and drain follow-up waves until empty. Pause ONLY for genuinely irreversible/destructive changes, unclear product direction, or explicit operator check-ins. Never sow pure `INFO`/cosmetic churn.
+- **Never write on-disk `.json` state files** in Garden repositories.
 - **Select Execution Path**:
   - **Multi-file, architectural, or parallelizable work**: Proceed to [`garden`](../garden/SKILL.md) Phase 1–5 (`choose-personas` $\to$ `launch-workers` $\to$ `dialectical-pump` $\to$ `plan-implementation` $\to$ `orchestrate-swarm` + isolated [`vine`](../vine/SKILL.md) strands).
   - **Small, well-bounded single-track change**: Dispatch 1 `@implementer` + 1 independent `@auditor` in an isolated Vine strand (`vine new`), or execute inline only when explicitly authorized for non-code/trivial scope.

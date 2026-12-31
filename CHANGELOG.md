@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **First-Class Seed Framing, Autonomous Framing & Auto-Drain (`src/seed.nim`, `src/germinate.nim`, `src/roadmap.nim`, `src/garden.nim`, `src/guide.nim`, `plugin/mcp/agent-tools.mjs`, `skills/`, `plugin/skills/`, `SKILL.md`, `AGENTS.md`)**:
+  - Extended `Seed` with `framing_status` (`UNFRAMED` | `FRAMED` | `BYPASSED`, default `UNFRAMED`), `frame_authority` (`INTERACTIVE` | `AUTONOMOUS_DEFAULT` | `BYPASS`), `frame_ref`, and `frame_packet` serialized after `status`/`created_at`/`updated_at` for mixed-version parser safety, with relative path-traversal/existence/non-empty validation via `validateFrameRef` and `validateSeedFraming`.
+  - Added `--frame-ref`, `--frame-packet`, `--frame-authority`, and `--bypass-frame` to `garden plant` (and matching MCP `garden_plant` parameters), added idempotent `garden frame <seed_id>` preserving `id`/`title`/`season`/`sunlight`/`tags`/`status`/`created_at`, and surfaced framing metadata in `garden plant --list`, `garden roadmap` (Markdown & JSON), and `garden germinate status`.
+  - Gated `garden germinate <dispatch|prompt|inline>` to fail closed on `UNFRAMED` seeds or broken `frame_ref` paths (`status: "unframed"`), supporting explicit `--allow-unframed` / `--bypass-frame` (recording `BYPASSED`/`BYPASS`), and injected locked `frame_packet` content into dispatch payloads and worker prompt cards (`### Locked Problem Frame Packet`).
+  - Bumped Garden Guide to `v2.10` (`src/guide.nim`, `AGENTS.md`) and updated all Garden skills/mirrors to mandate full Phase 0 Autonomous Framing (`frame_authority = "AUTONOMOUS_DEFAULT"`) and the Auto-Drain Follow-Up Rule (sow, auto-frame, and drain real out-of-scope defects/debt wave-by-wave without parking).
+
 ## [0.2.52] - 2026-12-30
 
 ### Changed

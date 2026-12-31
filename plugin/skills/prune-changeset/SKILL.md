@@ -49,9 +49,9 @@ Run these four steps in exact order on every production file and diff hunk:
 
 1. **Step 1 — Audit & Contract Resolution Guard (Execute FIRST)**:
    - Before deleting or reverting any helper, guard, validation branch, or negative control, inspect:
-     - Prior Key 3 `vine audit` rejection reasons (`vine audit inspect <task_id>` / Redis delivery history).
+     - Prior Key 3 `vine audit` rejections (`vine audit inspect <task_id>` / Redis delivery history).
      - Sealed contract paths (`--seal` / `[contracts].sealed_paths`) and Stage 3.5 `epic/<slug>` contracts.
-     - Locked Phase 0 [`frame-problem`](../frame-problem/SKILL.md) Problem Frame Packets (4-Trap guards, Failure Matrix invariants, and Break-It Test Recipe).
+     - Locked Phase 0 [`frame-problem`](../frame-problem/SKILL.md) Problem Frame Packets attached to the seed (`framing_status = "FRAMED"`, `frame_authority = "INTERACTIVE" | "AUTONOMOUS_DEFAULT"`, `frame_ref` / `frame_packet`).
      - PR or branch review comments (`gh api` when `gh` is configured and a PR exists).
    - **Invariant**: NEVER revert or trim a fix, boundary guard, or negative control added to satisfy a prior audit finding, contract seal, or Problem Frame Packet invariant.
 2. **Step 2 — Name the Requirement**:
@@ -122,7 +122,7 @@ Every `@implementer` Deliverable Claim Bundle combines [`altitude-check`](../alt
   - Sibling Upstream Changes Preserved: <Upstream sibling commits/edits preserved across `vine sync` / merge, or 'None'>
   - Zero-Clobber Verification: <`git diff --cc` / test verification confirming zero dropped sibling logic and zero semantic conflicts, or 'None'>
 - Replacement Purge: <Deleted legacy files/symbols/fallbacks, or locked `KEEP_TEMP` + sown sunset seed ID / `KEEP_BOTH` disposition, or 'None'>
-- Out-of-Scope Defects & Debt Spotted (Required): <Out-of-scope bugs, failing tests, multi-lifecycle monoliths, V1/V2 coexistence, or tech debt observed — Lead Orchestrator MUST immediately fix or sow via `garden plant` before moving to the next wave; write 'None' only when zero were observed>
+- Out-of-Scope Defects & Debt Spotted (Required): <Out-of-scope bugs, failing tests, doc drift, multi-lifecycle monoliths, V1/V2 coexistence, or tech debt observed — Lead Orchestrator never parks real items: fix or sow via `garden plant`, auto-frame (`AUTONOMOUS_DEFAULT`), and drain wave-by-wave until empty; write 'None' only when zero were observed>
 ```
 
 ### Gate C: Key 3 Rejection Criteria (`prune-changeset` Defect Codes)

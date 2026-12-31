@@ -13,7 +13,8 @@ proc generateGerminatePrompt*(
   roleSlug: string,
   project: string,
   contractFirst: bool = true,
-  caps: ContractCapabilities = ContractCapabilities()
+  caps: ContractCapabilities = ContractCapabilities(),
+  resolvedFramePacket: string = ""
 ): string =
   result = PromptFence10 & "markdown\n"
   result &= "# Swarm Germination Card: " & seed.title & " (@" & workerName & ")\n\n"
@@ -29,7 +30,21 @@ proc generateGerminatePrompt*(
   result &= "- **Season**: " & seed.season & "\n"
   result &= "- **Sunlight**: " & seed.sunlight & "\n"
   result &= "- **Tags**: " & seed.tags.join(", ") & "\n"
-  result &= "- **Status**: " & seed.status & "\n\n"
+  result &= "- **Status**: " & seed.status & "\n"
+  let normFraming = normalizeFramingStatus(seed.framingStatus)
+  result &= "- **Framing Status**: `" & normFraming & "`\n"
+  if seed.frameAuthority.len > 0:
+    result &= "- **Frame Authority**: `" & normalizeFrameAuthority(seed.frameAuthority) & "`\n"
+  if seed.frameRef.len > 0:
+    result &= "- **Frame Ref**: `" & seed.frameRef & "`\n"
+  result &= "\n"
+  if normFraming == "FRAMED" and resolvedFramePacket.strip().len > 0:
+    result &= "### Locked Problem Frame Packet\n"
+    if seed.frameAuthority.len > 0:
+      result &= "- **Authority**: `" & normalizeFrameAuthority(seed.frameAuthority) & "`\n"
+    if seed.frameRef.len > 0:
+      result &= "- **Source**: `" & seed.frameRef & "`\n"
+    result &= "\n" & resolvedFramePacket.strip() & "\n\n"
   result &= "### 3. Immediate Onboarding Actions (FIRST TURN EXECUTION)\n"
   result &= "```bash\n"
   result &= "export RHIZO_AGENT_ID=\"" & workerName & "\"\n"
@@ -80,13 +95,14 @@ proc generateGerminatePrompt*(
   role: string,
   project: string,
   contractFirst: bool = true,
-  caps: ContractCapabilities = ContractCapabilities()
+  caps: ContractCapabilities = ContractCapabilities(),
+  resolvedFramePacket: string = ""
 ): string =
   let slug = if role.toLowerAscii.contains("architect"): "architect"
              elif role.toLowerAscii.contains("audit"): "auditor"
              elif role.toLowerAscii.contains("implement"): "implementer"
              else: ""
-  generateGerminatePrompt(seed, workerName, role, slug, project, contractFirst, caps)
+  generateGerminatePrompt(seed, workerName, role, slug, project, contractFirst, caps, resolvedFramePacket)
 
 proc buildTrellisGerminateMeta(seedId: string, caps: ContractCapabilities): JsonNode =
   result = caps.toJson()
@@ -104,7 +120,23 @@ proc buildTrellisGerminateMeta(seedId: string, caps: ContractCapabilities): Json
     }
   ]
 
-proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: string = "", contractFirst: bool = true, requireSpec: string = ""): (bool, string, JsonNode) =
+proc checkGerminationFraming(s: var Seed, root: string, allowUnframed: bool): tuple[ok: bool, err: string, resolvedPacket: string, errJson: JsonNode] =
+  let (valid, fErr, resolved) = validateSeedFraming(s, root)
+  if not valid and not allowUnframed:
+    let errJson = %*{
+      "status": "unframed",
+      "error": fErr,
+      "seed_id": s.id,
+      "framing_status": normalizeFramingStatus(s.framingStatus),
+      "frame_ref": s.frameRef
+    }
+    return (false, fErr, "", errJson)
+  if allowUnframed and normalizeFramingStatus(s.framingStatus) == "UNFRAMED":
+    s.framingStatus = "BYPASSED"
+    s.frameAuthority = "BYPASS"
+  return (true, "", resolved, nil)
+
+proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: string = "", contractFirst: bool = true, requireSpec: string = "", allowUnframed: bool = false): (bool, string, JsonNode) =
   let root = if projectRoot.len > 0: projectRoot else: findProjectRoot()
   let effectiveCf = contractFirst and resolveGardenContractFirst(root)
   var s: Seed
@@ -112,6 +144,10 @@ proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: s
     s = loadSeed(seedId, root)
   except CatchableError as e:
     return (false, "Seed not found: '" & seedId & "' (" & e.msg & ")", nil)
+
+  let frameCheck = checkGerminationFraming(s, root, allowUnframed)
+  if not frameCheck.ok:
+    return (false, frameCheck.err, frameCheck.errJson)
 
   let proj = resolveCanonicalProjectName(root)
   let queue = if customQueue.len > 0: customQueue else: "queue:" & proj & ":tasks"
@@ -126,12 +162,17 @@ proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: s
     "sunlight": s.sunlight,
     "tags": s.tags,
     "contract_first": effectiveCf,
+    "framing_status": normalizeFramingStatus(s.framingStatus),
+    "frame_authority": normalizeFrameAuthority(s.frameAuthority),
+    "frame_ref": s.frameRef,
     "instructions": (if effectiveCf:
       "Execute Contract-First Trellis workflow for '" & s.title & "' on epic/" & s.id & ": Stage 1.5 (garden trellis discover), Stage 3.5 skeleton (vine submit --skeleton --seal), and child strands with disjoint --own paths."
     else:
       "Implement capabilities fulfilling '" & s.title & "'. Use isolated Vine strand."),
     "status": "DISPATCHED"
   }
+  if normalizeFramingStatus(s.framingStatus) == "FRAMED" and frameCheck.resolvedPacket.strip().len > 0:
+    taskPayload["frame_packet"] = %frameCheck.resolvedPacket
 
   var trellisMeta: JsonNode = nil
   if effectiveCf:
@@ -183,7 +224,7 @@ proc germinateDispatch*(seedId: string, projectRoot: string = "", customQueue: s
 
   return (true, "Dispatched seed '" & s.title & "' (" & s.id & ") to " & queue, resJson)
 
-proc germinatePrompt*(seedId: string, targetWorker: string = "", projectRoot: string = "", inlineOutput: bool = false, contractFirst: bool = true): (bool, string, JsonNode) =
+proc germinatePrompt*(seedId: string, targetWorker: string = "", projectRoot: string = "", inlineOutput: bool = false, contractFirst: bool = true, allowUnframed: bool = false): (bool, string, JsonNode) =
   let root = if projectRoot.len > 0: projectRoot else: findProjectRoot()
   let effectiveCf = contractFirst and resolveGardenContractFirst(root)
   var s: Seed
@@ -191,6 +232,10 @@ proc germinatePrompt*(seedId: string, targetWorker: string = "", projectRoot: st
     s = loadSeed(seedId, root)
   except CatchableError as e:
     return (false, "Seed not found: '" & seedId & "' (" & e.msg & ")", nil)
+
+  let frameCheck = checkGerminationFraming(s, root, allowUnframed)
+  if not frameCheck.ok:
+    return (false, frameCheck.err, frameCheck.errJson)
 
   let caps = if effectiveCf: discoverContractCapabilities(root) else: ContractCapabilities()
   let proj = resolveCanonicalProjectName(root)
@@ -235,7 +280,7 @@ proc germinatePrompt*(seedId: string, targetWorker: string = "", projectRoot: st
   var allPromptsBuf = "# Germination Prompts: " & s.title & " (" & s.id & ")\n\n"
 
   for idx, w in workers:
-    let p = generateGerminatePrompt(s, w.name, w.role, w.roleSlug, proj, effectiveCf, caps)
+    let p = generateGerminatePrompt(s, w.name, w.role, w.roleSlug, proj, effectiveCf, caps, frameCheck.resolvedPacket)
     promptBlocks.add(p)
 
     let workerFilePath = tempBaseDir / ("germinate-" & s.id & "-" & w.name & ".md")
@@ -288,7 +333,7 @@ proc germinatePrompt*(seedId: string, targetWorker: string = "", projectRoot: st
   let finalMsg = if inlineOutput: promptBlocks.join("\n") else: summaryMsg
   return (true, finalMsg, resJson)
 
-proc germinateInline*(seedId: string, projectRoot: string = "", contractFirst: bool = true): (bool, string, JsonNode) =
+proc germinateInline*(seedId: string, projectRoot: string = "", contractFirst: bool = true, allowUnframed: bool = false): (bool, string, JsonNode) =
   let root = if projectRoot.len > 0: projectRoot else: findProjectRoot()
   let effectiveCf = contractFirst and resolveGardenContractFirst(root)
   var s: Seed
@@ -296,6 +341,10 @@ proc germinateInline*(seedId: string, projectRoot: string = "", contractFirst: b
     s = loadSeed(seedId, root)
   except CatchableError as e:
     return (false, "Seed not found: '" & seedId & "' (" & e.msg & ")", nil)
+
+  let frameCheck = checkGerminationFraming(s, root, allowUnframed)
+  if not frameCheck.ok:
+    return (false, frameCheck.err, frameCheck.errJson)
 
   let stage1Name = "Research & Understanding (Fact-Check Gate)"
   let stage2Name = "Product & System Architecture Design"
@@ -315,6 +364,9 @@ proc germinateInline*(seedId: string, projectRoot: string = "", contractFirst: b
   resJson["seed_id"] = %s.id
   resJson["lifecycle_stage"] = %"GERMINATED"
   resJson["contract_first"] = %effectiveCf
+  resJson["framing_status"] = %normalizeFramingStatus(s.framingStatus)
+  resJson["frame_authority"] = %normalizeFrameAuthority(s.frameAuthority)
+  resJson["frame_ref"] = %s.frameRef
   resJson["stages"] = jStages
   resJson["seed"] = s.toJson()
 
@@ -347,12 +399,20 @@ proc germinateStatus*(seedId: string, projectRoot: string = "", contractFirst: b
   except CatchableError as e:
     return (false, "Seed not found: '" & seedId & "' (" & e.msg & ")", nil)
 
+  let (framingValid, _, _) = validateSeedFraming(s, root)
+  let normFraming = normalizeFramingStatus(s.framingStatus)
+  let normAuth = normalizeFrameAuthority(s.frameAuthority)
+
   var resJson = newJObject()
   resJson["status"] = %"ok"
   resJson["action"] = %"status"
   resJson["seed_id"] = %s.id
   resJson["lifecycle_stage"] = %s.status
   resJson["contract_first"] = %effectiveCf
+  resJson["framing_status"] = %normFraming
+  resJson["frame_authority"] = %normAuth
+  resJson["frame_ref"] = %s.frameRef
+  resJson["framing_valid"] = %framingValid
   if effectiveCf:
     let caps = discoverContractCapabilities(root)
     resJson["trellis"] = buildTrellisGerminateMeta(s.id, caps)
@@ -362,6 +422,9 @@ proc germinateStatus*(seedId: string, projectRoot: string = "", contractFirst: b
   msg &= "  Seed Lifecycle: " & s.title & " (" & s.id & ")\n"
   msg &= "==========================================================\n"
   msg &= "Status:   " & s.status & "\n"
+  msg &= "Framing:  " & normFraming & (if normAuth.len > 0: " (" & normAuth & ")" else: "") & (if framingValid: "" else: " [INVALID]") & "\n"
+  if s.frameRef.len > 0:
+    msg &= "FrameRef: " & s.frameRef & "\n"
   msg &= "Season:   " & s.season & "\n"
   msg &= "Sunlight: " & s.sunlight & "\n"
   msg &= "Tags:     " & s.tags.join(", ") & "\n"
@@ -389,7 +452,8 @@ proc doGerminate*(
   inlineOutput: bool = false,
   customQueue: string = "",
   contractFirst: bool = true,
-  requireSpec: string = ""
+  requireSpec: string = "",
+  allowUnframed: bool = false
 ): int =
   let normAction = action.toLowerAscii().strip()
   let effectiveCf = contractFirst and resolveGardenContractFirst(projectDir)
@@ -399,11 +463,11 @@ proc doGerminate*(
 
   case normAction
   of "dispatch":
-    (ok, msg, jNode) = germinateDispatch(seedId, projectDir, customQueue, effectiveCf, requireSpec = requireSpec)
+    (ok, msg, jNode) = germinateDispatch(seedId, projectDir, customQueue, effectiveCf, requireSpec = requireSpec, allowUnframed = allowUnframed)
   of "prompt":
-    (ok, msg, jNode) = germinatePrompt(seedId, targetWorker, projectDir, inlineOutput, effectiveCf)
+    (ok, msg, jNode) = germinatePrompt(seedId, targetWorker, projectDir, inlineOutput, effectiveCf, allowUnframed = allowUnframed)
   of "inline":
-    (ok, msg, jNode) = germinateInline(seedId, projectDir, effectiveCf)
+    (ok, msg, jNode) = germinateInline(seedId, projectDir, effectiveCf, allowUnframed = allowUnframed)
   of "status":
     (ok, msg, jNode) = germinateStatus(seedId, projectDir, effectiveCf)
   else:
@@ -412,7 +476,10 @@ proc doGerminate*(
 
   if not ok:
     if jsonOutput:
-      echo $(%*{"status": "error", "error": msg})
+      if not jNode.isNil:
+        echo pretty(jNode)
+      else:
+        echo $(%*{"status": "error", "error": msg})
     else:
       stderr.writeLine("[garden] Error: " & msg)
       if msg.contains("Seed not found"):

@@ -9,7 +9,7 @@ Depending on the task distribution model in `implementation_plan.md`:
 
 - **Pre-Dispatch Hygiene (`ROADMAP.md`, `@auditor` Readiness & Trellis Ownership)**:
   - Run `garden trellis discover --json` (and `garden trellis status --json`) before dispatching parallel strands so `vine.toml` `[contracts]` / `[verification]` match the repo toolchain and child strands carry disjoint `--own` ownership globs checked with `garden trellis check --json`.
-  - Both `garden plant` and `rhizo task create` (`autoSowGardenTask`) automatically mutate `ROADMAP.md` (and write `.garden/seeds/<id>.toml`) on canonical trunk. Commit updated `ROADMAP.md` (and tracked seed files) on canonical trunk `main` **before** running `vine new` or `vine weave` so strands branch from a clean trunk and never collide on `ROADMAP.md`.
+  - Both `garden plant` and `rhizo task create` (`autoSowGardenTask`) write `.garden/seeds/<id>.toml` (with `framing_status = "UNFRAMED"` unless `--frame-ref`, `--frame-packet`, or `--bypass-frame` is supplied). Attach the locked Problem Frame Packet via `garden frame <id> --frame-ref/--frame-packet [--frame-authority INTERACTIVE|AUTONOMOUS_DEFAULT]` before running `garden germinate`, and run `garden roadmap --write`/`--sync` explicitly on canonical trunk `main` when syncing `ROADMAP.md`. Commit updated `ROADMAP.md` (and tracked seed files) on `main` **before** running `vine new` or `vine weave` so strands branch from a clean trunk and never collide on `ROADMAP.md`.
   - Confirm the designated `@auditor` is already registered (`rhizo open <auditor_id> --tags "<project>,auditor"` visible in `rhizo who --json`) **before** dispatching implementation tasks so per-auditor `audit_ticket`s mint automatically when workers run `vine submit` (see SOP 3).
 
 - **Direct Assignment (O2O)**:
@@ -147,7 +147,7 @@ The independent Auditor initiates **Key 3: The Pre-Weave Adversarial Code Audit 
      ```
      and reports findings to the worker. Worker remediates inside the strand and re-submits with `vine submit` (obtaining a fresh delivery ticket).
    - **The Delta Re-Pump Loop**: Auditor reviews the git delta against the previous audit commit (`git diff <audit_sha>...HEAD`) and verifies clean tests. The pump repeats until **0 open defects of any severity (`CRIT`, `HIGH`, `MED`, or `LOW`) remain** in scope (unused imports, lock bugs, edge cases, and stale comments MUST trigger `vine audit reject` and get fixed before weave; reserve `INFO` strictly for factual observations requiring zero code change).
-   - **Mandatory Out-of-Scope Disposition**: Every Auditor Report (`approve` or `reject`) MUST include a required **`Out-of-Scope Defects & Debt Spotted`** section (write `None` only when zero were observed). The Lead Orchestrator MUST immediately fix or sow via `garden plant` every real out-of-scope bug, failing test, monolith, V1/V2 coexistence, or tech debt before moving to the next wave.
+   - **Mandatory Out-of-Scope Disposition & Auto-Drain**: Every Auditor Report (`approve` or `reject`) MUST include a required **`Out-of-Scope Defects & Debt Spotted`** section (write `None` only when zero were observed). The Lead Orchestrator MUST never park real out-of-scope defects, test gaps, doc drift, monoliths, V1/V2 coexistence, or tech debt: immediately fix or sow them via `garden plant`, auto-frame (`frame_authority = "AUTONOMOUS_DEFAULT"`), and continuously drain follow-up seeds wave-by-wave until empty (pausing ONLY for genuinely irreversible/destructive changes, unclear product direction, or explicit operator check-ins; never sow pure `INFO`/cosmetic churn).
    - **When 0 defects remain**: Auditor ratifies Key 3 with mandatory `--evidence`:
      ```bash
      vine audit approve <task_id> --auditor <auditor_name> --ticket <hex> --evidence "Provider in src/provider.nim, Consumer in src/consumer.nim:42, negative control in tests/test_cases.nim:88" --listen
@@ -219,10 +219,11 @@ When orchestrating a branch/diff review or a deep codebase audit:
    In `subagents` mode, spawn a fresh 1:1 drillable subagent per Wave 1 reviewer brief, collect empirical findings (`file:line`, symbol, command output, call-path reachability), and close each handle with `rhizo close <name>`.
 3. **Execute Wave 2 (5-Gate Adversarial Meta-Reviewer)**:
    Spawn a fresh 1:1 `@meta-reviewer` subagent (or bootstrap card) with all Wave 1 findings, enforcing `Gate 1` (Ground-Truth), `Gate 2` (Live Call-Graph Reachability), `Gate 3` (Realistic Scale), `Gate 4` (Minimal-Fix, Zero-API-Creep & [`prune-changeset`](../../prune-changeset/SKILL.md) 5 Minimalism Lenses + Audit-Resolution Guard), and `Gate 5` (First-Do-No-Harm & Pillar 6 Anti-Heuristic) to triage every item into `KEEP_HIGH_VALUE`, `REWRITE_FIX`, `DROP_FALSE_POSITIVE`, or `DROP_BLOAT`, then run `rhizo close <meta_reviewer>`.
-4. **Sow Ratified Fixes**:
-   Sow `KEEP_HIGH_VALUE` and `REWRITE_FIX` items directly into `.garden/seeds/*.toml` via:
+4. **Sow Ratified Fixes & Auto-Drain**:
+   Sow `KEEP_HIGH_VALUE` and `REWRITE_FIX` items directly into `.garden/seeds/*.toml` (never pure `INFO`/cosmetic churn), then auto-frame (`AUTONOMOUS_DEFAULT`) and drain wave-by-wave until empty (pausing only for irreversible/destructive changes, unclear product direction, or explicit operator check-ins):
    ```bash
    garden review --sow "<finding_title>" --season <season> --sunlight <level>
+   garden frame <seed_id> --frame-ref docs/frames/<seed_id>.md --frame-authority AUTONOMOUS_DEFAULT
    ```
 
 ---

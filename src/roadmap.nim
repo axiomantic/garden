@@ -12,6 +12,9 @@ type
     sunlight*: string
     tags*: seq[string]
     status*: string
+    framingStatus*: string
+    frameAuthority*: string
+    frameRef*: string
     createdAt*: string
     updatedAt*: string
     completedAt*: string
@@ -71,6 +74,9 @@ proc buildRoadmap*(projectRoot: string = "", filterSeason: string = ""): Roadmap
       sunlight: s.sunlight,
       tags: s.tags,
       status: s.status,
+      framingStatus: normalizeFramingStatus(s.framingStatus),
+      frameAuthority: normalizeFrameAuthority(s.frameAuthority),
+      frameRef: s.frameRef,
       createdAt: s.createdAt,
       updatedAt: s.updatedAt,
       completedAt: if isCompletedStatus(s.status): s.updatedAt else: "",
@@ -123,6 +129,9 @@ proc toJson*(r: Roadmap): JsonNode =
       ij["season"] = %it.season
       ij["sunlight"] = %it.sunlight
       ij["status"] = %it.status
+      ij["framing_status"] = %normalizeFramingStatus(it.framingStatus)
+      ij["frame_authority"] = %normalizeFrameAuthority(it.frameAuthority)
+      ij["frame_ref"] = %it.frameRef
       ij["created_at"] = %it.createdAt
       ij["updated_at"] = %it.updatedAt
       ij["completed_at"] = %it.completedAt
@@ -160,13 +169,20 @@ proc toMarkdown*(r: Roadmap): string =
     for it in s.items:
       let check = if isCompletedStatus(it.status): "[x]" else: "[ ]"
       let statusBadge = "[" & it.status.toUpperAscii() & "]"
+      let framingBadge = " `[" & normalizeFramingStatus(it.framingStatus) & "]`"
+      var frameMeta = ""
+      let normAuth = normalizeFrameAuthority(it.frameAuthority)
+      if normAuth.len > 0:
+        frameMeta &= " `authority:" & normAuth & "`"
+      if it.frameRef.len > 0:
+        frameMeta &= " `frame:" & it.frameRef & "`"
       var tagStr = ""
       if it.tags.len > 0:
         tagStr = " `tags:" & it.tags.join(",") & "`"
       var extra = ""
       if isCompletedStatus(it.status) and it.completedAt.len > 0:
         extra = " *(Completed: " & it.completedAt & ")*"
-      lines.add("- " & check & " **" & statusBadge & "** " & it.title & " `[" & it.id & "]`" & tagStr & extra & " <!-- id:" & it.id & " status:" & it.status & " -->")
+      lines.add("- " & check & " **" & statusBadge & "** " & it.title & " `[" & it.id & "]`" & framingBadge & frameMeta & tagStr & extra & " <!-- id:" & it.id & " status:" & it.status & " -->")
     lines.add("")
 
   # Milestone & Version History
