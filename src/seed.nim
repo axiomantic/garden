@@ -4,7 +4,7 @@
 import std/[os, osproc, strutils, json, times, algorithm, nativesockets, unicode]
 
 const
-  GardenVersion* = "0.2.53"
+  GardenVersion* = "0.2.54"
 
 when defined(macosx) or defined(macos) or defined(bsd):
   proc sysctlbyname(name: cstring, oldp: pointer, oldlenp: ptr csize_t, newp: pointer, newlen: csize_t): cint {.importc: "sysctlbyname", header: "<sys/sysctl.h>".}

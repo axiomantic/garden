@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.54] - 2026-12-31
+
+### Changed
+- **Version Bump (`0.2.53` → `0.2.54`)**: Bumped `@axiomantic/garden` to `0.2.54` across `garden.nimble`, `package.json`, `package-lock.json`, `plugin/mcp/dashboard.html`, `plugin/mcp/server.mjs`, `plugin/plugin.json`, and `src/seed.nim`.
+
 ### Fixed
 - Fix Garden debt wave: fail-closed germinateDispatch (remove simulated_dispatch), normalize root SKILL.md links with disk verification, canonical project name in doPlant journal, single-source GardenVersion in seed.nim, sanitize/guard _live_sec_ tokens in sync_plugin_skills.sh and sync Wave 1 rhizo/vine skills, deduplicate Gate A/B/C policy constants in garden.nim, update vine audit reject example flags, escape/unescape TOML control bytes in seed.nim, and wire Node MCP tests into npm test, justfile, and vine.toml.
 - Stub rhizo CLI in test_trellis.nim germinate dispatch test for CI environments without rhizo
