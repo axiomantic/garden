@@ -1776,6 +1776,17 @@ suite "Garden Doctor, Release, Decoupled Roadmap & Handoff Suite":
     let (_, badVerCode) = runGardenInProcess(@["release", "not-a-semver", "--dir", tmpRepo, "--json"])
     check badVerCode == 1
 
+    # 5. Live repo check: garden release discovers GardenVersion in src/seed.nim
+    let (repoChkOut, repoChkCode) = runGardenInProcess(@["release", GardenVersion, "--check", "--dir", getCurrentDir(), "--allow-dirty", "--json"])
+    check repoChkCode == 0
+    let repoChk = parseJson(repoChkOut.strip())
+    var foundSeedVersion = false
+    for f in repoChk["files"]:
+      if f["path"].getStr() == "src/seed.nim" and f["field"].getStr() == "GardenVersion":
+        foundSeedVersion = true
+        check f["current_version"].getStr() == GardenVersion
+    check foundSeedVersion
+
   test "garden journal CLI filtering, parseSinceDuration, and seed_planted/release_bumped emission":
     let pidStr = $getCurrentProcessId()
     let tmpDir = getTempDir() / ("garden_journal_test_" & pidStr)
