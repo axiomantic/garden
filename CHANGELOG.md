@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.55] - 2026-12-31
+
+### Changed
+- **Version Bump (`0.2.54` → `0.2.55`)**: Bumped `@axiomantic/garden` to `0.2.55` across `garden.nimble`, `package.json`, `package-lock.json`, `plugin/mcp/dashboard.html`, `plugin/mcp/server.mjs`, `plugin/plugin.json`, and `src/seed.nim`.
+
 ### Fixed
 - Remove duplicate rhizo, vine, and rift npm bin riders and unused package dependencies so @axiomantic/garden installs cleanly alongside standalone packages.
 
