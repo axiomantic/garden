@@ -1,7 +1,7 @@
 import std/[algorithm, os, strutils]
 
 # Package
-version = "0.2.55"
+version = "0.2.56"
 author = "Axiomantic"
 description =
   "Multi-Agent Swarm Orchestration, Empirical Dialectics & Ceremonies on top of Rhizo & Vine"

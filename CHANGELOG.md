@@ -7,7 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.56] - 2027-01-01
+
 ### Changed
+- **Version Bump (`0.2.55` → `0.2.56`)**: Bumped `@axiomantic/garden` to `0.2.56` across `garden.nimble`, `package.json`, `package-lock.json`, `plugin/mcp/dashboard.html`, `plugin/mcp/server.mjs`, `plugin/plugin.json`, and `src/seed.nim`.
 - Make Auto-Drain Follow-Up Rule priority-tiered across Garden Guide v2.11, AGENTS.md, prompt templates, and bundled skills (keep Key 3 strict on in-diff CRIT/HIGH/MED/LOW defects, always sow out-of-scope debt with --sunlight, auto-drain blazing/high/medium and north-star seeds wave-by-wave, and keep sunlight=low as SOWN backlog unless intersecting active work or higher-priority goals are complete).
 
 ## [0.2.55] - 2026-12-31
