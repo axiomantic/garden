@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Make Auto-Drain Follow-Up Rule priority-tiered across Garden Guide v2.11, AGENTS.md, prompt templates, and bundled skills (keep Key 3 strict on in-diff CRIT/HIGH/MED/LOW defects, always sow out-of-scope debt with --sunlight, auto-drain blazing/high/medium and north-star seeds wave-by-wave, and keep sunlight=low as SOWN backlog unless intersecting active work or higher-priority goals are complete).
+
 ## [0.2.55] - 2026-12-31
 
 ### Changed

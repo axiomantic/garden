@@ -122,7 +122,7 @@ Every `@implementer` Deliverable Claim Bundle combines [`altitude-check`](../alt
   - Sibling Upstream Changes Preserved: <Upstream sibling commits/edits preserved across `vine sync` / merge, or 'None'>
   - Zero-Clobber Verification: <`git diff --cc` / test verification confirming zero dropped sibling logic and zero semantic conflicts, or 'None'>
 - Replacement Purge: <Deleted legacy files/symbols/fallbacks, or locked `KEEP_TEMP` + sown sunset seed ID / `KEEP_BOTH` disposition, or 'None'>
-- Out-of-Scope Defects & Debt Spotted (Required): <Out-of-scope bugs, failing tests, doc drift, multi-lifecycle monoliths, V1/V2 coexistence, or tech debt observed — Lead Orchestrator never parks real items: fix or sow via `garden plant`, auto-frame (`AUTONOMOUS_DEFAULT`), and drain wave-by-wave until empty; write 'None' only when zero were observed>
+- Out-of-Scope Defects & Debt Spotted (Required): <Out-of-scope bugs, failing tests, doc drift, multi-lifecycle monoliths, V1/V2 coexistence, or tech debt observed — Lead Orchestrator fixes or sows real items via `garden plant` with `--sunlight` (`blazing` | `high` | `medium` | `low`; never pure `INFO`/cosmetic churn), auto-draining `blazing`/`high`/`medium` and north-star seeds wave-by-wave while keeping `sunlight = "low"` debt as `SOWN` backlog unless intersecting an active strand, higher-priority goals are complete, or the operator requests a hygiene sweep; write 'None' only when zero were observed>
 ```
 
 ### Gate C: Key 3 Rejection Criteria (`prune-changeset` Defect Codes)
